@@ -38,16 +38,29 @@ KEEPING PLANS CURRENT
 
 IN THIS REPOSITORY
 
-  PH01 / P02-core-foundation.md         0.1.0 to 0.8.0: historical core foundation
-  PH02 / P01-0.7-refactor.md            0.9.2 to 0.15.2: core fixes, shared primitives,
-                                        libtam-render.a, C17, and consumer migrations
-  PH03 / P04-portability-and-safety.md  0.16.x: Arch/Void/Alpine musl/glibc hardening,
-                                        checked math, memory hygiene, strict parsing
-  PH04 / P05-event-loop.md              0.17.x: shared poll() event loop, signal,
-                                        pidfd child, and inotify file watchers
-  PH05 / P06-containers-and-data.md     0.18.x: arenas, string views, vec/map,
-                                        bounded JSON reader, time/calendar helpers
-  PH06 / P03-queued-requests.md         0.19.x+: queued terminal, Wayland/evdev,
-                                        and console display hardware requests
-  PH07 / P07-api-freeze.md              0.20.x to 1.0.0: API audit, man3 pages,
-                                        cross-libc verification, and 1.0 freeze
+  PH01 / P02-core-foundation.md
+      0.1.0 to 0.8.0: historical core foundation
+  PH02 / P01-0.7-refactor.md
+      0.9.2 to 0.15.2: core fixes, shared primitives, libtam-render.a,
+      C17, and consumer migrations
+  PH03 / P04-portability-and-safety.md
+      0.16.x: glibc/musl build matrix, OOM and fuzz harness, checked
+      math, memory hygiene, strict parsing
+  PH04 / P08-unicode-text.md
+      0.17.x: own width table and grapheme clusters, independent of
+      libc and locale
+  PH05 / P05-event-loop.md
+      0.18.x: shared poll() event loop, signal, pidfd child, async exec,
+      inotify watcher
+  PH06 / P06-containers-and-data.md
+      0.19.x: arenas, string views, vec/map, JSON pull reader,
+      time/calendar helpers
+  PH07 / P07-api-freeze.md
+      0.20.x to 1.0.0: API audit, man3 pages, cross-libc verification,
+      and the 1.0 freeze
+  PH08 / P03-queued-requests.md
+      after 1.0 or in experimental archives: kitty keys, tam-pane P6
+      layers, tam_args, daemon readiness, display hardware gates
+
+  The PH04 insertion and the PH08 move are proposals from the
+  2026-11-28 review (W20) and await Fred's word (ROADMAP.md).

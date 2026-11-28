@@ -8,7 +8,9 @@ the Alpine/Void/musl ecosystem.
 
 - **Language:** C (C99/C11), zero dependencies beyond libc.
 - **License:** ISC.
-- **Size:** ~35k lines of C across tiny, single-function `.c` files;
+- **Size:** about 19k lines across 909 small `.c` files (version
+  2.16.0.0, counted from `~/Code/skalibs` at `e493c90` in the 2026-11-28
+  review);
   powers `s6`, `s6-rc`, `execline`, and `mdevd` (widely used on Alpine
   and Void).
 - **Scope:** General-purpose Unix systems foundation library: dynamic
@@ -32,7 +34,18 @@ the Alpine/Void/musl ecosystem.
   (adopt, P05). `skalibs`'s `selfpipe` turns asynchronous POSIX signals
   into a readable file descriptor for `poll()`. `tam_loop` (P05) should
   provide a signal watcher using `signalfd` (Linux-native, zero extra
-  pipes) with the same clean event-loop semantics.
+  pipes) with the same clean event-loop semantics. skalibs itself uses
+  `signalfd` where the system has it (`src/libstddjb/selfpipe.c`), but
+  keeps the self-pipe in one static global: one per process, which
+  `tam_loop` avoids by tying the signal fd to a loop handle.
+- **Readiness notification over an inherited fd (s6)** (consider, P03).
+  s6, built on skalibs, has a daemon signal "ready" by writing a newline
+  to a file descriptor named in its service directory
+  (`notification-fd`). systemd's `sd_notify` does the same over a
+  datagram socket named in `$NOTIFY_SOCKET`. Both are a few lines of
+  libc. A `tam_notify_ready()` that does whichever the supervisor asked
+  for would let Tamlinux daemons report readiness under systemd (Arch),
+  s6 and runit (Void), and OpenRC with s6 supervision (Alpine).
 - **Zero-copy, explicit-length buffers and strict integer scanners**
   (adopt, P04 / P06). `skalibs`'s `uint64_scan` / `fmt` and explicit
   length-tracked buffers avoid NUL-termination bugs and `stdio` overhead.

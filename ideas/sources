@@ -1,0 +1,15 @@
+# Reference clones of other projects, read by tools/pull-references.
+# One project per line:  name  url  local-path  branch  depth
+# depth: "full" for a normal clone, or a number for a shallow clone.
+# Lines starting with # are comments. Add a project by adding a line.
+musl           git://git.musl-libc.org/musl                    ~/Code/musl           master  1
+skalibs        https://github.com/skarnet/skalibs.git          ~/Code/skalibs        main    1
+libgrapheme    https://git.suckless.org/libgrapheme            ~/Code/libgrapheme    master  1
+utf8proc       https://github.com/JuliaStrings/utf8proc.git    ~/Code/utf8proc       master  1
+pdjson         https://github.com/skeeto/pdjson.git            ~/Code/pdjson         master  1
+jsmn           https://github.com/zserge/jsmn.git              ~/Code/jsmn           master  1
+JSONTestSuite  https://github.com/nst/JSONTestSuite.git        ~/Code/JSONTestSuite  master  1
+tz             https://github.com/eggert/tz.git                ~/Code/tz             main    1
+busybox        https://git.busybox.net/busybox                 ~/Code/busybox        master  1
+libxkbcommon   https://github.com/xkbcommon/libxkbcommon.git   ~/Code/libxkbcommon   master  1
+wayland        https://gitlab.freedesktop.org/wayland/wayland.git  ~/Code/wayland   main    1

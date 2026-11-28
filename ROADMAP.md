@@ -7,7 +7,7 @@ and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
 - **Current version:** `0.15.2` (branch `dev`)
-- **Progress:** 2 of 7 phases done (PH01 and PH02 done; PH03–PH05 and PH07 planned, PH06 deferred, awaiting Fred's word)
+- **Progress:** 2 of 8 phases done (PH01 and PH02 done; PH03–PH07 planned, PH08 deferred; all wait for Fred's word)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -18,11 +18,12 @@ Linux.
 | --- | --- | --- | --- | --- |
 | **PH01** | 0.1.0–0.8.0 | Core foundation, static archives, tree/hash/record primitives, terminal stack, cultivar helpers | [P02-core-foundation.md](plans/P02-core-foundation.md) | Done |
 | **PH02** | 0.9.2–0.15.2 | Tamlinux 0.7 refactor: core fixes, shared primitives, `libtam-render.a`, C17, consumer migrations, table wrap | [P01-0.7-refactor.md](plans/P01-0.7-refactor.md) | Done (2026-11-28) |
-| **PH03** | 0.16.x | Arch/Void/Alpine musl+glibc portability, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | Planned |
-| **PH04** | 0.17.x | Shared `poll()` event loop (`tam_loop`) aligned with `tam-atom`, `signalfd`, `pidfd`, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Planned |
-| **PH05** | 0.18.x | Arenas, string views, compact `vec`/`map`, bounded JSON reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Planned |
-| **PH06** | 0.19.x+ | Queued requests: kitty keyboard decoding, shared Wayland/evdev boundary, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
-| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and `1.0.0` API freeze aligned with `tam-atom` 1.0 | [P07-api-freeze.md](plans/P07-api-freeze.md) | Planned |
+| **PH03** | 0.16.x | Arch/Void/Alpine glibc+musl build matrix, fault-injection and fuzz harness, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | Planned |
+| **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Planned |
+| **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Planned |
+| **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Planned |
+| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | Planned |
+| **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
 ## Decided
 
@@ -36,6 +37,17 @@ Linux.
   structured data (PH05), queued platform/terminal requests (PH06), and
   the 1.0 API freeze (PH07), grounded in the `ideas/` survey and
   `tam-atom`'s boundary.
+
+## Proposed, awaiting Fred's word
+
+- 2026-11-28, Claude review of the W19 survey (W20): insert PH04 Unicode
+  text (P08, 0.17.x) ahead of the event loop, which shifts the loop to
+  0.18.x and containers and data to 0.19.x. Also move the queued
+  requests (P03) after the 1.0 freeze as PH08, so they never block it,
+  and limit the freeze to `libtam.a`, `libtam-render.a` and
+  `libtam-portal.a`. Reasons: `ideas/synthesis.md` ("Evidence from the
+  consumers") and `ideas/unicode-text.md`. This becomes a decision only
+  when Fred accepts it.
 
 ## Phases and milestones
 
@@ -66,50 +78,62 @@ Linux.
 | **0.15.1** | Build `libtam` explicitly as C17 (`-std=c17`); all consumer migrations complete | Done (2026-11-26) |
 | **0.15.2** | Wrap long table cell lines in `libtam-render` instead of truncating with ellipses | Done (2026-11-28) |
 
-### Phase PH03: Portability and safety (0.16.x) — [P04-portability-and-safety.md](plans/P04-portability-and-safety.md)
+### Phase PH03: Portability, safety, and test harness (0.16.x) — [P04-portability-and-safety.md](plans/P04-portability-and-safety.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.16.0** | Arch/Void/Alpine musl+glibc portability audit, `arch/dependencies.md`, `tests/deps.sh`, `_FORTIFY_SOURCE=2` check | Planned |
-| **0.16.1** | Checked integer arithmetic (`tam_chk.h`), `tam_reallocarray`, `tam_memzero`, `tam_timingsafe_eq`, `tam_random_bytes` | Planned |
-| **0.16.2** | Strict, locale-independent parsing (`tam_parse_i64`, `tam_parse_u64`, `tam_parse_f64`, `tam_parse_bool`) | Planned |
+| **0.16.0** | musl build (`musl-gcc`), `_FORTIFY_SOURCE=3`, C17+C23 header check, 4 KiB frame limit (two 64 KiB buffers fixed), OOM fault injection, seeded fuzz driver, `tests/deps.sh`, `arch/dependencies.md`, `arch/principles.md` | Planned |
+| **0.16.1** | Checked and saturating arithmetic (`tam_chk.h`), `tam_reallocarray`, `tam_memzero`, `tam_timingsafe_eq`, `tam_random_bytes` | Planned |
+| **0.16.2** | Strict, locale-independent parsing (`tam_parse_i64`, `tam_parse_u64`, `tam_parse_f64`, `tam_parse_bool`) and libtam's own call sites migrated | Planned |
 
-### Phase PH04: Event loop and async primitives (0.17.x) — [P05-event-loop.md](plans/P05-event-loop.md)
-
-| Version | Milestone | Status |
-| --- | --- | --- |
-| **0.17.0** | Core `tam_loop` (`poll()` fd watches, monotonic timers, deferred/idle jobs aligned with `tam-atom`) | Planned |
-| **0.17.1** | Signal watchers (`signalfd`) and child-process watchers (`pidfd`) in `tam_loop` | Planned |
-| **0.17.2** | Bounded `inotify` file/directory watcher (`tam_watch`) for live theme and config reload | Planned |
-
-### Phase PH05: Containers, arenas, and structured data (0.18.x) — [P06-containers-and-data.md](plans/P06-containers-and-data.md)
+### Phase PH04: Unicode text (0.17.x) — [P08-unicode-text.md](plans/P08-unicode-text.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.18.0** | Region bump allocator (`tam_arena`) and zero-copy string slices (`tam_sv`) | Planned |
-| **0.18.1** | Compact containers: typed dynamic array (`tam_vec`) and seeded open-addressing hash map (`tam_map`) | Planned |
-| **0.18.2** | Bounded, depth-capped streaming JSON reader (`tam_json`) pairing with `tam_str_cat_json*` | Planned |
-| **0.18.3** | Time and calendar helpers (`tam_time`: ISO-8601 parse/format, civil calendar math) | Planned |
+| **0.17.0** | Width table generated from a pinned Unicode version; `tam_uni_width` independent of libc and locale | Planned |
+| **0.17.1** | Grapheme clusters (UAX #29), cluster width, cluster-aware `tam_uni_str_width` and `tam_uni_fit` | Planned |
 
-### Phase PH06: Queued requests (0.19.x+) — [P03-queued-requests.md](plans/P03-queued-requests.md)
+### Phase PH05: Event loop and async primitives (0.18.x) — [P05-event-loop.md](plans/P05-event-loop.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **TBD** | Kitty keyboard protocol decoding in `tam_key` (CSI u, release events, flags query) | Deferred |
-| **TBD** | Shared Wayland wire and evdev keymaps boundary (`tam-pane` P6, `tam-atom` PH09, `tam-last`) | Deferred |
-| **TBD** | Console display hardware gates (`docs/display.md`) requiring Fred at the hardware | Deferred |
+| **0.18.0** | Core `tam_loop` (`poll()` fd watches, monotonic timers, deferred jobs; `atom_loop`'s API with growable tables and an opaque struct) | Planned |
+| **0.18.1** | Signal watchers (`signalfd`), child watchers (`pidfd`), `tam_tty` coexistence, non-blocking `tam_exec_start` | Planned |
+| **0.18.2** | Bounded `inotify` watcher (`tam_watch`): rename-over updates, coalescing, overflow rescan | Planned |
+
+### Phase PH06: Containers, arenas, and structured data (0.19.x) — [P06-containers-and-data.md](plans/P06-containers-and-data.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.19.0** | Region bump allocator (`tam_arena`) and zero-copy string slices (`tam_sv`) | Planned |
+| **0.19.1** | Typed dynamic array (`tam_vec`) and SipHash-seeded open-addressing hash map (`tam_map`) | Planned |
+| **0.19.2** | Bounded JSON pull reader (`tam_json`) with depth cap, opt-in JSONC, and JSONTestSuite acceptance | Planned |
+| **0.19.3** | Time and calendar helpers (`tam_time`: civil-date math, strict RFC 3339) | Planned |
 
 ### Phase PH07: API review and 1.0 freeze (0.20.x–1.0.0) — [P07-api-freeze.md](plans/P07-api-freeze.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.20.0** | Full API audit across Arch (glibc), Void (glibc/musl), and Alpine (musl); evaluate C23 | Planned |
+| **0.20.0** | API audit (error-convention outliers, clocks), Arch/Void/Alpine verification, coverage report, C23 decision for libtam's sources | Planned |
 | **0.20.1** | `man3` reference pages and examples for all public modules and archives | Planned |
-| **1.0.0** | API frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
+| **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
+
+### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **TBD** | Kitty keyboard protocol decoding in `tam_key` (CSI u, release events, flags query) | Deferred |
+| **TBD** | tam-pane P6 input and compiled keymaps (experimental archive) | Deferred |
+| **TBD** | tam-pane P6 Wayland wire and protocol scanner (experimental archive) | Deferred |
+| **TBD** | tam-pane P6 compositor display mode beside `tam_display` (experimental archive) | Deferred |
+| **TBD** | Declarative command-line options (`tam_args`), after a tam-idol option convention | Deferred |
+| **TBD** | Daemon readiness notification (`sd_notify` and s6 notification fd) | Deferred |
+| **TBD** | Console display hardware gates (`docs/display.md`) requiring Fred at the hardware | Deferred |
 
 ## How a milestone is done
 
 A milestone is done when its acceptance checks in the phase plan pass
-(`make test` under ASan/UBSan and `tests/check-headers.sh`) and Fred has
+(`make test` under ASan/UBSan, `tests/check-headers.sh`, and from PH03 on
+the musl build and `tests/deps.sh`), Fred has tried the build, and he has
 accepted it. Bump `VERSION`, update the phase plan, and update this
 roadmap in the same change.

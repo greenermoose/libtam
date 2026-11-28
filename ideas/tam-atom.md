@@ -43,8 +43,8 @@ only `libc`, `libm`, `libtam.a`, and `libatom.a`.** That changes
    `tam-last`, and every daemon one zero-idle-CPU loop.
 3. **Structured data, arenas, and containers are no longer optional.**
    The nine `fred.*` apps (`fred.weather`, `fred.tides`, `fred.agents`,
-   `fred.clock`, `fred.sysinfo`, `fred.monitor`, `fred.workspaces`,
-   `fred.tamversion`) plus `tam-keys` and `tam-atom` themes need:
+   `fred.clock`, `fred.keyboard`, `fred.sysinfo`, `fred.monitor`,
+   `fred.workspaces`, `fred.tamversion`) plus `tam-keys` and `tam-atom` themes need:
    - **Bounded JSON reading (`tam_json`):** `libtam` already writes JSON
      (`tam_str_cat_json*`), but weather/tide/agent/IPC consumers need a
      bounded, libc-only JSON reader/tokenizer (P06).
@@ -80,6 +80,12 @@ only `libc`, `libm`, `libtam.a`, and `libatom.a`.** That changes
 - **The `atom_loop` design: `poll()`, monotonic timers, deferred jobs**
   (adopt, P05). ~200 lines, zero idle CPU, deferred/idle jobs run once
   before sleeping, and explicit loop handles (no global singleton).
+  Two parts do not carry over unchanged (2026-11-28 review, read from
+  `tam-atom/include/atom/loop.h`): the tables are fixed at 32 fds, 32
+  timers and 32 jobs inside `struct atom_loop`, so a full table fails a
+  watch; and the struct is public, so callers can see and depend on its
+  layout. `tam_loop` keeps the API shape but grows its tables and keeps
+  the struct opaque, so `tam-atom` moves over by renaming calls.
 - **Strict layer boundary and static-archive dead-code stripping**
   (adopt, principle). Keeping `libtam.a` as small, independent `.c`
   files means CLI tools never pay for `tam_json`, `tam_loop`, or

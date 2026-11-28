@@ -3,6 +3,10 @@
 Notes from ISO/IEC 9899:2018 (C17), ISO/IEC 9899:2024 (C23), and IEEE Std
 1003.1-2024 (POSIX.1-2024) specifications and header contracts (2026-11-28).
 Starter/specification notes; check exact libc version support before acting.
+Corrected by the 2026-11-28 review: POSIX.1-2024 contents checked page by
+page at pubs.opengroup.org (`qsort_r`, `getentropy`, `ppoll` are in Issue 8;
+`explicit_bzero` and `timegm` are not), and GCC's default dialect checked
+against the GCC 15 porting notes.
 
 ## What it is
 
@@ -22,23 +26,39 @@ Starter/specification notes; check exact libc version support before acting.
   without invoking signed-overflow UB. In C17, `libtam` can wrap
   `__builtin_add_overflow` / `__builtin_mul_overflow` (supported by both
   GCC and Clang) with a portable fallback, and match C23 semantics cleanly.
-- **Explicit zeroing of sensitive memory (`memset_explicit` in C23,
-  `explicit_bzero` in POSIX.1-2024)** (adopt, P04). Prevents dead-store
-  elimination when wiping keys, tokens, or socket secrets. `libtam`
-  should expose `tam_memzero` backed by `explicit_bzero` /
-  `memset_explicit` where available with a volatile barrier fallback.
+- **Explicit zeroing of sensitive memory (`memset_explicit` in C23)**
+  (adopt, P04). Prevents dead-store elimination when wiping keys, tokens,
+  or socket secrets. `explicit_bzero` is not in POSIX.1-2024 (no Issue 8
+  page); it is a BSD/glibc/musl extension (musl declares it under
+  `_GNU_SOURCE` or `_BSD_SOURCE`). `libtam` should expose `tam_memzero`
+  backed by `explicit_bzero` (present in both libcs) with a volatile
+  barrier fallback, and move to `memset_explicit` when both libcs ship it
+  (musl 1.2.6 does not).
 - **POSIX.1-2024 safe allocation and descriptors** (adopt, P04 / already
   in core). `reallocarray`, `pipe2`, `accept4`, `mkostemp`, `O_CLOEXEC`,
-  `ppoll`, `getentropy`, and `strlcpy`/`strlcat` are now standardized in
-  POSIX.1-2024. Adopting these idioms keeps `libtam` aligned with modern
-  glibc and musl without custom hacks.
+  `ppoll`, `getentropy` (at most `GETENTROPY_MAX` bytes per call), `qsort_r`
+  (glibc's argument order: the context is the comparator's last argument),
+  and `strlcpy`/`strlcat` are standardized in POSIX.1-2024. musl still
+  declares several of them only under `_GNU_SOURCE`/`_BSD_SOURCE`, so they
+  belong in libtam's `.c` files (built with `-D_GNU_SOURCE`), never in
+  inline code in public headers.
+- **`timegm` is C23, not POSIX** (note, P06). Both libcs have it, but
+  POSIX.1-2024 does not; `tam_time` computes UTC itself from civil dates
+  (`ideas/tzcode-and-civil-time.md`).
 - **Zero-feature-macro public headers** (adopt, already in 0.15.0).
   Public headers rely only on ISO C17 plus minimal POSIX types where
   documented (`tam_tty.h`), letting every consumer pick its own
   `_POSIX_C_SOURCE` or `_XOPEN_SOURCE` on the compiler command line.
-- **C23 ergonomics (`nullptr`, `constexpr`, `typeof`, `#embed`)**
-  (consider, P07). Useful once Arch, Void, and Alpine default toolchains
-  all ship full C23 support without friction; keep `-std=c17` until then.
+- **Headers that are clean under C23 as well as C17** (adopt, P04).
+  GCC 15 changed its default dialect from gnu17 to gnu23 (GCC 15 porting
+  notes). Arch has gcc 16 and Alpine 3.23 has GCC 15, so any consumer
+  without `-std=` already compiles libtam's public headers as C23 (`bool`,
+  `true`, `false` become keywords; `()` means no parameters).
+  `tests/check-headers.sh` should compile every header under both.
+- **C23 ergonomics in libtam's own sources (`nullptr`, `constexpr`,
+  `typeof`, `<stdckdint.h>`, `#embed`)** (consider, P07). Only the
+  question of libtam's own `-std=` remains; keep `-std=c17` until Void's
+  and Alpine's compilers are confirmed at 15 or later.
 
 ## Things to avoid
 
@@ -67,7 +87,9 @@ Starter/specification notes; check exact libc version support before acting.
 ## Where to look
 
 - ISO/IEC 9899:2018 (C17) and ISO/IEC 9899:2024 (C23) `<stdckdint.h>`,
-  `<string.h>` (`memset_explicit`)
+  `<string.h>` (`memset_explicit`), `<time.h>` (`timegm`)
+- GCC 15 porting notes (gcc.gnu.org/gcc-15/porting_to.html): default `-std=gnu23`
 - IEEE Std 1003.1-2024 (POSIX.1-2024) Issue 8: `reallocarray`,
-  `getentropy`, `strlcpy`, `pipe2`, `accept4`, `ppoll`
+  `getentropy`, `qsort_r`, `strlcpy`, `pipe2`, `accept4`, `ppoll`
+  (pubs.opengroup.org/onlinepubs/9799919799/functions/)
 - `libtam/tests/check-headers.sh` (strict standalone header check)

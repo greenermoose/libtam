@@ -3,7 +3,11 @@
 Arch Linux inspected locally (glibc 2.44, gcc 16.2.1, gcc-libs,
 libxcrypt 4.5.2, linux-api-headers 7.3); Void Linux and Alpine Linux
 documented from their package repositories and toolchain conventions
-(2026-11-28).
+(2026-11-28). Versions and the fortify level were rechecked in the
+2026-11-28 review: Arch gcc 16.2.1, glibc 2.44, makepkg
+`-D_FORTIFY_SOURCE=3`; Alpine 3.23 (2025-12-03) GCC 15 and musl 1.2.5;
+musl upstream 1.2.6 (2026-03-20). Void's current gcc is not yet checked;
+do that at 0.16.0.
 
 ## What it is
 
@@ -38,12 +42,14 @@ documented from their package repositories and toolchain conventions
 | `pidfd_open` / `syscall(SYS_pidfd_open)` | Wrapper + syscall | Wrapper + syscall | Syscall | Syscall | Yes (via `SYS_` fallback) |
 | `getrandom` / `getentropy` | Yes | Yes | Yes | Yes | Yes |
 | `renameat2`, `copy_file_range`, `memfd_create` | Yes | Yes | Yes | Yes | Yes (with `ENOSYS` fallback) |
-| `reallocarray`, `explicit_bzero`, `strlcpy` | Yes (2.38+) | Yes | Yes | Yes | Yes (or tiny helper) |
+| `reallocarray`, `explicit_bzero`, `strlcpy` | Yes (`strlcpy` since 2.38) | Yes | Yes (`_GNU_SOURCE`/`_BSD_SOURCE`) | Yes (same) | Yes, in `.c` files only |
 | `libgcc` / `libatomic` (compiler runtime) | Yes | Yes | Yes | Yes | Implicit via CC |
-| `_FORTIFY_SOURCE` compile-time checks | Built into glibc | Built into glibc | Optional | `fortify-headers` | Test with `-D_FORTIFY_SOURCE=2` |
+| `_FORTIFY_SOURCE` compile-time checks | Built into glibc; makepkg uses level 3 | Built into glibc | Optional | `fortify-headers` | Test with `-D_FORTIFY_SOURCE=3` |
 | `argp.h`, `obstack.h`, `fts.h`, `error.h`, `execinfo.h` | Built into glibc | Built into glibc | Separate pkgs | Separate / retired | **No — never use** |
 | `sys/queue.h`, `sys/tree.h`, `sys/cdefs.h` | Partial (`queue.h`) | Partial | Optional | `bsd-compat-headers` | **No — never require** |
 | Static binaries (`-static`) | Broken with NSS | Broken with NSS | First-class | First-class | Keep `libtam.a` static-safe |
+| Default C dialect (no `-std=`) | gnu23 (gcc 16) | check | check | gnu23 (GCC 15) | Headers clean under C17 and C23 |
+| `wcwidth` Unicode tables | 15+ (measured) | same as Arch | 12.1 | 12.1 | **No: own the table (P08)** |
 
 ## Ideas worth taking
 
@@ -52,10 +58,16 @@ documented from their package repositories and toolchain conventions
   `execinfo.h`, `sys/cdefs.h`, or `sys/queue.h`, then `libtam` and
   `tam-atom` compile cleanly on Arch, Void (glibc and musl), and Alpine
   with zero compatibility packages.
-- **Test under `fortify-headers` / `-D_FORTIFY_SOURCE=2` and musl**
-  (adopt, P04). Alpine enables `fortify-headers` by default; building
-  `libtam` with fortification catches buffer-size mismatches at compile
-  time on both glibc and musl.
+- **Test under `fortify-headers` / `-D_FORTIFY_SOURCE=3` and musl**
+  (adopt, P04). Alpine enables `fortify-headers` by default and Arch's
+  makepkg uses level 3; building `libtam` with fortification catches
+  buffer-size mismatches at compile time on both glibc and musl.
+- **A musl build on Arch itself** (adopt, P04). Arch's `extra` repository
+  packages musl (1.2.6) with a `musl-gcc` wrapper, so a musl compile and
+  test run needs no container. It is a test-only dependency, installed
+  only with Fred's approval. Kernel headers for `musl-gcc` need care
+  (`linux-api-headers` are glibc-oriented); an Alpine container is the
+  fallback for a full check.
 - **Use Linux syscall wrappers with `ENOSYS` / `SYS_*` fallbacks**
   (adopt, already in `tam_exec` / `tam_fs_tree`, formalize in P04).
   Newer Linux syscalls (`pidfd_open`, `renameat2`, `copy_file_range`,

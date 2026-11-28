@@ -1,7 +1,8 @@
 # glibc (GNU C Library)
 
 Evaluated from local Arch Linux installation (`glibc 2.44`) and upstream
-glibc documentation (2026-11-28). Starter/documentation notes.
+glibc documentation (2026-11-28). Starter/documentation notes; the `wcwidth` and fortify
+facts were checked on this machine in the 2026-11-28 review.
 
 ## What it is
 
@@ -27,17 +28,19 @@ glibc documentation (2026-11-28). Starter/documentation notes.
 - **Compiled-in sanitizer ecosystem via GCC/glibc** (adopt, already in
   `make test`). Arch's glibc + GCC ASan/UBSan gives fast, zero-setup
   memory and UB verification on every test run.
-- **Clean `_FORTIFY_SOURCE=2/3` compile-time bounds checks** (adopt,
-  P04). Writing `libtam` so it compiles cleanly under `_FORTIFY_SOURCE`
-  eliminates subtle buffer misuse.
+- **Clean `_FORTIFY_SOURCE=3` compile-time bounds checks** (adopt,
+  P04). Arch's `/etc/makepkg.conf` builds every package with
+  `-Wp,-D_FORTIFY_SOURCE=3`, so level 3 (not 2) is what packaged
+  Tamlinux programs actually get; test at that level.
 
 ## Things to avoid
 
 - **Relying on GNU-only extensions in public or internal APIs.**
   `argp.h`, `obstack.h`, `error.h`, `execinfo.h` (`backtrace`),
-  `qsort_r` (historical argument-order mismatch vs. BSD/POSIX),
   `malloc_usable_size`, and `mallinfo2` break or behave differently on
-  musl.
+  musl. (`qsort_r` is no longer on this list: POSIX.1-2024 standardized
+  it with glibc's argument order, and musl has it, though only under
+  `_GNU_SOURCE`/`_BSD_SOURCE`. The BSDs' older order still differs.)
 - **The GNU `strerror_r` / `basename` trap under `_GNU_SOURCE`.**
   `libtam` compiles its `.c` files with `-D_GNU_SOURCE`, which silently
   switches glibc's `strerror_r` to return `char *` instead of `int`
@@ -53,6 +56,10 @@ glibc documentation (2026-11-28). Starter/documentation notes.
 - **Heavy locale machinery.** glibc's `setlocale` + `iconv` subsystem is
   large and stateful; `libtam` should stay UTF-8-native (`tam_uni`) and
   keep machine parsers strictly locale-independent.
+- **Letting the locale decide display width.** In glibc's `C` locale,
+  `wcwidth(U+4E00)` returns -1 (measured on glibc 2.44); under `C.UTF-8`
+  it returns 2. `tam_uni_width` inherits this today. See
+  `ideas/unicode-text.md` and P08.
 
 ## Where to look
 

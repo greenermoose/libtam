@@ -1,66 +1,138 @@
-# P04: Portability and safety (0.16.x)
+# P04: Portability, safety, and test harness (0.16.x)
 
 - **Status:** not started (planned; awaits Fred's word)
 - **Versions:** 0.16.0 to 0.16.2
+- **Roadmap phase:** PH03
 
 ## Goal
 
 Guarantee that `libtam` (and `tam-atom` on top of it) compiles and behaves
 identically across Arch Linux (glibc), Void Linux (glibc and musl), and
-Alpine Linux (musl) with zero compatibility shims, and add the checked
-arithmetic, memory hygiene, and strict parsing primitives that standard C
-lacks (`ideas/distro-toolchains.md`, `ideas/bsd-libc.md`,
-`ideas/iso-c-and-posix.md`).
+Alpine Linux (musl) with zero compatibility shims; prove its error-path
+promises with fault-injection tests; and add the checked arithmetic,
+memory hygiene, and strict parsing primitives that standard C lacks
+(`ideas/distro-toolchains.md`, `ideas/musl.md`, `ideas/bsd-libc.md`,
+`ideas/iso-c-and-posix.md`, `ideas/sqlite.md`,
+`ideas/linux-kernel-lib.md`).
 
 ## Versions
 
-- **0.16.0: Cross-libc portability audit and dependency ledger**
-  - Audit all `src/` files for glibc-only assumptions (`strerror_r`,
-    `basename`, large stack frames exceeding musl's 128 KiB thread
-    stack, missing `syscall(SYS_...)` fallbacks).
-  - Add `arch/dependencies.md` and a `tests/deps.sh` check (modeled on
-    `tam-atom/tests/deps.sh`) verifying with `readelf -d` that core test
-    binaries link only `libc`.
-  - Verify clean compilation under `-D_FORTIFY_SOURCE=2` and add a
-    musl-target build check where a musl toolchain or container is
-    available.
+- **0.16.0: Cross-libc build matrix, test harness, and audit**
+  - **musl build.** Add `make test-musl`, which builds the core and runs
+    its tests with `musl-gcc` from Arch's `extra/musl` (1.2.6). That
+    package is a test-only dependency, and installing it needs Fred's
+    approval (`pkexec pacman -S musl`). An Alpine 3.23 container is the
+    fallback if kernel headers make `musl-gcc` impractical; record which
+    one was used.
+  - **Hardened builds.** Build and test with `-D_FORTIFY_SOURCE=3` (Arch
+    makepkg's level) and `-O2`, since fortification needs optimization.
+  - **C23 header check.** `tests/check-headers.sh` compiles every public
+    header standalone under `-std=c17` and `-std=c23` with `-Wall -Wextra
+    -Wpedantic -Werror`. GCC 15+ consumers default to gnu23.
+  - **Stack frames.** Add `-Wframe-larger-than=4096` to libtam's own
+    build. Move the two known 64 KiB stack buffers to the heap:
+    `tam_sha256_fd` (`src/tam_sha256.c:110`) and `copy_read_write`
+    (`src/tam_fs_tree.c:32`). Review the `PATH_MAX` frame in
+    `src/tam_walk.c:18`.
+  - **Out-of-memory fault injection.** `tests/oom.c` wraps `malloc`,
+    `calloc` and `realloc` with `-Wl,--wrap` (the pattern the display
+    tests already use, `Makefile` `--wrap=`). It fails the Nth call and
+    reruns each covered operation for N = 1, 2, ... until it succeeds,
+    checking each time for a clean error, no leak (ASan), and unchanged
+    caller state. Cover `tam_str`, `tam_fs_read`, `tam_fd_read_all`,
+    `tam_exec`, `tam_ini`, `tam_rec`, `tam_path_*` and `tam_xdg_*`.
+  - **Seeded fuzz driver.** `tests/fuzz.c` mutates a small checked-in
+    corpus with a fixed seed and feeds `tam_ini_parse_string`,
+    `tam_rec_parse`, `tam_key_feed` and `tam_b64_decode` under
+    ASan/UBSan for a bounded number of rounds in `make test`. The same
+    entry points can be driven by AFL++ (`extra/afl++`) by hand.
+  - **Portability audit** of every `src/` file:
+    - `strerror_r` and `basename`.
+    - `syscall(SYS_...)` fallbacks. musl 1.2.6 has no `pidfd_open` or
+      `close_range` wrapper.
+    - POSIX.1-2024 names that musl hides without `_GNU_SOURCE`.
+  - **Records.**
+    - `tests/deps.sh` (modelled on `tam-atom/tests/deps.sh`) checks with
+      `readelf -d` that core test binaries need only `libc`.
+    - `arch/dependencies.md`: build, test-only and runtime dependencies
+      for each archive.
+    - `arch/principles.md`: the rules from `ideas/synthesis.md` "What we
+      refuse".
 - **0.16.1: Checked arithmetic, memory hygiene, and randomness**
-  - Add `tam_chk.h` with overflow-checked integer arithmetic matching
-    C23 `<stdckdint.h>` semantics (`tam_add_overflow`, `tam_sub_overflow`,
-    `tam_mul_overflow`) and `TAM_ARRAY_LEN`.
-  - Add `tam_reallocarray`, `tam_memzero` (`explicit_bzero` /
-    `memset_explicit` with volatile barrier fallback),
-    `tam_timingsafe_eq`, and `tam_random_bytes` (wrapping Linux
-    `getrandom(2)` with `EINTR` retry).
+  - Add `tam_chk.h`:
+    - Overflow-flag helpers matching C23 `<stdckdint.h>` semantics
+      (`tam_add_overflow`, `tam_sub_overflow`, `tam_mul_overflow`, inline
+      functions per type over `__builtin_*_overflow` with a portable
+      fallback).
+    - Saturating allocation-size helpers (`tam_size_add`, `tam_size_mul`,
+      `tam_struct_size`, returning `SIZE_MAX` on overflow, as the Linux
+      kernel's `overflow.h` does).
+    - A `TAM_ARRAY_LEN` that refuses a pointer at compile time.
+  - Add `tam_reallocarray`, `tam_memzero`, `tam_timingsafe_eq` and
+    `tam_random_bytes`:
+    - `tam_memzero` uses `explicit_bzero`, which both libcs provide but
+      POSIX does not, with a volatile barrier fallback.
+    - `tam_random_bytes` uses Linux `getrandom(2)`, retries on `EINTR`
+      and short reads, and fails cleanly instead of falling back to
+      `/dev/urandom` silently.
+  - Use the size helpers inside libtam wherever it computes an allocation
+    size (`tam_str`, `tam_fs_read`, `tam_fd_read_all`, `tam_rec`).
 - **0.16.2: Strict, locale-independent parsing (`tam_parse.h`)**
-  - Add `tam_parse_i64`, `tam_parse_u64`, `tam_parse_f64`, and
-    `tam_parse_bool` (inspired by OpenBSD `strtonum` and systemd
-    `parse-util`): reject empty strings, leading/trailing garbage, and
-    overflow, always using C-locale rules regardless of `LC_NUMERIC`.
+  - Add `tam_parse_i64`, `tam_parse_u64`, `tam_parse_f64` and
+    `tam_parse_bool`, inspired by OpenBSD `strtonum`, systemd
+    `parse-util`, Linux `kstrtox` and BusyBox `bb_strtou`:
+    - Take an explicit `(ptr, len)` and an explicit base.
+    - Reject empty input, leading whitespace and signs where they do not
+      belong, trailing garbage, and overflow (`EINVAL` vs `ERANGE`).
+    - A `TAM_PARSE_NEWLINE` flag accepts exactly one trailing `\n`, as
+      sysfs and `/proc` values end with one.
+    - Floats parse under a cached `newlocale(LC_NUMERIC_MASK, "C", 0)`
+      selected with `uselocale` (both POSIX.1-2008), not `strtod_l`, which
+      is not POSIX.
+  - Migrate libtam's own four call sites: `src/tam_key.c:468,478`,
+    `src/tam_vt.c:145` and `src/tam_display_fbcon.c:42`.
+  - Record consumer migration slices, one per repository, from the
+    2026-11-28 count of about 116 `strto*`/`ato*` calls: tam (32),
+    tam-hide (14), tam-edit (13), tam-clam, tam-data, tam-keys and
+    tam-pane (11 each), tam-knox (9), and the rest.
 
 ## Acceptance
 
-- `make test` passes under ASan and UBSan and under `-D_FORTIFY_SOURCE=2`.
-- `tests/check-headers.sh` passes for every public header under strict C11.
+- `make test` passes under ASan and UBSan, at `-O2
+  -D_FORTIFY_SOURCE=3`, and in the musl build (`make test-musl` or the
+  recorded container).
+- `tests/check-headers.sh` passes for every public header under strict
+  C17 and C23.
+- The OOM harness reaches every allocation in the covered functions, and
+  no run leaks or changes caller state.
 - `tests/deps.sh` confirms core test binaries depend only on `libc`.
+- No frame over 4 KiB in libtam's own objects (the compiler warning is
+  clean).
 - No references to `argp.h`, `obstack.h`, `fts.h`, `error.h`,
   `execinfo.h`, or `libbsd` anywhere in `libtam`.
 
 ## Dependencies
 
-Core `libtam.a` remains libc-only. No external libraries added.
+Core `libtam.a` remains libc-only. Test-only: `musl` (Arch `extra`) for
+the musl build; optionally `afl++` for manual fuzzing. Both go in
+`arch/dependencies.md` as test-only, and each install needs Fred's
+approval.
 
 ## Risks
 
-- **Subtle musl/glibc divergence not caught on Arch alone.** Mitigate by
-  keeping a strict portability checklist and testing against musl
-  (Alpine/Void or `musl-gcc`) before closing 0.16.0.
-- **Locale-independent float parsing accuracy.** Avoid hand-rolling
-  decimal-to-binary float conversion unless bounded; use `strtod_l` with
-  a cached `C` locale (`newlocale(LC_NUMERIC_MASK, "C", 0)`) where
-  supported by both glibc and musl.
+- **Subtle musl/glibc divergence not caught by `musl-gcc` on Arch.**
+  `musl-gcc` builds against Arch's kernel headers and runs on an Arch
+  kernel, so it checks the libc, not the distribution. Mitigate with one
+  Alpine container run before closing 0.16.0, if Fred agrees.
+- **The OOM harness finds real bugs in existing functions.** Expected;
+  fix each as a patch-level change with a `bugs/` record, in this phase.
+- **`-Wframe-larger-than` flags code in the experimental display
+  archives.** Apply the limit to `libtam.a` first; record display
+  findings in `bugs/`.
 
 ## Open points
 
 - Whether internal `src/*.c` files (never public headers) may use
   `__attribute__((cleanup))` RAII macros for complex cleanup paths.
+- Whether Fred approves installing `musl` (and later `afl++`) as
+  test-only packages, or prefers a container.

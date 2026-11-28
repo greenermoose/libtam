@@ -22,7 +22,9 @@ libraries and idioms that match `libtam`'s size and philosophy.
   - **Region/bump arenas (talloc / arena idioms):** Linear allocation
     with O(1) bulk reset/free and optional scratch checkpoints.
   - **jsmn / yyjson:** Minimalist zero-allocation JSON tokenizers
-    (`jsmn`, ~350 lines) and fast bounded JSON parsers (`yyjson`).
+    (`jsmn`, about 470 lines) and fast bounded JSON parsers (`yyjson`).
+    `ideas/json-readers.md` (2026-11-28 review) compares JSON readers
+    in more depth and picks a pull reader over jsmn's token array.
   - **Monocypher:** Small, auditable, constant-time C cryptography
     (single `.c`/`.h` pair) when crypto beyond SHA-256 is ever needed.
 
@@ -41,7 +43,10 @@ libraries and idioms that match `libtam`'s size and philosophy.
   (`tam_vec`)** (adopt, P06). Inspired by `khash`/`CCAN htable` and
   `kvec`, but written in clean, debuggable C17 (avoiding unreadable
   multi-page token-pasting macros): power-of-two linear/Robin-Hood
-  probing, FNV-1a or SipHash-like/seeded hash, explicit OOM returns.
+  probing, explicit OOM returns, and a seeded hash. The 2026-11-28
+  review picks SipHash-1-3 (keyed, small, the default in Rust's
+  `HashMap` for the same flooding reason) over FNV-1a, which an attacker
+  can collide at will; deletion by backward shift avoids tombstones.
 - **Bounded, streaming/tokenized JSON reader (`tam_json`)** (adopt,
   P06). Inspired by `jsmn`'s simplicity (~400–600 lines, zero recursion
   beyond a bounded depth cap, strict UTF-8 and number validation,

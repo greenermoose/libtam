@@ -27,6 +27,12 @@ Evaluated from upstream `systemd` design and `sd-event` manual pages
   (adopt, already in `tam_fs` / `tam_fs_tree`, keep as rule). Every fd
   opened by `libtam` uses `O_CLOEXEC` and `dirfd`-relative operations
   where possible to prevent TOCTOU races and fd leaks into children.
+- **The `sd_notify` protocol without libsystemd** (consider, P03). The
+  readiness message is one `sendmsg()` of `READY=1` to the `AF_UNIX`
+  datagram socket in `$NOTIFY_SOCKET` (an `@` prefix means the abstract
+  namespace). Implementing it in libc keeps libsystemd out of the core,
+  and the same call can serve s6's notification fd
+  (`ideas/skalibs.md`).
 - **`_cleanup_` (`__attribute__((cleanup))`) RAII macros** (consider,
   internal only). Extremely effective at preventing leak paths in
   complex functions inside `libtam`'s own `.c` files; keep out of public

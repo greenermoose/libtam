@@ -53,19 +53,50 @@ IN THIS REPOSITORY
 
   These notes evaluate the standard C library, the C toolchain libraries
   on Arch Linux, Void Linux (glibc and musl), and Alpine Linux (musl),
-  other C libraries, and how tam-atom changes libtam's role (2026-11-28):
+  other C libraries, and how tam-atom changes libtam's role. W19 wrote
+  the first survey on 2026-11-28; the same day's review (W20) checked it
+  against the source, corrected it, and added the files marked +.
+  sources lists the reference clones these notes were read from.
 
-    synthesis.md         chosen design by topic; start here
-    tam-atom.md          how tam-atom changes libtam's role and boundary
-    iso-c-and-posix.md   ISO C17/C23 and POSIX.1-2024 baseline
-    distro-toolchains.md Arch, Void (glibc/musl), and Alpine (musl) matrix
-    glibc.md             GNU C Library: Linux syscalls vs. GNU traps
-    musl.md              musl libc: POSIX discipline and stack/wrapper rules
-    bsd-libc.md          OpenBSD/FreeBSD/NetBSD idioms and libbsd
-    skalibs.md           skarnet.org: static-archive and deadline peer
-    systemd-basic.md     sd-event and Linux fd-first utilities
-    glib.md              GLib: core data-type lessons and anti-bloat foil
-    eina-ecore.md        EFL Eina/Ecore: slices and idle-enterer loop
-    libuv-libev.md       libuv/libev: loop watchers vs. cross-OS tax
-    ccan-and-small-c.md  CCAN, SDS, klib, libowfat, arenas, jsmn, Monocypher
-    apr-and-gnulib.md    APR pools and gnulib portability vs. wrapper weight
+    synthesis.md
+        chosen design by topic; start here
+    tam-atom.md
+        how tam-atom changes libtam's role
+    iso-c-and-posix.md
+        ISO C17/C23 and POSIX.1-2024 baseline
+    distro-toolchains.md
+        Arch, Void and Alpine toolchain matrix
+    glibc.md
+        GNU C Library: Linux syscalls vs. GNU traps
+    musl.md
+        musl: POSIX discipline, stack and wrapper rules
+    bsd-libc.md
+        OpenBSD/FreeBSD/NetBSD idioms and libbsd
+    skalibs.md
+        skarnet.org: static-archive and deadline peer
+    systemd-basic.md
+        sd-event and Linux fd-first utilities
+    linux-kernel-lib.md +
+        overflow.h, kstrtox, seq_buf
+    busybox-and-toybox.md +
+        small-utility libraries: options, numbers
+    glib.md
+        GLib: data-type lessons and anti-bloat foil
+    eina-ecore.md
+        EFL Eina/Ecore: slices and idle-enterer loop
+    libuv-libev.md
+        libuv/libev: loop watchers vs. cross-OS tax
+    ccan-and-small-c.md
+        CCAN, SDS, klib, libowfat, arenas, Monocypher
+    apr-and-gnulib.md
+        APR pools and gnulib portability
+    unicode-text.md +
+        libgrapheme, utf8proc, and libc wcwidth
+    json-readers.md +
+        pdjson, jsmn, yajl, json.h, cJSON, test suite
+    tzcode-and-civil-time.md +
+        IANA tzcode and civil-date algorithms
+    sqlite.md +
+        fault-injection and fuzz testing discipline
+    input-and-wire.md +
+        libinput, libxkbcommon, libwayland

@@ -1,0 +1,104 @@
+# P08: Unicode text (0.17.x)
+
+- **Status:** not started (planned; awaits Fred's word)
+- **Versions:** 0.17.0 to 0.17.1
+- **Roadmap phase:** PH04
+
+## Goal
+
+Make text measurement the same on every Tamlinux system: libtam's own
+display-width table and grapheme-cluster breaks, generated from one
+pinned Unicode version, with no dependence on the C library or the
+process locale. tam-last and every terminal program inside it then
+agree, by construction, on where each character starts and ends
+(`ideas/unicode-text.md`).
+
+## Why now
+
+Measured on 2026-11-28 (`ideas/unicode-text.md`):
+
+- Under glibc's `C` locale, `tam_uni_width(U+4E00)` returns 1 instead
+  of 2, because `wcwidth` returns -1 there.
+- musl's width tables are Unicode 12.1, so emoji from Unicode 13 to 15
+  measure 1 cell on musl and 2 on glibc.
+- No Tamlinux program handles grapheme clusters: flags and emoji ZWJ
+  sequences are measured one code point at a time.
+
+Every terminal program shares this through `tam_uni_width`: tam-last,
+tam-edit, tam-clam, tam-view, tam-knox and libtam-render. tam also calls
+`wcwidth` directly (`tam/src/display.c`).
+
+## Versions
+
+- **0.17.0: Own width table**
+  - Add `tools/gen-unicode`, a small generator (C or POSIX shell plus
+    `awk`, no new build dependency) that reads `EastAsianWidth.txt`,
+    `emoji-data.txt` and `DerivedGeneralCategory.txt` for one pinned
+    Unicode version and writes `src/tam_uni_tables.h`. The generated
+    file is checked in; the build never downloads anything.
+  - Reimplement `tam_uni_width` on the table:
+    - 2 for East Asian Wide/Fullwidth and for `Extended_Pictographic`
+      with default emoji presentation.
+    - 0 for combining marks (Mn, Me), format characters (Cf) and
+      ZWJ/variation selectors.
+    - 1 otherwise.
+    - Control characters keep today's 0.
+    Document the rules in `tam_uni.h`.
+  - `tam_locale_init` keeps its job for `mbrtowc`-style callers but no
+    longer changes any width.
+  - Tests: every code point's width compared against the UCD
+    properties; the five code points from the measurement table; the
+    same answers under `LC_ALL=C` and `C.UTF-8`.
+  - Record the Unicode data licence in `UPSTREAM.md` and `COPYRIGHT`.
+- **0.17.1: Grapheme clusters**
+  - Add `tam_uni_grapheme_next(const char *s, size_t len)` (bytes in the
+    next extended grapheme cluster, UAX #29) and a caller-held state form
+    for byte-at-a-time callers, following libgrapheme's
+    `grapheme_is_character_break(cp1, cp2, &state)` shape.
+  - Add `tam_uni_cluster_width` (a regional-indicator pair or an emoji ZWJ
+    sequence is 2, a base plus combining marks is the base's width) and
+    make `tam_uni_str_width` and `tam_uni_fit` cluster-aware, so a
+    cut never splits a cluster.
+  - Tests: every line of the pinned `GraphemeBreakTest.txt`.
+  - Migration notes for consumers, in this order:
+    - **tam-last.** Cells hold whole clusters; it should advertise this to
+      programs the way DEC private mode 2027 does in other terminals.
+    - **tam-edit and tam-clam.** Cursor movement and deletion by cluster.
+    - **tam-view and libtam-render.** Wrapping and table cells.
+    - **tam.** Replace its direct `wcwidth` call.
+
+## Acceptance
+
+- `make test` passes under ASan and UBSan, including the UCD-driven
+  tests; `tests/check-headers.sh` and `tests/deps.sh` pass.
+- `tam_uni_width` and `tam_uni_str_width` give identical results under
+  `LC_ALL=C`, `C.UTF-8`, and in the musl build from P04.
+- Rerunning `tools/gen-unicode` for the pinned version reproduces the
+  checked-in table byte for byte.
+- Fred's hands-on check: an emoji, a flag and a CJK line display with a
+  correct cursor in tam-edit inside tam-last.
+
+## Dependencies
+
+Core `libtam.a` remains libc-only. Unicode Character Database files are
+inputs to a committed generator, not build or runtime dependencies.
+
+## Risks
+
+- **Width changes reach every terminal program at once.** That is the
+  point, but a terminal that disagrees (an older tam-last, another
+  terminal over SSH) will misplace cursors. Land 0.17.0 with tam-last
+  in the same slice, and say in the version notes which code points
+  changed width.
+- **Table size.** A two-level table is a few kilobytes; check with
+  `size` that static binaries grow by no more than that.
+- **Ambiguous-width characters** (East Asian Ambiguous). Treat them as 1
+  (what glibc and musl do outside CJK locales); revisit only if Fred
+  asks.
+
+## Open points
+
+- Which Unicode version to pin first: the newest published at the time
+  0.17.0 starts (libgrapheme 3.0.0 uses 17.0.0).
+- Whether tam-last should show a cluster that its font cannot draw as
+  one glyph at its cluster width or fall back to per-code-point cells.

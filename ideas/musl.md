@@ -1,8 +1,9 @@
 # musl libc
 
 Evaluated from musl 1.2.x upstream documentation, design FAQ, and
-Void/Alpine packaging conventions (2026-11-28). Starter/documentation
-notes.
+Void/Alpine packaging conventions (2026-11-28). The 2026-11-28 review
+checked the claims against the source (`~/Code/musl`, `7813e91`, version
+1.2.6, released 2026-03-20; Alpine 3.23 ships 1.2.5).
 
 ## What it is
 
@@ -37,16 +38,33 @@ notes.
 
 - **Ignoring musl's 128 KiB default thread stack size.** Code written on
   glibc often allocates 64 KiB+ buffers on the stack and crashes with
-  SIGSEGV on musl threads. `libtam` functions must keep stack frames
-  small (<= 4–8 KiB) and heap- or arena-allocate larger buffers.
+  SIGSEGV on musl threads. (The main thread's stack follows
+  `RLIMIT_STACK`, usually 8 MiB, on both libcs; the limit bites in
+  threads, which tam-atom apps and daemons may start.) `libtam` functions
+  must keep stack frames small (<= 4 KiB) and heap- or arena-allocate
+  larger buffers. libtam breaks this today in two places:
+  `tam_sha256_fd` (`src/tam_sha256.c:110`, 64 KiB) and `copy_read_write`
+  (`src/tam_fs_tree.c:32`, 64 KiB); P04 fixes both and adds
+  `-Wframe-larger-than=4096`.
 - **Assuming `syscall` wrappers exist for every recent Linux syscall.**
-  musl is conservative about adding Linux-specific wrappers (`pidfd_open`,
-  `close_range`, `openat2`). `libtam` must guard wrapper usage or call
-  `syscall(SYS_...)` directly with `ENOSYS` handling.
+  musl is conservative about adding Linux-specific wrappers: 1.2.6 has no
+  `pidfd_open`, `close_range` or `openat2` wrapper, and added `renameat2`
+  only in 1.2.6 (WHATSNEW). `libtam` already calls
+  `syscall(SYS_...)` directly (`tam_exec.c`, `tam_fs_tree.c`,
+  `tam_internal.h`); keep that rule, with `ENOSYS` handling.
+- **Trusting musl's `wcwidth` to match glibc's.** musl's width tables
+  were last regenerated for Unicode 12.1 (2019, commit `e95538f`), so
+  emoji from Unicode 13 to 15 measure 1 cell on musl and 2 on glibc
+  (`ideas/unicode-text.md`). libtam should own its width table (P08).
 - **Assuming `musl` defines `__MUSL__`.** By design, musl does not
   define an identification macro. Portability checks must test standards
   and feature macros (or `#ifdef __GLIBC__` only for documented glibc
   quirks), never `#ifdef __MUSL__`.
+- **Assuming POSIX.1-2024 names are visible by default.** musl declares
+  `strlcpy`, `explicit_bzero`, `reallocarray` and `qsort_r` only under
+  `_GNU_SOURCE` or `_BSD_SOURCE` (`include/string.h`,
+  `include/stdlib.h`). libtam's `.c` files set `_GNU_SOURCE`; public
+  headers must not call them inline.
 - **Relying on `mallocng` vs. glibc `ptmalloc` allocation quirks.**
   `mallocng` is stricter about out-of-bounds writes, double frees, and
   over-aligned assumptions, and has different multi-threaded contention
@@ -57,5 +75,7 @@ notes.
 
 - musl documentation: "Functional differences from glibc" and
   "Design & Implementation"
+- `~/Code/musl`: `WHATSNEW`, `src/ctype/wcwidth.c`, `include/string.h`,
+  `include/stdlib.h`
 - `libtam/src/tam_exec.c` (example of `pidfd` syscall handling)
 - Alpine `musl-dev` and Void `musl-devel` package specs

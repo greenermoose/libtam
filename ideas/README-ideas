@@ -51,4 +51,21 @@ HOW DEEP THESE NOTES GO
 
 IN THIS REPOSITORY
 
-  No project idea files or reference clones yet.
+  These notes evaluate the standard C library, the C toolchain libraries
+  on Arch Linux, Void Linux (glibc and musl), and Alpine Linux (musl),
+  other C libraries, and how tam-atom changes libtam's role (2026-11-28):
+
+    synthesis.md         chosen design by topic; start here
+    tam-atom.md          how tam-atom changes libtam's role and boundary
+    iso-c-and-posix.md   ISO C17/C23 and POSIX.1-2024 baseline
+    distro-toolchains.md Arch, Void (glibc/musl), and Alpine (musl) matrix
+    glibc.md             GNU C Library: Linux syscalls vs. GNU traps
+    musl.md              musl libc: POSIX discipline and stack/wrapper rules
+    bsd-libc.md          OpenBSD/FreeBSD/NetBSD idioms and libbsd
+    skalibs.md           skarnet.org: static-archive and deadline peer
+    systemd-basic.md     sd-event and Linux fd-first utilities
+    glib.md              GLib: core data-type lessons and anti-bloat foil
+    eina-ecore.md        EFL Eina/Ecore: slices and idle-enterer loop
+    libuv-libev.md       libuv/libev: loop watchers vs. cross-OS tax
+    ccan-and-small-c.md  CCAN, SDS, klib, libowfat, arenas, jsmn, Monocypher
+    apr-and-gnulib.md    APR pools and gnulib portability vs. wrapper weight

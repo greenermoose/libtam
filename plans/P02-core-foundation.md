@@ -1,4 +1,4 @@
-# P2: Core foundation (historical)
+# P02: Core foundation (historical)
 
 - **Status:** done
 - **Versions:** 0.1.0 to 0.8.0

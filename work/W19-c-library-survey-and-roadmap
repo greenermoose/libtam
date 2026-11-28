@@ -1,0 +1,46 @@
+W19 C LIBRARY SURVEY, TAM-ATOM EVALUATION, AND ROADMAP UPDATE
+
+Date: 2026-11-28
+AI harness: Antigravity CLI 1.5.19
+AI model: Gemini 4 Neon
+
+GUIDANCE
+
+  Fred: "Research the standard C library and the C libraries included
+  with the toolchain used to compile C programs on Arch Linux, Void
+  Linux, and Alpine Linux. Find other C libraries as well. Consider how
+  tam-atom changes the game. Evaluate all of these othe libraries for
+  good and bad ideas, and file your findings in libtam/ideas/. Then
+  update the phases, milestones, plans, and ROADMAP for libtam."
+
+  Fred: "1) no specific C libraries to include or exclude
+  2) Yes, do the tam-idol 1.5.0 migration in this pass
+  3) ordering and grouping matches
+  Plan approved. Proceed."
+
+DONE
+
+  - Inspected local Arch Linux C toolchain (glibc 2.44, gcc 16.2.1,
+    gcc-libs, libxcrypt, linux-api-headers) and researched Void Linux
+    (glibc and musl) and Alpine Linux (musl) C toolchain libraries.
+  - Wrote 14 evaluation and synthesis files in ideas/ and indexed them
+    in ideas/README-ideas: synthesis.md, tam-atom.md,
+    iso-c-and-posix.md, distro-toolchains.md, glibc.md, musl.md,
+    bsd-libc.md, skalibs.md, systemd-basic.md, glib.md, eina-ecore.md,
+    libuv-libev.md, ccan-and-small-c.md, and apr-and-gnulib.md.
+  - Migrated libtam plans and ROADMAP.md to tam-idol 1.5.0 (PH01-PH07,
+    P01-P07), renamed P1-P3 to P01-P03, added P04-P07, updated
+    plans/README-plans and README, and recorded 0.15.2 in P01.
+  - Verified with tam-idol/tools/idol-check, Markdown link checks, and
+    public-repo privacy checks. No C code or VERSION changed.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  - libtam's ideas/ survey and PH03-PH07 plans are ready for review.
+  - All new phases (PH03 Portability & Safety, PH04 Event Loop, PH05
+    Containers & Data, PH06 Queued Requests, PH07 API Freeze) wait for
+    Fred's word before implementation begins.

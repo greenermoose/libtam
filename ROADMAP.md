@@ -45,6 +45,10 @@ Linux.
   only; experimental archives stay outside it. The musl build and tests
   run in an Alpine container, not with `musl-gcc` on Arch. This
   supersedes the phase numbering in the entry above.
+- 2026-11-28, Fred: the Alpine container runs under rootless Podman,
+  not Docker (whose group is root-equivalent). Installing
+  `extra/podman` is a separate step with its own approval when PH03
+  0.16.0 starts.
 
 ## Phases and milestones
 

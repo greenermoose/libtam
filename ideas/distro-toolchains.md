@@ -67,7 +67,8 @@ do that at 0.16.0.
   `fortify-headers`. Arch's `extra/musl` package (1.2.6, with a
   `musl-gcc` wrapper) was the lighter alternative (reject): it builds
   against Arch's glibc-oriented kernel headers, so it checks the libc
-  but not the distribution.
+  but not the distribution. The container runs under rootless Podman
+  (Fred, 2026-11-28).
 - **Use Linux syscall wrappers with `ENOSYS` / `SYS_*` fallbacks**
   (adopt, already in `tam_exec` / `tam_fs_tree`, formalize in P04).
   Newer Linux syscalls (`pidfd_open`, `renameat2`, `copy_file_range`,

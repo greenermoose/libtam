@@ -18,8 +18,8 @@ memory hygiene, and strict parsing primitives that standard C lacks
 ## Versions
 
 - **0.16.0: Cross-libc build matrix, test harness, and audit**
-  - **musl build in an Alpine container** (Fred, 2026-11-28). Add
-    `make test-musl`:
+  - **musl build in an Alpine container under rootless Podman** (Fred,
+    2026-11-28). Add `make test-musl`:
     - It runs `make test` inside a pinned Alpine image (3.23 or the
       current stable at the time, recorded by digest in
       `tests/musl/README`) with `build-base`, `linux-headers` and
@@ -28,6 +28,14 @@ memory hygiene, and strict parsing primitives that standard C lacks
       scratch directory, so the container never writes to the checkout.
     - It tests the real musl, kernel headers and fortify-headers that
       Alpine users get, which `musl-gcc` on Arch would not.
+    - It runs as Fred's user with rootless Podman, never Docker or root.
+      If `podman` is missing, `make test-musl` says so and stops; it is
+      not part of plain `make test`.
+    - Before the first run, install `extra/podman` (6.1.4 on
+      2026-11-28) with Fred's approval, through `pkexec pacman -S
+      podman` or a short script he runs. Fred's account already has
+      `/etc/subuid` and `/etc/subgid` ranges, which rootless Podman
+      needs (checked 2026-11-28).
   - **Hardened builds.** Build and test with `-D_FORTIFY_SOURCE=3` (Arch
     makepkg's level) and `-O2`, since fortification needs optimization.
   - **C23 header check.** `tests/check-headers.sh` compiles every public
@@ -118,7 +126,8 @@ memory hygiene, and strict parsing primitives that standard C lacks
 ## Dependencies
 
 Core `libtam.a` remains libc-only. Test-only:
-- A container runtime and the pinned Alpine image, for the musl build.
+- Rootless Podman (`extra/podman`) and the pinned Alpine image, for
+  the musl build.
 - Optionally `afl++`, for manual fuzzing.
 
 Both go in `arch/dependencies.md` as test-only, and each install or
@@ -142,9 +151,6 @@ privilege change needs Fred's approval.
 
 - Whether internal `src/*.c` files (never public headers) may use
   `__attribute__((cleanup))` RAII macros for complex cleanup paths.
-- Which container runtime to use. Docker 29.9.1 is installed and its
-  socket is active, but Fred's account is not in the `docker` group
-  (2026-11-28), so agents cannot reach it without root. Membership of
-  that group is equivalent to root. Rootless Podman (`extra/podman`)
-  avoids that, but is a new package. Fred decides before 0.16.0
-  starts.
+- Decided (Fred, 2026-11-28): the container runtime is rootless
+  Podman. Docker stays installed but unused here: its group is
+  root-equivalent, and Fred's account is not in it.

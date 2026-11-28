@@ -3,7 +3,7 @@ W20 REVIEW OF THE W19 C LIBRARY SURVEY AND ROADMAP
 Date: 2026-11-28
 AI harness: Claude Code 2.1.332
 AI model: claude-opus-5-5
-Commits: d8b7a85
+Commits: d8b7a85, 3e8d3a7
 Continues: W19
 
 GUIDANCE
@@ -18,6 +18,9 @@ GUIDANCE
 
   Fred: "I accept the new phase order, the PH08 move after the freeze,
   and the freeze scope. Use an Alpine container."
+
+  Fred: "Let's plan to use rootless Podman. You can note that as a
+  decision."
 
 DONE
 
@@ -58,6 +61,10 @@ DONE
     freeze scope, and chose an Alpine container over musl-gcc for the
     musl build. Recorded in ROADMAP.md Decided, P04 (container plan and
     runtime open point), the plans and ideas files, and WHATNOW.
+    Committed as 3e8d3a7.
+  - Fred chose rootless Podman for the container. Recorded in ROADMAP.md
+    Decided and P04; checked that extra/podman is 6.1.4 and that Fred's
+    account has /etc/subuid and /etc/subgid ranges. Not installed.
 
 FAILED
 
@@ -72,5 +79,5 @@ HANDOFF
 
   - Roadmap accepted. First code work, on Fred's word: P04 0.16.0
     (WHATNOW NEXT 2).
-  - Fred picks the container runtime (Docker group or rootless Podman)
-    before the Alpine musl build is written.
+  - Install extra/podman, with Fred's approval, before the Alpine musl
+    build is written.

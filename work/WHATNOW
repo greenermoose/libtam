@@ -48,8 +48,10 @@ NEXT
      (src/tam_sha256.c:110) and copy_read_write (src/tam_fs_tree.c:32)
      to the heap; add -Wframe-larger-than=4096; extend
      tests/check-headers.sh to -std=c23; add the --wrap OOM harness.
-     The musl build runs in a pinned Alpine container (Fred,
-     2026-11-28); the container runtime is still Fred's choice (below).
+     The musl build runs in a pinned Alpine container under rootless
+     Podman (Fred, 2026-11-28). Installing extra/podman is a separate
+     step needing Fred's approval; /etc/subuid and /etc/subgid already
+     have his ranges.
   3. PH03 / P04 0.16.1 and 0.16.2: tam_chk.h, hygiene helpers, then
      tam_parse_* and libtam's four strtol sites.
   4. PH04 / P08 0.17.0: tools/gen-unicode and the width table; land with
@@ -60,10 +62,7 @@ NEXT
 WAITING FOR FRED
 
   - Word to start PH03 / P04 0.16.0.
-  - The container runtime for the Alpine musl build: Docker 29.9.1 is
-    installed with an active socket, but Fred's account is not in the
-    docker group (membership is root-equivalent); rootless Podman
-    (extra/podman) would be a new package. P04 open points.
+  - Approval to install extra/podman when 0.16.0 starts.
 
 
 WATCH OUT

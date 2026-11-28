@@ -7,7 +7,7 @@ and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
 - **Current version:** `0.15.2` (branch `dev`)
-- **Progress:** 2 of 8 phases done (PH01 and PH02 done; PH03–PH07 planned, PH08 deferred; all wait for Fred's word)
+- **Progress:** 2 of 8 phases done (PH01 and PH02 done; PH03–PH07 planned, PH08 deferred); PH03 starts on Fred's word
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -37,17 +37,14 @@ Linux.
   structured data (PH05), queued platform/terminal requests (PH06), and
   the 1.0 API freeze (PH07), grounded in the `ideas/` survey and
   `tam-atom`'s boundary.
-
-## Proposed, awaiting Fred's word
-
-- 2026-11-28, Claude review of the W19 survey (W20): insert PH04 Unicode
-  text (P08, 0.17.x) ahead of the event loop, which shifts the loop to
-  0.18.x and containers and data to 0.19.x. Also move the queued
-  requests (P03) after the 1.0 freeze as PH08, so they never block it,
-  and limit the freeze to `libtam.a`, `libtam-render.a` and
-  `libtam-portal.a`. Reasons: `ideas/synthesis.md` ("Evidence from the
-  consumers") and `ideas/unicode-text.md`. This becomes a decision only
-  when Fred accepts it.
+- 2026-11-28, Fred: accept the W20 review's roadmap. PH04 Unicode text
+  (P08, 0.17.x) comes before the event loop (now PH05, 0.18.x), and
+  containers and data move to PH06 (0.19.x). The queued requests (P03)
+  move after the 1.0 freeze as PH08, so they never block it. The 1.0
+  freeze covers `libtam.a`, `libtam-render.a` and `libtam-portal.a`
+  only; experimental archives stay outside it. The musl build and tests
+  run in an Alpine container, not with `musl-gcc` on Arch. This
+  supersedes the phase numbering in the entry above.
 
 ## Phases and milestones
 
@@ -82,7 +79,7 @@ Linux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.16.0** | musl build (`musl-gcc`), `_FORTIFY_SOURCE=3`, C17+C23 header check, 4 KiB frame limit (two 64 KiB buffers fixed), OOM fault injection, seeded fuzz driver, `tests/deps.sh`, `arch/dependencies.md`, `arch/principles.md` | Planned |
+| **0.16.0** | musl build and tests in an Alpine container, `_FORTIFY_SOURCE=3`, C17+C23 header check, 4 KiB frame limit (two 64 KiB buffers fixed), OOM fault injection, seeded fuzz driver, `tests/deps.sh`, `arch/dependencies.md`, `arch/principles.md` | Planned |
 | **0.16.1** | Checked and saturating arithmetic (`tam_chk.h`), `tam_reallocarray`, `tam_memzero`, `tam_timingsafe_eq`, `tam_random_bytes` | Planned |
 | **0.16.2** | Strict, locale-independent parsing (`tam_parse_i64`, `tam_parse_u64`, `tam_parse_f64`, `tam_parse_bool`) and libtam's own call sites migrated | Planned |
 

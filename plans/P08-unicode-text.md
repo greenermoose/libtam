@@ -2,7 +2,8 @@
 
 - **Status:** not started (planned; awaits Fred's word)
 - **Versions:** 0.17.0 to 0.17.1
-- **Roadmap phase:** PH04
+- **Roadmap phase:** PH04 (added by the W20 review; Fred accepted it on
+  2026-11-28)
 
 ## Goal
 
@@ -72,7 +73,7 @@ tam-edit, tam-clam, tam-view, tam-knox and libtam-render. tam also calls
 - `make test` passes under ASan and UBSan, including the UCD-driven
   tests; `tests/check-headers.sh` and `tests/deps.sh` pass.
 - `tam_uni_width` and `tam_uni_str_width` give identical results under
-  `LC_ALL=C`, `C.UTF-8`, and in the musl build from P04.
+  `LC_ALL=C`, `C.UTF-8`, and in P04's Alpine container.
 - Rerunning `tools/gen-unicode` for the pinned version reproduces the
   checked-in table byte for byte.
 - Fred's hands-on check: an emoji, a flag and a CJK line display with a

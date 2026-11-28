@@ -2,8 +2,8 @@
 
 - **Status:** not started (planned; awaits Fred's word)
 - **Versions:** 0.19.0 to 0.19.3
-- **Roadmap phase:** PH06 (was PH05 / 0.18.x before the 2026-11-28
-  review)
+- **Roadmap phase:** PH06 (was PH05 / 0.18.x until Fred accepted the
+  W20 order on 2026-11-28)
 
 ## Goal
 
@@ -79,7 +79,7 @@ and calendar/time helpers without pulling in GLib or external parsers
 
 ## Acceptance
 
-- `make test` passes under ASan and UBSan, and in P04's musl build, with:
+- `make test` passes under ASan and UBSan, and in P04's Alpine container, with:
   - `tam_json`: all 95 JSONTestSuite `y_` files parse; all 188 `n_` files
     fail cleanly; each of the 35 `i_` files has a recorded decision; plus
     depth-cap, truncation and invalid-UTF-8 cases, and the P04 fuzz driver

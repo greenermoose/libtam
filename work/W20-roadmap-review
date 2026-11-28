@@ -3,6 +3,7 @@ W20 REVIEW OF THE W19 C LIBRARY SURVEY AND ROADMAP
 Date: 2026-11-28
 AI harness: Claude Code 2.1.332
 AI model: claude-opus-5-5
+Commits: d8b7a85
 Continues: W19
 
 GUIDANCE
@@ -14,6 +15,9 @@ GUIDANCE
   phases, milestones, plans and ROADMAP. Make changes as you see fit so
   that we have a very well researched and solid roadmap for future work
   on this foundational library for the Tamlinux project."
+
+  Fred: "I accept the new phase order, the PH08 move after the freeze,
+  and the freeze scope. Use an Alpine container."
 
 DONE
 
@@ -48,8 +52,12 @@ DONE
     JSON pull reader, SipHash-1-3 and Hinnant dates; P07 defines the
     freeze scope; P03 splits tam-pane P6 into three archives and adds
     tam_args and readiness.
-  - ROADMAP.md: proposed PH01-PH08 order, recorded as a proposal, not a
-    decision. tam-idol/tools/idol-check passes.
+  - ROADMAP.md: proposed PH01-PH08 order. tam-idol/tools/idol-check
+    passes. Committed as d8b7a85.
+  - Fred accepted the order, the PH08 move after the freeze and the
+    freeze scope, and chose an Alpine container over musl-gcc for the
+    musl build. Recorded in ROADMAP.md Decided, P04 (container plan and
+    runtime open point), the plans and ideas files, and WHATNOW.
 
 FAILED
 
@@ -62,7 +70,7 @@ FAILED
 
 HANDOFF
 
-  - Fred decides whether to accept the PH04 Unicode insertion, the PH08
-    move after the freeze, and the freeze scope (ROADMAP.md).
-  - First code work, on Fred's word: P04 0.16.0 (WHATNOW NEXT 2).
-  - Installing extra/musl for the musl build needs Fred's approval.
+  - Roadmap accepted. First code work, on Fred's word: P04 0.16.0
+    (WHATNOW NEXT 2).
+  - Fred picks the container runtime (Docker group or rootless Podman)
+    before the Alpine musl build is written.

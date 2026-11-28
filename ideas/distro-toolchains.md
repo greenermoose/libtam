@@ -62,12 +62,12 @@ do that at 0.16.0.
   (adopt, P04). Alpine enables `fortify-headers` by default and Arch's
   makepkg uses level 3; building `libtam` with fortification catches
   buffer-size mismatches at compile time on both glibc and musl.
-- **A musl build on Arch itself** (adopt, P04). Arch's `extra` repository
-  packages musl (1.2.6) with a `musl-gcc` wrapper, so a musl compile and
-  test run needs no container. It is a test-only dependency, installed
-  only with Fred's approval. Kernel headers for `musl-gcc` need care
-  (`linux-api-headers` are glibc-oriented); an Alpine container is the
-  fallback for a full check.
+- **A musl build in an Alpine container** (adopt, P04; Fred,
+  2026-11-28). It tests Alpine's real musl, `linux-headers` and
+  `fortify-headers`. Arch's `extra/musl` package (1.2.6, with a
+  `musl-gcc` wrapper) was the lighter alternative (reject): it builds
+  against Arch's glibc-oriented kernel headers, so it checks the libc
+  but not the distribution.
 - **Use Linux syscall wrappers with `ENOSYS` / `SYS_*` fallbacks**
   (adopt, already in `tam_exec` / `tam_fs_tree`, formalize in P04).
   Newer Linux syscalls (`pidfd_open`, `renameat2`, `copy_file_range`,

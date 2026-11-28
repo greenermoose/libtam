@@ -2,8 +2,8 @@
 
 - **Status:** not started (planned; awaits Fred's word)
 - **Versions:** 0.18.0 to 0.18.2
-- **Roadmap phase:** PH05 (was PH04 / 0.17.x before the 2026-11-28
-  review moved Unicode text ahead of it)
+- **Roadmap phase:** PH05 (was PH04 / 0.17.x until Fred accepted the
+  W20 order on 2026-11-28, which put Unicode text ahead of it)
 
 ## Goal
 
@@ -87,7 +87,7 @@ These settle what the first draft left open (2026-11-28 review):
 
 ## Acceptance
 
-- `make test` passes under ASan and UBSan, and in P04's musl build, with
+- `make test` passes under ASan and UBSan, and in P04's Alpine container, with
   unit tests covering:
   - fd watches, timer ordering on the cached clock, and deferred-job
     deduplication;

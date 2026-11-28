@@ -3,8 +3,8 @@
 - **Status:** not started (deferred until Fred chooses what comes next)
 - **Versions:** unassigned; each item lands as an additive `1.x` release
   or in its own experimental archive, so none blocks the 1.0 freeze
-- **Roadmap phase:** PH08 (was PH06 before the 2026-11-28 review moved
-  it after the freeze)
+- **Roadmap phase:** PH08 (was PH06; Fred moved it after the freeze on
+  2026-11-28)
 
 ## Goal
 
@@ -52,7 +52,7 @@ work begins.
 ## Acceptance
 
 Defined per item when Fred authorizes it; every new module must pass
-`make test` (ASan/UBSan), the P04 musl build and OOM harness,
+`make test` (ASan/UBSan), P04's Alpine container and OOM harness,
 `tests/check-headers.sh`, and `tests/deps.sh`.
 
 ## Dependencies

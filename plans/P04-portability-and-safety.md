@@ -18,12 +18,16 @@ memory hygiene, and strict parsing primitives that standard C lacks
 ## Versions
 
 - **0.16.0: Cross-libc build matrix, test harness, and audit**
-  - **musl build.** Add `make test-musl`, which builds the core and runs
-    its tests with `musl-gcc` from Arch's `extra/musl` (1.2.6). That
-    package is a test-only dependency, and installing it needs Fred's
-    approval (`pkexec pacman -S musl`). An Alpine 3.23 container is the
-    fallback if kernel headers make `musl-gcc` impractical; record which
-    one was used.
+  - **musl build in an Alpine container** (Fred, 2026-11-28). Add
+    `make test-musl`:
+    - It runs `make test` inside a pinned Alpine image (3.23 or the
+      current stable at the time, recorded by digest in
+      `tests/musl/README`) with `build-base`, `linux-headers` and
+      `fortify-headers`.
+    - The source tree is mounted read-only and the build goes into a
+      scratch directory, so the container never writes to the checkout.
+    - It tests the real musl, kernel headers and fortify-headers that
+      Alpine users get, which `musl-gcc` on Arch would not.
   - **Hardened builds.** Build and test with `-D_FORTIFY_SOURCE=3` (Arch
     makepkg's level) and `-O2`, since fortification needs optimization.
   - **C23 header check.** `tests/check-headers.sh` compiles every public
@@ -98,9 +102,9 @@ memory hygiene, and strict parsing primitives that standard C lacks
 
 ## Acceptance
 
-- `make test` passes under ASan and UBSan, at `-O2
-  -D_FORTIFY_SOURCE=3`, and in the musl build (`make test-musl` or the
-  recorded container).
+- `make test` passes under ASan and UBSan and at `-O2
+  -D_FORTIFY_SOURCE=3` on Arch, and `make test-musl` passes in the
+  pinned Alpine container.
 - `tests/check-headers.sh` passes for every public header under strict
   C17 and C23.
 - The OOM harness reaches every allocation in the covered functions, and
@@ -113,17 +117,21 @@ memory hygiene, and strict parsing primitives that standard C lacks
 
 ## Dependencies
 
-Core `libtam.a` remains libc-only. Test-only: `musl` (Arch `extra`) for
-the musl build; optionally `afl++` for manual fuzzing. Both go in
-`arch/dependencies.md` as test-only, and each install needs Fred's
-approval.
+Core `libtam.a` remains libc-only. Test-only:
+- A container runtime and the pinned Alpine image, for the musl build.
+- Optionally `afl++`, for manual fuzzing.
+
+Both go in `arch/dependencies.md` as test-only, and each install or
+privilege change needs Fred's approval.
 
 ## Risks
 
-- **Subtle musl/glibc divergence not caught by `musl-gcc` on Arch.**
-  `musl-gcc` builds against Arch's kernel headers and runs on an Arch
-  kernel, so it checks the libc, not the distribution. Mitigate with one
-  Alpine container run before closing 0.16.0, if Fred agrees.
+- **The container checks Alpine, not Void musl.** Alpine and Void
+  share musl but not their kernel headers or compiler versions. Record
+  Void musl as a P07 audit item.
+- **ASan inside the container.** Alpine's GCC sanitizer support on musl
+  is narrower than glibc's (UBSan works; ASan may not). Run UBSan in the
+  container and ASan on Arch; record what the container skips.
 - **The OOM harness finds real bugs in existing functions.** Expected;
   fix each as a patch-level change with a `bugs/` record, in this phase.
 - **`-Wframe-larger-than` flags code in the experimental display
@@ -134,5 +142,9 @@ approval.
 
 - Whether internal `src/*.c` files (never public headers) may use
   `__attribute__((cleanup))` RAII macros for complex cleanup paths.
-- Whether Fred approves installing `musl` (and later `afl++`) as
-  test-only packages, or prefers a container.
+- Which container runtime to use. Docker 29.9.1 is installed and its
+  socket is active, but Fred's account is not in the `docker` group
+  (2026-11-28), so agents cannot reach it without root. Membership of
+  that group is equivalent to root. Rootless Podman (`extra/podman`)
+  avoids that, but is a new package. Fred decides before 0.16.0
+  starts.

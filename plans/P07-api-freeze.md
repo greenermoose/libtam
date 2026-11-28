@@ -12,6 +12,8 @@ aligned with `tam-atom` 1.0 and Tamlinux 1.0.
 
 ## What 1.0 freezes
 
+Decided by Fred on 2026-11-28 (ROADMAP.md).
+
 - **Frozen:** the public API and documented behaviour of `libtam.a`,
   `libtam-render.a` and `libtam-portal.a`. After 1.0.0, `1.x` releases
   are additive only; a behaviour change needs a new function.

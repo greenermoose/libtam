@@ -58,7 +58,7 @@ function whose answer changes with libc and locale (measured:
 |---|---|---|---|---|
 | C & POSIX baseline | ISO C17 (`-std=c17`), POSIX.1-2008/2024 intersection of glibc and musl; zero feature macros in public headers | ISO C17/C23, POSIX.1-2024, musl | adopt | Done (0.15.0–0.15.1), P04 (PH03) |
 | Headers clean under C23 | `check-headers.sh` compiles every header as C17 and C23, because GCC 15+ consumers default to gnu23 | GCC 15 porting notes | adopt | P04 (PH03) |
-| Three-distro portability | Zero reliance on `argp`, `obstack`, `fts`, `execinfo`, `error.h`, `libbsd`, or `bsd-compat-headers`; stack frames <= 4 KiB; `_FORTIFY_SOURCE=3` clean; a musl build via Arch's `musl-gcc` | Arch, Void (glibc/musl), Alpine (musl) | adopt | P04 (PH03) |
+| Three-distro portability | Zero reliance on `argp`, `obstack`, `fts`, `execinfo`, `error.h`, `libbsd`, or `bsd-compat-headers`; stack frames <= 4 KiB; `_FORTIFY_SOURCE=3` clean; musl build and tests in an Alpine container | Arch, Void (glibc/musl), Alpine (musl) | adopt | P04 (PH03) |
 | Linux syscalls | Use `pidfd`, `signalfd`, `inotify`, `getrandom`, `renameat2`, `copy_file_range` through `syscall(SYS_...)` with `ENOSYS` fallbacks (musl 1.2.6 has no `pidfd_open` wrapper) | glibc, musl, systemd | adopt | Core, P04 (PH03), P05 (PH05) |
 | Fault-injection tests | Countdown `malloc`/`realloc`/`calloc` failures (and I/O failures) through `-Wl,--wrap`, proving "ENOMEM leaves caller state intact"; seeded fuzz driver for every parser | SQLite | adopt | P04 (PH03) |
 | Checked arithmetic | Overflow-flag `tam_add/sub/mul_overflow` (C23 `ckd_*` semantics) and saturating `tam_size_mul`/`tam_struct_size` for allocation sizes | ISO C23, libowfat, Linux `overflow.h` | adopt | P04 (PH03) |

@@ -402,6 +402,55 @@ static void test_markdown_lists_and_headings(void)
     free(out);
 }
 
+static void test_table_wrapping(void)
+{
+    const char *md =
+        "| Version | Milestone | Status |\n"
+        "| --- | --- | --- |\n"
+        "| **0.3.1** | Daily-use polish: procedural Powerline/git-branch/Legacy Computing symbols, OSC `9;4` progress strip, scrollback save-to-file (`Ctrl+Shift+S`), and `/proc` close guard | Done (2026-11-28) |\n"
+        "| **0.3.2** | See [docs](https://example.com/header) for `header = yes`/`no` config and SuperLongUnbreakableTokenThatMustStillWrapCleanly | Done (2026-11-28) |\n";
+
+    struct tam_render_styles st = {0};
+    struct tam_render_links lk = {0};
+    char *out = render_str_all(TAM_RENDER_FORMAT_MARKDOWN, md, 64, false, &st, &lk);
+
+    /* Never truncate with ellipsis; all words and tail text remain present. */
+    assert(!strstr(out, "\xe2\x80\xa6"));
+    assert(strstr(out, "Daily-use polish:"));
+    assert(strstr(out, "progress strip,"));
+    assert(strstr(out, "Ctrl+Shift+S"));
+    assert(strstr(out, "/proc"));
+    assert(strstr(out, "close guard"));
+    assert(strstr(out, "header = yes/no"));
+    assert(strstr(out, "Cleanly"));
+    assert(has_style(&st, TAM_RENDER_STYLE_TABLE_HDR));
+    assert(has_style(&st, TAM_RENDER_STYLE_CODE));
+    assert(has_style(&st, TAM_RENDER_STYLE_LINK));
+    assert(lk.count == 1);
+    assert(strcmp(lk.items[0].url, "https://example.com/header") == 0);
+
+    /* Every rendered line fits within the requested 64-column width. */
+    const char *p = out;
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        size_t llen = nl ? (size_t)(nl - p) : strlen(p);
+        assert(tam__render_str_width(p, llen) <= 64);
+        if (!nl)
+            break;
+        p = nl + 1;
+    }
+
+    tam_render_styles_free(&st);
+    tam_render_links_free(&lk);
+    free(out);
+
+    /* ASCII mode also wraps without '~' truncation. */
+    char *asc = render_str(TAM_RENDER_FORMAT_MARKDOWN, md, 64, true);
+    assert(!strstr(asc, "~"));
+    assert(strstr(asc, "close guard"));
+    free(asc);
+}
+
 int main(void)
 {
     test_short_source();
@@ -410,6 +459,7 @@ int main(void)
     test_detect();
     test_markdown();
     test_markdown_lists_and_headings();
+    test_table_wrapping();
     test_html();
     test_mermaid();
     test_links_and_anchors();

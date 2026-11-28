@@ -608,6 +608,166 @@ static void render_table_border(struct tam_render_buf *b, const int *col_w, size
     tam__rbuf_putc(b, '\n');
 }
 
+struct table_cell_seg {
+    size_t off;
+    size_t len;
+    int width;
+};
+
+struct table_cell_lines {
+    struct table_cell_seg *segs;
+    size_t count;
+    size_t cap;
+};
+
+static bool table_cell_push(struct table_cell_lines *cl, size_t off, size_t len, int width)
+{
+    if (cl->count == cl->cap) {
+        size_t next = cl->cap ? cl->cap * 2 : 4;
+        struct table_cell_seg *grown = realloc(cl->segs, next * sizeof(*grown));
+        if (!grown)
+            return false;
+        cl->segs = grown;
+        cl->cap = next;
+    }
+    cl->segs[cl->count++] = (struct table_cell_seg){
+        .off = off,
+        .len = len,
+        .width = width
+    };
+    return true;
+}
+
+static bool wrap_table_cell(const char *text, size_t len, int max_w,
+                            struct table_cell_lines *out)
+{
+    *out = (struct table_cell_lines){0};
+    if (!text || len == 0)
+        return true;
+    if (max_w < 1)
+        max_w = 1;
+
+    size_t pos = 0;
+    while (pos < len) {
+        while (pos < len && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r'))
+            pos++;
+        if (pos >= len)
+            break;
+        if (text[pos] == '\n') {
+            pos++;
+            continue;
+        }
+
+        size_t line_start = pos;
+        size_t cur = pos;
+        int cur_w = 0;
+        size_t fit_end = pos;
+        int fit_w = 0;
+        bool has_break = false;
+        size_t break_end = pos;
+        size_t break_next = pos;
+        int break_w = 0;
+        bool hit_nl = false;
+        bool overflow = false;
+
+        while (cur < len) {
+            if (text[cur] == '\n') {
+                hit_nl = true;
+                break;
+            }
+            if (text[cur] == '\r') {
+                cur++;
+                continue;
+            }
+            uint32_t cp = 0;
+            size_t step = tam_utf8_decode(text + cur, len - cur, &cp);
+            if (step == 0)
+                step = 1;
+            int cw = (cp == '\t') ? 1 : tam_uni_width(cp);
+            if (cw < 0)
+                cw = 0;
+
+            if (cur_w + cw > max_w) {
+                if (cur == line_start) {
+                    cur += step;
+                    cur_w += cw;
+                    fit_end = cur;
+                    fit_w = cur_w;
+                    while (cur < len && text[cur] != '\n' && text[cur] != '\r') {
+                        uint32_t next_cp = 0;
+                        size_t next_step = tam_utf8_decode(text + cur, len - cur, &next_cp);
+                        if (next_step == 0 || tam_uni_width(next_cp) != 0)
+                            break;
+                        cur += next_step;
+                        fit_end = cur;
+                    }
+                }
+                overflow = true;
+                break;
+            }
+
+            if (cp == ' ' || cp == '\t') {
+                if (cur > line_start) {
+                    size_t trimmed = cur;
+                    while (trimmed > line_start &&
+                           (text[trimmed - 1] == ' ' || text[trimmed - 1] == '\t'))
+                        trimmed--;
+                    if (trimmed > line_start) {
+                        has_break = true;
+                        break_end = trimmed;
+                        break_w = tam__render_str_width(text + line_start,
+                                                        trimmed - line_start);
+                        break_next = cur + step;
+                    }
+                }
+            }
+
+            cur += step;
+            cur_w += cw;
+            fit_end = cur;
+            fit_w = cur_w;
+        }
+
+        size_t seg_end;
+        int seg_w;
+        size_t next_pos;
+
+        if (!overflow) {
+            seg_end = cur;
+            while (seg_end > line_start &&
+                   (text[seg_end - 1] == ' ' || text[seg_end - 1] == '\t' ||
+                    text[seg_end - 1] == '\r'))
+                seg_end--;
+            seg_w = tam__render_str_width(text + line_start, seg_end - line_start);
+            next_pos = hit_nl ? (cur + 1) : cur;
+        } else if (cur < len && (text[cur] == ' ' || text[cur] == '\t')) {
+            seg_end = cur;
+            while (seg_end > line_start &&
+                   (text[seg_end - 1] == ' ' || text[seg_end - 1] == '\t'))
+                seg_end--;
+            seg_w = tam__render_str_width(text + line_start, seg_end - line_start);
+            next_pos = cur + 1;
+        } else if (has_break) {
+            seg_end = break_end;
+            seg_w = break_w;
+            next_pos = break_next;
+        } else {
+            seg_end = fit_end;
+            seg_w = fit_w;
+            next_pos = fit_end;
+        }
+
+        if (!table_cell_push(out, line_start, seg_end - line_start, seg_w)) {
+            free(out->segs);
+            *out = (struct table_cell_lines){0};
+            return false;
+        }
+        pos = next_pos;
+    }
+
+    return true;
+}
+
 void tam__render_table(struct tam_render_buf *b, const struct tam__rtable *t, int width, bool ascii)
 {
     if (!t || t->nrows == 0 || t->max_cols == 0)
@@ -615,7 +775,14 @@ void tam__render_table(struct tam_render_buf *b, const struct tam__rtable *t, in
     const struct tam_render_box *box = tam_render_box_chars(ascii);
     size_t ncols = t->max_cols;
     int *col_w = calloc(ncols, sizeof(*col_w));
-    if (!col_w) {
+    struct table_cell_lines *cell_lines = calloc(ncols, sizeof(*cell_lines));
+    ssize_t *last_src_link = malloc(ncols * sizeof(*last_src_link));
+    size_t *last_dst_link = calloc(ncols, sizeof(*last_dst_link));
+    if (!col_w || !cell_lines || !last_src_link || !last_dst_link) {
+        free(col_w);
+        free(cell_lines);
+        free(last_src_link);
+        free(last_dst_link);
         b->oom = true;
         return;
     }
@@ -657,62 +824,79 @@ void tam__render_table(struct tam_render_buf *b, const struct tam__rtable *t, in
     render_table_border(b, col_w, ncols, box->tl, box->tt, box->tr, box->h);
     for (size_t r = 0; r < t->nrows; r++) {
         bool is_hdr = (r == 0 && t->has_header);
-        size_t vs = b->len;
-        tam__rbuf_puts(b, box->v);
-        tam__rbuf_push_span(b, vs, b->len, TAM_RENDER_STYLE_RULE);
+        size_t row_height = 1;
+        bool wrap_ok = true;
         for (size_t c = 0; c < ncols; c++) {
+            last_src_link[c] = -1;
+            last_dst_link[c] = 0;
             const struct tam_render_buf *cb = c < t->rows[r].ncols
                                     ? &t->rows[r].cells[c] : NULL;
             const char *cell = (cb && cb->data) ? cb->data : "";
             size_t clen = cb ? cb->len : 0;
-            int cw = tam__render_str_width(cell, clen);
-            tam__rbuf_putc(b, ' ');
-            size_t cell_dst = b->len;
-            if (cw <= col_w[c]) {
-                tam__rbuf_putn(b, cell, clen);
-                if (cb) {
-                    tam__rbuf_copy_spans(b, cell_dst, cb, 0, clen);
-                    tam__rbuf_copy_links(b, cell_dst, cb, 0, clen, NULL, NULL);
-                }
-                if (is_hdr && b->len > cell_dst)
-                    tam__rbuf_fill_style(b, cell_dst, b->len, TAM_RENDER_STYLE_TABLE_HDR);
-                tam__rbuf_repeat(b, " ", col_w[c] - cw);
-            } else {
-                char *fit = malloc(clen + 1);
-                if (!fit) {
-                    free(col_w);
-                    b->oom = true;
-                    return;
-                }
-                int used = tam_uni_fit(cell, clen,
-                                       col_w[c] > 1 ? col_w[c] - 1 : col_w[c],
-                                       fit, clen + 1);
-                size_t flen = strlen(fit);
-                tam__rbuf_putn(b, fit, flen);
-                if (cb) {
-                    tam__rbuf_copy_spans(b, cell_dst, cb, 0, flen);
-                    tam__rbuf_copy_links(b, cell_dst, cb, 0, flen, NULL, NULL);
-                }
-                free(fit);
-                if (col_w[c] > 1) {
-                    tam__rbuf_puts(b, ascii ? "~" : "\xe2\x80\xa6");
-                    used++;
-                }
-                if (is_hdr && b->len > cell_dst)
-                    tam__rbuf_fill_style(b, cell_dst, b->len, TAM_RENDER_STYLE_TABLE_HDR);
-                tam__rbuf_repeat(b, " ", col_w[c] - used);
+            if (!wrap_table_cell(cell, clen, col_w[c], &cell_lines[c])) {
+                wrap_ok = false;
+                break;
             }
-            tam__rbuf_putc(b, ' ');
-            vs = b->len;
+            if (cell_lines[c].count > row_height)
+                row_height = cell_lines[c].count;
+        }
+        if (!wrap_ok) {
+            for (size_t c = 0; c < ncols; c++)
+                free(cell_lines[c].segs);
+            free(col_w);
+            free(cell_lines);
+            free(last_src_link);
+            free(last_dst_link);
+            b->oom = true;
+            return;
+        }
+
+        for (size_t sub = 0; sub < row_height; sub++) {
+            size_t vs = b->len;
             tam__rbuf_puts(b, box->v);
             tam__rbuf_push_span(b, vs, b->len, TAM_RENDER_STYLE_RULE);
+            for (size_t c = 0; c < ncols; c++) {
+                const struct tam_render_buf *cb = c < t->rows[r].ncols
+                                        ? &t->rows[r].cells[c] : NULL;
+                const char *cell = (cb && cb->data) ? cb->data : "";
+                tam__rbuf_putc(b, ' ');
+                if (sub < cell_lines[c].count) {
+                    struct table_cell_seg seg = cell_lines[c].segs[sub];
+                    size_t cell_dst = b->len;
+                    tam__rbuf_putn(b, cell + seg.off, seg.len);
+                    if (cb) {
+                        tam__rbuf_copy_spans(b, cell_dst, cb, seg.off, seg.len);
+                        tam__rbuf_copy_links(b, cell_dst, cb, seg.off, seg.len,
+                                             &last_src_link[c], &last_dst_link[c]);
+                    }
+                    if (is_hdr && b->len > cell_dst)
+                        tam__rbuf_fill_style(b, cell_dst, b->len, TAM_RENDER_STYLE_TABLE_HDR);
+                    if (col_w[c] > seg.width)
+                        tam__rbuf_repeat(b, " ", col_w[c] - seg.width);
+                } else {
+                    tam__rbuf_repeat(b, " ", col_w[c]);
+                }
+                tam__rbuf_putc(b, ' ');
+                vs = b->len;
+                tam__rbuf_puts(b, box->v);
+                tam__rbuf_push_span(b, vs, b->len, TAM_RENDER_STYLE_RULE);
+            }
+            tam__rbuf_putc(b, '\n');
         }
-        tam__rbuf_putc(b, '\n');
+
+        for (size_t c = 0; c < ncols; c++) {
+            free(cell_lines[c].segs);
+            cell_lines[c] = (struct table_cell_lines){0};
+        }
+
         if (r == 0 && t->has_header && t->nrows > 1)
             render_table_border(b, col_w, ncols, box->lt, box->cross, box->rt, box->h);
     }
     render_table_border(b, col_w, ncols, box->bl, box->bt, box->br, box->h);
     free(col_w);
+    free(cell_lines);
+    free(last_src_link);
+    free(last_dst_link);
 }
 
 static bool has_ext(const char *path, const char *ext)

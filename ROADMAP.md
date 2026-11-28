@@ -4,7 +4,7 @@
 libc only, plus `libtam-render.a`, `libtam-portal.a`, and optional
 experimental display archives).
 
-- **Current version:** `0.15.1` (branch `dev`)
+- **Current version:** `0.15.2` (branch `dev`)
 - **Progress:** 2 of 3 phases done (P2 and P1 done; P3 deferred on Fred's word)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -45,6 +45,7 @@ experimental display archives).
 | **0.14.2** | `tam_exec` waits on a `pidfd` instead of 5 ms polling | Done (2026-11-26) |
 | **0.15.0** | `tam.h` sets no feature macros; `tests/check-headers.sh` compiles each public header standalone | Done (2026-11-26) |
 | **0.15.1** | Build `libtam` explicitly as C17 (`-std=c17`); all consumer migrations complete | Done (2026-11-26) |
+| **0.15.2** | Wrap long table cell lines in `libtam-render` instead of truncating with ellipses | Done (2026-11-28) |
 
 ### Phase P3: Queued requests (0.16.0+) — [P3-queued-requests.md](plans/P3-queued-requests.md)
 

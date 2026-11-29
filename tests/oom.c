@@ -582,6 +582,55 @@ static int case_exec_async(void *ctx) {
     return 1;
 }
 
+/* --- tam_watch ---------------------------------------------------------- */
+
+static void oom_watch_cb(int id, unsigned events, void *data) {
+    (void)id; (void)events; (void)data;
+}
+
+static int case_watch_growth(void *ctx) {
+    const char *dir = ctx;
+    oom_disarm();
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+    oom_armed = 1;
+
+    tam_watch_t *w = tam_watch_new(l, 32);
+    if (!w) {
+        assert(errno == ENOMEM);
+        oom_disarm();
+        tam_loop_free(l);
+        return 0;
+    }
+
+    /* Add 10 watches across subdirs to trigger both watches and wds growth
+     * past TAM_WATCH_INIT_CAP (8). */
+    for (int i = 0; i < 10; i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "%s/w%d/file.ini", dir, i);
+        if (tam_watch_add_file(w, path, oom_watch_cb, NULL) < 0) {
+            assert(errno == ENOMEM);
+            oom_disarm();
+            tam_watch_free(w);
+            tam_loop_free(l);
+            return 0;
+        }
+    }
+
+    if (tam_watch_add_dir(w, dir, oom_watch_cb, NULL) < 0) {
+        assert(errno == ENOMEM);
+        oom_disarm();
+        tam_watch_free(w);
+        tam_loop_free(l);
+        return 0;
+    }
+
+    oom_disarm();
+    tam_watch_free(w);
+    tam_loop_free(l);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -608,6 +657,12 @@ int main(void) {
     snprintf(rtdir, sizeof rtdir, "%s/rt", tmpdir);
     assert(mkdir(rtdir, 0700) == 0);
 
+    for (int i = 0; i < 10; i++) {
+        char wdir[256];
+        snprintf(wdir, sizeof wdir, "%s/w%d", tmpdir, i);
+        assert(mkdir(wdir, 0700) == 0);
+    }
+
     setenv("XDG_STATE_HOME", tmpdir, 1);
     setenv("XDG_DATA_HOME", tmpdir, 1);
     setenv("XDG_DATA_DIRS", "/usr/share:/usr/local/share", 1);
@@ -631,6 +686,7 @@ int main(void) {
     run_oom_case("tam_loop_growth", case_loop_growth, NULL);
     run_oom_case("tam_loop_sig_child", case_loop_sig_child, NULL);
     run_oom_case("tam_exec_async", case_exec_async, NULL);
+    run_oom_case("tam_watch_growth", case_watch_growth, tmpdir);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

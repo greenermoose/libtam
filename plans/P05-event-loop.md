@@ -1,6 +1,6 @@
 # P05: Event loop and async system primitives (0.18.x)
 
-- **Status:** in progress (0.18.0–0.18.1 done 2026-11-28/29, 0.18.2 next)
+- **Status:** done (0.18.0–0.18.2 done 2026-11-28/29)
 - **Versions:** 0.18.0 to 0.18.2
 - **Roadmap phase:** PH05 (was PH04 / 0.17.x until Fred accepted the
   W20 order on 2026-11-28, which put Unicode text ahead of it)
@@ -81,20 +81,35 @@ These settle what the first draft left open (2026-11-28 review):
   - Verified under Arch glibc (ASan/UBSan, C17+C23 headers, libc-only
     `deps.sh`), display/session suites, `tests/oom.c` (74–75 OOM injection
     points), and Alpine 3.23.8 musl (`make test-musl`, UBSan).
-- **0.18.2: Filesystem change watcher (`tam_watch.h`)**
-  - Bounded `inotify` file and directory watches integrated with
-    `tam_loop`:
-    - **Rename-over updates.** Watch the parent directory and match the
-      name, so updates by `rename` over the file (what
-      `tam_fs_write_atomic` and editors do) are seen.
-    - **Coalescing.** Collect events into one deferred callback per
-      watch per iteration.
-    - **Overflow.** On `IN_Q_OVERFLOW`, call the callback once with a
-      "rescan" flag.
-    - **Watch limit.** Report `ENOSPC` clearly when
-      `fs.inotify.max_user_watches` is reached.
-  - Enables live theme and config reload for `tam-atom` PH07 and
-    Tamlinux daemons.
+- **0.18.2: Filesystem change watcher (`tam_watch.h`)** — **Done (2026-11-29, W28)**
+  - Added `include/tam_watch.h` (included by `tam.h`) and `src/tam_watch.c`
+    (separate `.o` in `libtam.a`), integrating a single
+    `inotify_init1(IN_NONBLOCK | IN_CLOEXEC)` descriptor with `tam_loop`:
+    - **Rename-over updates.** `tam_watch_add_file` watches the parent
+      directory and matches the leaf basename, so atomic replacements
+      (`tam_fs_write_atomic`, editors) and create/delete cycles stay watched.
+    - **Directory watches & `wd` refcounting.** `tam_watch_add_dir` watches a
+      directory non-recursively (`IN_ONLYDIR`), and multiple watches sharing a
+      directory reference-count the kernel `wd` cleanly across removals and
+      `IN_IGNORED`.
+    - **Coalescing.** Drains up to 64 `read()` chunks per fd callback into a
+      2 KiB aligned stack buffer (frame <= 4 KiB) and delivers coalesced
+      `TAM_WATCH_CHANGED | TAM_WATCH_REMOVED | TAM_WATCH_RESCAN` bits at most
+      once per watch per loop iteration via `tam_loop_defer` (with OOM
+      synchronous fallback).
+    - **Overflow.** On `IN_Q_OVERFLOW`, flags every live watch with
+      `TAM_WATCH_RESCAN`.
+    - **Watch limit.** Enforces a bounded `max_watches` cap (default `256`) and
+      reports `ENOSPC` clearly for both the local cap and kernel
+      `fs.inotify.max_user_watches`.
+    - **Re-entrancy & OOM safety.** Pre-grows tables before `inotify_add_watch`,
+      supports self/cross removal, add-in-callback, and `tam_watch_free` inside
+      a callback.
+  - Verified with `tests/test_watch.c` (including real kernel `IN_Q_OVERFLOW`
+    and `tam_fs_write_atomic` rename-over tests), `tests/oom.c`
+    (`case_watch_growth`, 103–104 OOM injection points), Arch glibc
+    (ASan/UBSan, C17+C23 headers, libc-only `deps.sh`), display/session suites,
+    and Alpine 3.23.8 musl (`make test-musl`, UBSan).
 
 ## Acceptance
 

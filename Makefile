@@ -60,6 +60,7 @@ SRCS = src/tam_version.c \
        src/tam_chk.c \
        src/tam_parse.c \
        src/tam_loop.c \
+       src/tam_watch.c \
        src/tam_exec_async.c
 
 OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
@@ -77,6 +78,7 @@ CHK_TEST_BIN = build/test_chk
 PARSE_TEST_BIN = build/test_parse
 UNI_TEST_BIN = build/test_uni
 LOOP_TEST_BIN = build/test_loop
+WATCH_TEST_BIN = build/test_watch
 OOM_TEST_BIN = build/test_oom
 FUZZ_TEST_BIN = build/test_fuzz
 OOM_WRAPS = malloc calloc realloc strdup strndup
@@ -254,6 +256,10 @@ $(UNI_TEST_BIN): tests/test_uni.c $(SAN_LIB) include/tam_uni.h build/.san-flags 
 $(LOOP_TEST_BIN): tests/test_loop.c $(SAN_LIB) include/tam_loop.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_loop.c $(SAN_LIB) -o $@
 
+# Bounded inotify filesystem watcher tests.
+$(WATCH_TEST_BIN): tests/test_watch.c $(SAN_LIB) include/tam_watch.h include/tam_loop.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_watch.c $(SAN_LIB) -o $@
+
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
 $(OOM_TEST_BIN): tests/oom.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SAN_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -264,7 +270,7 @@ $(FUZZ_TEST_BIN): tests/fuzz.c $(SAN_LIB) $(wildcard include/*.h) src/tam_intern
 
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
                  $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) \
-                 $(LOOP_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
+                 $(LOOP_TEST_BIN) $(WATCH_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(TEST_BIN)
@@ -277,6 +283,7 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(PARSE_TEST_BIN)
 	./$(UNI_TEST_BIN)
 	./$(LOOP_TEST_BIN)
+	./$(WATCH_TEST_BIN)
 	./$(RENDER_LAYOUT_TEST_BIN)
 	./$(RENDER_TEST_BIN)
 	./$(OOM_TEST_BIN)
@@ -310,7 +317,7 @@ install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
 	install -m 644 include/tam.h include/tam_chk.h include/tam_parse.h include/tam_uni.h \
 		include/tam_key.h include/tam_tty.h include/tam_pager.h include/tam_io.h \
-		include/tam_loop.h include/tam_proc.h include/tam_sock.h include/tam_b64.h \
+		include/tam_loop.h include/tam_watch.h include/tam_proc.h include/tam_sock.h include/tam_b64.h \
 		$(DESTDIR)$(PREFIX)/include/
 	install -d $(DESTDIR)$(PREFIX)/lib
 	install -m 644 $(CORE_LIB) $(DESTDIR)$(PREFIX)/lib/
@@ -366,7 +373,7 @@ uninstall-core:
 		$(DESTDIR)$(PREFIX)/include/tam_parse.h $(DESTDIR)$(PREFIX)/include/tam_uni.h \
 		$(DESTDIR)$(PREFIX)/include/tam_key.h $(DESTDIR)$(PREFIX)/include/tam_tty.h \
 		$(DESTDIR)$(PREFIX)/include/tam_pager.h $(DESTDIR)$(PREFIX)/include/tam_io.h \
-		$(DESTDIR)$(PREFIX)/include/tam_loop.h $(DESTDIR)$(PREFIX)/include/tam_proc.h \
+		$(DESTDIR)$(PREFIX)/include/tam_loop.h $(DESTDIR)$(PREFIX)/include/tam_watch.h $(DESTDIR)$(PREFIX)/include/tam_proc.h \
 		$(DESTDIR)$(PREFIX)/include/tam_sock.h $(DESTDIR)$(PREFIX)/include/tam_b64.h \
 		$(DESTDIR)$(PREFIX)/lib/libtam.a
 	rm -f $(DESTDIR)$(PREFIX)/lib/libtam.so

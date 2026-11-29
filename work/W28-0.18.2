@@ -1,0 +1,75 @@
+W28 0.18.2: BOUNDED INOTIFY FILESYSTEM WATCHER (TAM_WATCH)
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W27
+
+
+GUIDANCE
+
+  Fred approved the PH05 / P05 0.18.2 implementation plan on 2026-11-29:
+  - Add bounded inotify file and directory watcher (include/tam_watch.h,
+    src/tam_watch.c) integrated with tam_loop.
+  - Coalesce events into at most one deferred callback per watch per loop
+    iteration using TAM_WATCH_CHANGED, TAM_WATCH_REMOVED, and
+    TAM_WATCH_RESCAN.
+  - Watch parent directories for file watches so atomic rename-over updates
+    (tam_fs_write_atomic, editors) stay watched.
+  - Report ENOSPC cleanly when either the watcher's max_watches cap (default
+    256) or kernel fs.inotify.max_user_watches is reached.
+
+
+DONE
+
+  - Public header and core integration:
+    - include/tam_watch.h: declared opaque tam_watch_t, TAM_WATCH_DEFAULT_MAX
+      (256), enum tam_watch_events (TAM_WATCH_CHANGED, TAM_WATCH_REMOVED,
+      TAM_WATCH_RESCAN), tam_watch_fn, tam_watch_new, tam_watch_free,
+      tam_watch_add_file, tam_watch_add_dir, and tam_watch_remove; C17+C23
+      clean with no feature macros.
+    - include/tam.h: included tam_watch.h and bumped version macros to 0.18.2.
+    - Makefile: added src/tam_watch.c to SRCS, WATCH_TEST_BIN
+      (build/test_watch) to CORE_TEST_BINS and test, and include/tam_watch.h
+      to install-core and uninstall-core.
+  - Implementation:
+    - src/tam_watch.c (separate .o in libtam.a): single
+      inotify_init1(IN_NONBLOCK | IN_CLOEXEC) fd watched on tam_loop,
+      parent-directory path splitting for file watches, non-recursive
+      IN_ONLYDIR directory watches, shared-parent wd reference counting with
+      IN_IGNORED detachment, 2 KiB aligned stack read buffer (frame <= 4 KiB)
+      bounded to 64 reads per fd callback, per-iteration coalescing via
+      tam_loop_defer (with synchronous OOM fallback), IN_Q_OVERFLOW rescan
+      delivery to all live watches, pre-grown tables for strong OOM safety,
+      and safe self/cross removal, add-in-callback, and tam_watch_free inside
+      callbacks.
+  - Tests and verification:
+    - tests/test_watch.c: covered invalid arguments, file create/write/chmod/
+      unlink lifecycle, repeated tam_fs_write_atomic and rename-over updates,
+      unrelated sibling filtering, burst coalescing, shared-parent wd
+      refcounting, directory watches and ENOTDIR rejection, ENOSPC cap
+      enforcement, real kernel IN_Q_OVERFLOW rescan delivery, re-entrancy
+      (self/cross removal, add-in-callback, free-in-callback), and idle sleep.
+    - tests/oom.c: added case_watch_growth (103 OOM injection points on Arch
+      glibc, 104 on Alpine musl, zero leaks under ASan/UBSan).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, 0 warnings, C17+C23
+      headers, libc-only deps.sh), make test-display test-session, make
+      test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and
+      make install to ~/.local.
+  - Records:
+    - Updated VERSION (0.18.2), README, plans/P05-event-loop.md, ROADMAP.md,
+      work/WHATNOW, and work/W28-0.18.2.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.18.2 (finishing
+    PH05 / P05).
+  - Next slice in libtam is PH06 / P06 0.19.0: region bump allocator
+    (tam_arena) and zero-copy string slices (tam_sv).

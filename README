@@ -92,6 +92,14 @@ CAPABILITIES & MODULES
   deduplication/cancellation, safe removal during dispatch, and tam_tty
   coexistence.
 
+  Module: tam_watch
+  Header / Symbol: tam_watch_* in <tam_watch.h>
+  Description: Bounded inotify filesystem change watcher integrated with
+  tam_loop: parent-directory file watching for atomic rename-over updates,
+  non-recursive directory watching, shared-parent wd refcounting,
+  per-iteration event coalescing, IN_Q_OVERFLOW rescan flags, and ENOSPC
+  watch-limit reporting.
+
   Module: tam_sock
   Header / Symbol: tam_sock_* in <tam_sock.h>
   Description: A program's local control socket: a listener that replaces

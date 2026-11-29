@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-29, with W27
+Updated: 2026-11-29, with W28
 
 
 STATE
 
-  Version 0.18.1 on branch dev (the VERSION file is the version's source
+  Version 0.18.2 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -16,8 +16,21 @@ STATE
   libtam-display-session.a are experimental.
 
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
-  0.16.0-0.16.2), and PH04 (P08, 0.17.0-0.17.1) are done; PH05 (P05) is in
-  progress (0.18.0-0.18.1 done, 0.18.2 next):
+  0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), and PH05 (P05, 0.18.0-0.18.2)
+  are done; PH06 (P06, 0.19.0) is next:
+  - 0.18.2 (W28) landed the bounded inotify filesystem change watcher
+    (include/tam_watch.h, src/tam_watch.c, separate .o in libtam.a, included
+    by tam.h): opaque tam_watch_t integrated with tam_loop, parent-directory
+    file watching for atomic rename-over updates (tam_fs_write_atomic and
+    editors), non-recursive directory watching (IN_ONLYDIR), shared-parent wd
+    refcounting and IN_IGNORED handling, per-iteration coalescing via
+    tam_loop_defer (TAM_WATCH_CHANGED / TAM_WATCH_REMOVED / TAM_WATCH_RESCAN),
+    IN_Q_OVERFLOW rescan delivery, bounded max_watches cap (default 256) with
+    ENOSPC reporting, safe self/cross removal and tam_watch_free inside
+    callbacks, and strong OOM safety. Verified with tests/test_watch.c,
+    tests/oom.c (103-104 OOM injection points), Arch glibc (ASan/UBSan,
+    C17+C23 headers, libc-only deps.sh), display/session suites, and Alpine
+    3.23.8 musl (UBSan).
   - 0.18.1 (W27) landed signalfd signal watchers (tam_loop_add_signal /
     tam_loop_remove_signal), pidfd child watchers via syscall(SYS_pidfd_open)
     (tam_loop_add_child / tam_loop_remove_child), bidirectional tam_tty
@@ -93,7 +106,8 @@ STATE
 
 NEXT
 
-  1. PH05 / P05 0.18.2: bounded inotify filesystem watcher (tam_watch.h).
+  1. PH06 / P06 0.19.0: region bump allocator (tam_arena) and zero-copy
+     string slices (tam_sv).
   2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
@@ -101,13 +115,14 @@ NEXT
      tam-atom migration onto tam_loop (proof branch tam-loop-proof ready).
   4. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
      repository).
-  5. PH06 / P06, then PH07 / P07, as planned.
+  5. Remaining PH06 / P06 (0.19.1-0.19.3), then PH07 / P07, as planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.18.1 (and timing of landing tam-atom's
-    tam-loop-proof branch), then word to start PH05 / P05 0.18.2.
+  - Review and acceptance of 0.18.2 (finishing PH05 / P05) and timing of
+    landing tam-atom's tam-loop-proof branch, then word to start PH06 / P06
+    0.19.0.
 
 
 WATCH OUT

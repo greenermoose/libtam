@@ -11,6 +11,7 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <sys/wait.h>
 
 static void test_version(void) {
     const char *v = tam_version();
@@ -488,6 +489,99 @@ static void test_json(void) {
     printf("  [PASS] test_json\n");
 }
 
+static void test_logging_and_fs_errors(void) {
+    /* Exercise tam_term.c logging levels and NULL-format guard quietly. */
+    int saved_out = dup(STDOUT_FILENO);
+    int saved_err = dup(STDERR_FILENO);
+    int devnull = open("/dev/null", O_WRONLY);
+    assert(saved_out >= 0 && saved_err >= 0 && devnull >= 0);
+    fflush(stdout);
+    fflush(stderr);
+    assert(dup2(devnull, STDOUT_FILENO) >= 0);
+    assert(dup2(devnull, STDERR_FILENO) >= 0);
+    close(devnull);
+
+    tam_log_set_level(TAM_LOG_DEBUG);
+    tam_log_debug("dbg %d", 1);
+    tam_log_info("info %d", 2);
+    tam_log_warn("warn %d", 3);
+    tam_log_error("err %d", 4);
+    tam_log_info(NULL);
+    tam_log_set_level(TAM_LOG_ERROR);
+    tam_log_debug("filtered");
+    tam_log_info("filtered");
+    tam_log_warn("filtered");
+    tam_log_set_level(TAM_LOG_WARN);
+
+    fflush(stdout);
+    fflush(stderr);
+    assert(dup2(saved_out, STDOUT_FILENO) >= 0);
+    assert(dup2(saved_err, STDERR_FILENO) >= 0);
+    close(saved_out);
+    close(saved_err);
+
+    /* tam_fs_mkdir_p / tam_fs_sync_dir* errno contracts. */
+    errno = 0;
+    assert(!tam_fs_mkdir_p(NULL, 0700) && errno == EINVAL);
+    errno = 0;
+    assert(!tam_fs_mkdir_p("", 0700) && errno == EINVAL);
+    errno = 0;
+    assert(!tam_fs_sync_dir(NULL) && errno == EINVAL);
+
+    char tmpl[] = "/tmp/libtam-fserr-XXXXXX";
+    char *root = mkdtemp(tmpl);
+    assert(root);
+    char *reg = tam_path_join(root, "plain");
+    assert(tam_fs_write_atomic(reg, "hi", 2, 0, 0600) == 0);
+    errno = 0;
+    assert(!tam_fs_mkdir_p(reg, 0700) && errno == ENOTDIR);
+    char *under_reg = tam_path_join(reg, "child");
+    errno = 0;
+    assert(!tam_fs_mkdir_p(under_reg, 0700) && errno == ENOTDIR);
+    errno = 0;
+    assert(!tam_fs_sync_dir(reg) && errno == ENOTDIR);
+    errno = 0;
+    assert(!tam_fs_sync_dirat(AT_FDCWD, reg) && errno == ENOTDIR);
+    char *missing = tam_path_join(root, "nope");
+    errno = 0;
+    assert(!tam_fs_sync_dir(missing) && errno == ENOENT);
+    free(missing);
+    free(under_reg);
+    free(reg);
+
+    /* tam_fd_read_all on non-blocking pipe (EAGAIN -> poll) and bad fd. */
+    errno = 0;
+    assert(tam_fd_read_all(-1, 0, NULL) == NULL && errno == EBADF);
+    int pfd[2];
+    assert(pipe(pfd) == 0);
+    int fl = fcntl(pfd[0], F_GETFL);
+    assert(fl >= 0 && fcntl(pfd[0], F_SETFL, fl | O_NONBLOCK) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        close(pfd[0]);
+        struct timespec ts = { 0, 20 * 1000 * 1000 };
+        nanosleep(&ts, NULL);
+        ssize_t w = write(pfd[1], "async-pipe", 10);
+        (void)w;
+        close(pfd[1]);
+        _exit(0);
+    }
+    close(pfd[1]);
+    size_t got_len = 0;
+    char *got = tam_fd_read_all(pfd[0], 0, &got_len);
+    close(pfd[0]);
+    int status = 0;
+    assert(waitpid(pid, &status, 0) == pid);
+    assert(got && got_len == 10 && strcmp(got, "async-pipe") == 0);
+    free(got);
+
+    const char *const rm[] = {"rm", "-rf", root, NULL};
+    tam_exec_result_t r = tam_exec(rm, 5000);
+    tam_exec_result_free(&r);
+    printf("  [PASS] test_logging_and_fs_errors\n");
+}
+
 int main(void) {
     printf("Running libtam test suite...\n");
     tam_log_set_level(TAM_LOG_WARN);
@@ -502,6 +596,7 @@ int main(void) {
     test_exec_opts();
     test_paths();
     test_json();
+    test_logging_and_fs_errors();
 
     printf("All libtam tests passed successfully!\n");
     return 0;

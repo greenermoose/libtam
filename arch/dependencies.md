@@ -27,12 +27,16 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
 
 ## Test-only dependencies
 
-- **Rootless Podman (`extra/podman`)** and the digest-pinned **Alpine 3.23**
-  container image (`tests/musl/Containerfile`, `tests/musl/README`) for
-  `make test-musl`. Never runs under Docker or as root. Not required for
-  plain `make test`.
-  - Inside the Alpine container: `build-base`, `linux-headers`,
+- **Rootless Podman (`extra/podman`)** and digest-pinned container images for
+  cross-distro builds (`make test-musl`, `make test-void-glibc`,
+  `make test-void-musl`, `make test-distros`). Never runs under Docker or as
+  root. Not required for plain `make test`.
+  - Alpine 3.23 (`tests/musl/`): `build-base`, `linux-headers`,
     `fortify-headers`, `dbus-dev`, `pkgconf`.
+  - Void glibc (`tests/void-glibc/`) and Void musl (`tests/void-musl/`):
+    `gcc`, `make`, `binutils`, `pkgconf`, `dbus-devel`, `linux-headers`, `tar`.
+- **`gcov` (from `gcc`) and `python3`** for `make coverage` branch-coverage
+  reports (`tools/coverage-report.sh`). Not required for plain `make test`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against
-  `tests/fuzz.c --target=<ini|rec|key|b64|parse> @@` using `tests/fuzz-corpus/`.
-  Not required for `make test`.
+  `tests/fuzz.c --target=<ini|rec|key|b64|parse|json|time> @@` using
+  `tests/fuzz-corpus/`. Not required for `make test`.

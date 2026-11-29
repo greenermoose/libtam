@@ -1,10 +1,9 @@
 #ifndef TAM_IO_H
 #define TAM_IO_H
 
-/* Small I/O and time helpers (tam_io). Part of libtam.a; included by tam.h. */
+/* Small I/O helpers (tam_io). Part of libtam.a; included by tam.h. */
 
 #include <stddef.h>
-#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -21,11 +20,6 @@ int tam_write_all(int fd, const void *buf, size_t len);
  * errno: ERANGE when the line does not fit in `size` (nothing is cut
  * short), EINVAL for a FIFO, device or directory, or open's errno. */
 int tam_read_line(const char *path, char *buf, size_t size);
-
-/* Time on the monotonic clock, which never jumps when the wall clock is
- * set: milliseconds and nanoseconds since an arbitrary start. */
-int64_t tam_monotonic_ms(void);
-int64_t tam_monotonic_ns(void);
 
 #ifdef __cplusplus
 }

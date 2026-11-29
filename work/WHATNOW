@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-29, with W32
+Updated: 2026-11-29, with W33
 
 
 STATE
 
-  Version 0.19.3 on branch dev (the VERSION file is the version's source
+  Version 0.20.0 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -17,8 +17,31 @@ STATE
 
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), PH05 (P05, 0.18.0-0.18.2),
-  and PH06 (P06, 0.19.0-0.19.3) are done; PH07 (P07, 0.20.x-1.0.0) is
-  next:
+  and PH06 (P06, 0.19.0-0.19.3) are done; PH07 (P07, 0.20.x-1.0.0) is in
+  progress (0.20.0 done; 0.20.1 man3 pages next):
+  - 0.20.0 (W33) completed the full API and cross-distro audit:
+    - Audited all 24 public headers: added extern "C" and ownership/error
+      comments to include/tam_render.h; added experimental notices and
+      extern "C" to include/tam_vt.h and include/tam_display_session.h.
+    - Kept bool returns on tam_fs_mkdir_p, tam_fs_sync_dir, tam_fs_sync_dirat,
+      and tam_locale_init (respecting "never flip semantics under the same
+      signature"); fixed errno bugs in src/tam_fs.c (EINVAL on NULL/empty,
+      ENOMEM on overflow, ENOTDIR on non-directory, preserving errno across
+      close/free).
+    - Moved tam_monotonic_ms and tam_monotonic_ns from tam_io.h / src/tam_io.c
+      to tam_time.h / src/tam_time.c (zero consumer breakage).
+    - Verified full build and test pass on all four target distributions via
+      rootless Podman: Arch (glibc 2.44, GCC 16.2.1, ASan+UBSan), Alpine
+      3.23.8 (musl 1.2.5, GCC 15.2.0, UBSan), Void glibc (glibc 2.41, GCC
+      14.2.1), and Void musl (musl 1.2.6, GCC 14.2.1); added tests/void-glibc/
+      and tests/void-musl/ harnesses (make test-void-glibc, make
+      test-void-musl, make test-distros) and updated tests/deps.sh to accept
+      Void musl's libc.so SONAME.
+    - Added make coverage (tools/coverage-report.sh, gcov -b) and targeted
+      error-path tests for tam_term, tam_fs, tam_fs_tree, tam_io, tam_sock,
+      and render/source (83.5% -> 85.0% lines, 70.1% -> 71.3% branches taken).
+    - Settled C17 vs C23: libtam's own .c sources stay on -std=c17 (Void
+      ships GCC 14.2.1), while headers remain verified under strict C17+C23.
   - 0.19.3 (W32) landed time and calendar helpers (include/tam_time.h,
     src/tam_time.c, separate .o in libtam.a, included by tam.h): overflow-
     checked integer civil-date math on int64_t day counts (Hinnant's

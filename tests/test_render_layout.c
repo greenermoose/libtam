@@ -1,7 +1,9 @@
 #include "tam_render.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <locale.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -197,6 +199,67 @@ int main(void)
         tam_render_links_free(&lk);
         tam_source_close(&s);
         fclose(fp);
+    }
+
+    /* Exercise tam_source_open_file, streaming pipe pump/spool, refresh, snapshot. */
+    {
+        char dir_tmpl[] = "/tmp/libtam-src-XXXXXX";
+        char *dir = mkdtemp(dir_tmpl);
+        assert(dir != NULL);
+
+        errno = 0;
+        assert(tam_source_open_file(dir) == -1 && errno == EISDIR);
+        errno = 0;
+        assert(tam_source_open_file("/dev/null") == -1 && errno == EINVAL);
+
+        char fpath[256];
+        snprintf(fpath, sizeof fpath, "%s/doc.txt", dir);
+        assert(tam_fs_write_atomic(fpath, "alpha\nbeta\n", 11, 0, 0600) == 0);
+        int fd = tam_source_open_file(fpath);
+        assert(fd >= 0);
+        struct tam_source fs;
+        assert(tam_source_open(&fs, fd) == 0);
+        assert(tam_source_size(&fs) == 11);
+        assert(tam_source_byte(&fs, 0) == 'a');
+        assert(tam_source_byte(&fs, 10) == '\n');
+        assert(tam_source_byte(&fs, 11) == -1);
+        off_t new_sz = 0;
+        assert(tam_source_refresh(&fs, &new_sz) == 0 && new_sz == 11);
+        struct tam_source snap;
+        assert(tam_source_snapshot(&snap, fd) == 0);
+        assert(tam_source_size(&snap) == 11);
+        assert(tam_source_byte(&snap, 6) == 'b');
+        tam_source_close(&snap);
+        tam_source_close(&fs);
+        close(fd);
+        unlink(fpath);
+        rmdir(dir);
+
+        /* Non-seekable pipe exercises open_spool + tam_source_pump. */
+        int pfd[2];
+        assert(pipe(pfd) == 0);
+        assert(tam_write_all(pfd[1], "streamed-data\n", 14) == 0);
+        close(pfd[1]);
+        struct tam_source ps;
+        assert(tam_source_open(&ps, pfd[0]) == 0);
+        while (!ps.eof) {
+            int pr = tam_source_pump(&ps);
+            assert(pr >= 0);
+        }
+        assert(tam_source_size(&ps) == 14);
+        assert(tam_source_byte(&ps, 0) == 's');
+        assert(tam_source_byte(&ps, 13) == '\n');
+        tam_source_close(&ps);
+        close(pfd[0]);
+
+        /* Snapshot rejects non-seekable pipe with ESPIPE. */
+        assert(pipe(pfd) == 0);
+        assert(tam_write_all(pfd[1], "snap-123", 8) == 0);
+        close(pfd[1]);
+        struct tam_source ss;
+        errno = 0;
+        assert(tam_source_snapshot(&ss, pfd[0]) == -1 && errno == ESPIPE);
+        close(pfd[0]);
     }
 
     puts("layout: ok");

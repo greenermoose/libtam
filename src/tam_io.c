@@ -4,7 +4,6 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/stat.h>
-#include <time.h>
 #include <unistd.h>
 
 int tam_write_all(int fd, const void *buf, size_t len)
@@ -99,16 +98,4 @@ int tam_read_line(const char *path, char *buf, size_t size)
     while (used > 0 && is_blank(buf[used - 1])) used--;
     buf[used] = '\0';
     return 0;
-}
-
-int64_t tam_monotonic_ns(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
-}
-
-int64_t tam_monotonic_ms(void)
-{
-    return tam_monotonic_ns() / 1000000;
 }

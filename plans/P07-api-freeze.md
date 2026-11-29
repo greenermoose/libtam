@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** not started (planned; awaits Fred's word)
+- **Status:** in progress (`0.20.0` done 2026-11-29; `0.20.1` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -27,25 +27,15 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
 
 ## Versions
 
-- **0.20.0: Full API and cross-distro audit**
-  - Review every public header (`tam*.h`):
-    - Naming consistency.
-    - Ownership clarity: who frees what.
-    - Standalone C17 and C23 cleanliness.
-    - `-1`/`NULL` + `errno` error reporting, with a list of the outliers
-      that return `bool` today (`tam_fs_mkdir_p`, `tam_fs_sync_dir`,
-      `tam_fs_sync_dirat`, `tam_locale_init`) and a decision for each.
-  - Decide where clocks live (`tam_monotonic_*` in `tam_io.h` or
-    `tam_time.h`).
-  - Verify full build and test pass on Arch Linux (glibc), Void Linux
-    (glibc and musl), and Alpine Linux (musl), using P04's harness.
-  - Run a `gcov` branch-coverage report and add tests for error paths
-    no test reaches (`ideas/sqlite.md`).
-  - Decide whether libtam's own sources move from `-std=c17` to
-    `-std=c23`. The headers have been checked under C23 since P04; this is
-    only about using C23 features (`<stdckdint.h>`, `nullptr`,
-    `constexpr`) inside libtam, and needs Void's and Alpine's compilers
-    confirmed at GCC 15 or later.
+- **0.20.0: Full API and cross-distro audit** — **Done (2026-11-29, W33)**
+  - Audited all 24 public headers (`include/tam*.h`):
+    - Added missing `extern "C"` guards and concise ownership/error comments to `include/tam_render.h`.
+    - Added `"Experimental ... (not frozen at 1.0)"` notices and `extern "C"` guards to `include/tam_vt.h` and `include/tam_display_session.h`.
+    - **Decided (Fred, 2026-11-29) — `bool`-returning outliers:** kept `bool` for `tam_fs_mkdir_p`, `tam_fs_sync_dir`, `tam_fs_sync_dirat`, `tam_locale_init` (and the 3 `libtam-render` push/add helpers) to respect "never flip semantics under the same signature" and avoid churn across 5–6 consumer repos; fixed the `errno` bugs in `src/tam_fs.c` (`EINVAL` on `NULL`/empty path, `ENOMEM` on overflow, `ENOTDIR` on non-directory, and preserving `errno` across `close(fd)`/`free(tmp)`).
+    - **Decided (Fred, 2026-11-29) — clocks:** moved `tam_monotonic_ms` and `tam_monotonic_ns` from `tam_io.h` / `src/tam_io.c` to `tam_time.h` / `src/tam_time.c`.
+  - Verified full build and test pass on all four target distributions: Arch Linux (glibc 2.44, GCC 16.2.1, ASan+UBSan), Alpine Linux 3.23.8 (musl 1.2.5, GCC 15.2.0, UBSan), Void Linux glibc (glibc 2.41, GCC 14.2.1), and Void Linux musl (musl 1.2.6, GCC 14.2.1); added rootless Podman harnesses (`tests/void-glibc/`, `tests/void-musl/`, `make test-void-glibc`, `make test-void-musl`, `make test-distros`) and updated `tests/deps.sh` for Void musl's `libc.so` SONAME.
+  - Added `make coverage` (`tools/coverage-report.sh`) using `gcov -b` and added error-path tests across `tam_term`, `tam_fs`, `tam_fs_tree`, `tam_io`, `tam_sock`, and `render/source` (raising overall coverage from 83.5% → 85.0% lines and 70.1% → 71.3% branches taken).
+  - **Decided (Fred, 2026-11-29) — C17 vs C23:** confirmed Void ships GCC 14.2.1; `libtam`'s own `.c` sources stay on `-std=c17` while all public headers continue to be checked under both strict `-std=c17` and `-std=c23`.
 - **0.20.1: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
@@ -77,5 +67,6 @@ Core `libtam.a` remains libc-only; optional archives (`libtam-render.a`,
 
 ## Open points
 
-- Whether `libtam`'s own sources move from `-std=c17` to `-std=c23` at
-  `1.0.0` or stay on `-std=c17`.
+- Settled (Fred, 2026-11-29): `libtam`'s own `.c` sources stay on `-std=c17`
+  (Void Linux ships GCC 14.2.1); public headers remain verified under both
+  strict `-std=c17` and `-std=c23`.

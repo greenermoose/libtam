@@ -651,3 +651,13 @@ int tam_local_day_bounds(tam_date_t d,
     if (out_end) *out_end = end_inst;
     return 0;
 }
+
+int64_t tam_monotonic_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+int64_t tam_monotonic_ms(void) {
+    return tam_monotonic_ns() / 1000000;
+}

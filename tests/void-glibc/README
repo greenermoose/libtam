@@ -1,0 +1,19 @@
+VOID LINUX (GLIBC) CONTAINER BUILD AND TESTS
+
+Runs `make all test` inside a pinned Void Linux (glibc) container using
+rootless Podman, verifying libtam against Void's glibc, GCC, and kernel
+headers without writing to the host checkout.
+
+IMAGE
+
+  Void Linux (glibc)
+  Pinned digest:
+    ghcr.io/void-linux/void-glibc@sha256:7de4630b6d3e0a76e9e68771837c15fc179e320de292b06e29c7292756d29583
+
+PACKAGES INSTALLED IN THE IMAGE
+
+  gcc, make, binutils, pkgconf, dbus-devel, linux-headers, tar
+
+HOW TO RUN
+
+  make test-void-glibc

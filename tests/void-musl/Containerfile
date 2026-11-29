@@ -1,0 +1,18 @@
+# Pinned Void Linux (musl) image for libtam's rootless Podman cross-distro tests.
+FROM ghcr.io/void-linux/void-musl@sha256:1425938d1ece86e601f16c044eac375857cbf5a2f9d2a8ebed0b385c15769f54
+
+RUN xbps-install -Sy xbps && \
+	xbps-install -Sy \
+		gcc \
+		make \
+		binutils \
+		pkgconf \
+		dbus-devel \
+		linux-headers \
+		tar && \
+	rm -rf /var/cache/xbps/*
+
+COPY run.sh /usr/local/bin/run-void-musl-tests.sh
+RUN chmod +x /usr/local/bin/run-void-musl-tests.sh
+
+ENTRYPOINT ["/usr/local/bin/run-void-musl-tests.sh"]

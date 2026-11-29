@@ -14,6 +14,10 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 enum tam_render_result {
     TAM_RENDER_ERROR = -3,
     TAM_RENDER_WAIT = -2,
@@ -35,6 +39,11 @@ struct tam_source {
     unsigned char data[TAM_SOURCE_BLOCK];
 };
 
+/* Open a seekable or streaming input descriptor into `s` (caller still owns
+ * `input`; release `s` with tam_source_close). Returns 0 on success, or -1
+ * with errno. tam_source_open_file opens a regular file read-only (O_CLOEXEC)
+ * and returns its descriptor, or -1 with errno. tam_source_snapshot copies a
+ * seekable input descriptor into a spooled snapshot (ESPIPE on pipes). */
 int tam_source_open(struct tam_source *s, int input);
 int tam_source_open_file(const char *path);
 int tam_source_snapshot(struct tam_source *s, int input);
@@ -136,6 +145,10 @@ struct tam_render_row_style {
 };
 
 
+/* Style and link tables owned by the caller; release with *_free(). The
+ * bool push/add helpers return true on success or false on OOM (leaving
+ * existing entries intact); tam_render_links_add_item returns the new item
+ * index or -1 on OOM. */
 void tam_render_styles_free(struct tam_render_styles *st);
 bool tam_render_styles_push(struct tam_render_styles *st, off_t start, off_t end,
                       unsigned char style);
@@ -223,12 +236,18 @@ void tam_render_buf_clear(struct tam_render_buf *b);
 void tam_render_buf_free(struct tam_render_buf *b);
 const struct tam_render_box *tam_render_box_chars(bool ascii);
 
-/* Render src into b at the given width; ascii draws with ASCII only. */
+/* Render src into b at the given width; ascii draws with ASCII only. Caller
+ * initializes b with tam_render_buf_init() and releases it with
+ * tam_render_buf_free(); check b->oom after rendering. */
 void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                      int width, bool ascii);
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                  int width, bool ascii);
 void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                     int width, bool ascii);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

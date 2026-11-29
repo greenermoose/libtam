@@ -4,8 +4,14 @@
 #include <sys/types.h>
 #include <linux/vt.h>
 
-/* A borrowed, owned-by-uid real VT. Never changes KD mode or activates another VT.
- * foreground_group is captured in the UI before forking a recovery guard. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Experimental VT ownership API (part of optional libtam-display.a; not frozen
+ * at 1.0). A borrowed, owned-by-uid real VT. Never changes KD mode or activates
+ * another VT. foreground_group is captured in the UI before forking a recovery
+ * guard. */
 struct tam_vt {
     int fd;
     unsigned number;
@@ -35,4 +41,9 @@ enum tam_display_result tam_vt_idle_path(const struct tam_vt *, unsigned minutes
     const char *param_path, bool *verified, struct tam_display_error *);
 enum tam_display_result tam_vt_idle(const struct tam_vt *, unsigned minutes,
     bool *verified, struct tam_display_error *);
+
+#ifdef __cplusplus
+}
+#endif
+
 #endif

@@ -349,6 +349,48 @@ static void test_write_atomic(void) {
     errno = 0;
     assert(tam_fs_write_atomic(path, "x", 1, 0, 0644) == -1 && errno == ENOENT);
     assert(tam_fs_sync_dir(base));
+
+    /* Error paths: invalid args, absolute symlink target, symlink loop. */
+    errno = 0;
+    assert(tam_fs_write_atomic(NULL, "x", 1, 0, 0644) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_fs_write_atomic("", "x", 1, 0, 0644) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_fs_write_atomic(path, NULL, 1, 0, 0644) == -1 && errno == EINVAL);
+
+    char *abs_target = tam_path_join(base, "abs-target");
+    char *abs_link = tam_path_join(base, "abs-link");
+    assert(abs_target && abs_link);
+    assert(symlink(abs_target, abs_link) == 0);
+    assert(tam_fs_write_atomic(abs_link, "abs", 3, 0, 0644) == 0);
+    assert(strcmp(get("abs-target"), "abs") == 0);
+    free(abs_target);
+    free(abs_link);
+
+    char *loop_a = tam_path_join(base, "loop-a");
+    char *loop_b = tam_path_join(base, "loop-b");
+    assert(loop_a && loop_b);
+    assert(symlink(loop_b, loop_a) == 0);
+    assert(symlink(loop_a, loop_b) == 0);
+    errno = 0;
+    assert(tam_fs_write_atomic(loop_a, "x", 1, 0, 0644) == -1 && errno == ELOOP);
+    free(loop_a);
+    free(loop_b);
+
+    /* tam_fs_tree error paths. */
+    errno = 0;
+    assert(tam_fs_exchange(base_fd, NULL, base_fd, "x") == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_fs_exchange(base_fd, "missing-a", base_fd, "missing-b") == -1 && errno == ENOENT);
+    errno = 0;
+    assert(tam_fs_remove_tree(base_fd, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_fs_remove_tree(base_fd, "") == -1 && errno == EINVAL);
+    assert(tam_fs_remove_tree(base_fd, "never-existed") == 0);
+    errno = 0;
+    assert(tam_fs_lock(NULL, 0) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_fs_clone_or_copy(-1, -1, NULL) == -1 && errno == EBADF);
     printf("  [PASS] test_write_atomic\n");
 }
 

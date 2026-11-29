@@ -116,7 +116,7 @@ DISPLAY_LIB = build/libtam-display.a
 DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
-.PHONY: all core portal render display test test-musl test-display test-terminal clean install install-core install-portal install-render install-display uninstall uninstall-core uninstall-portal uninstall-render uninstall-display FORCE
+.PHONY: all core portal render display test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-terminal clean install install-core install-portal install-render install-display uninstall uninstall-core uninstall-portal uninstall-render uninstall-display FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(RENDER_LIB)
 core: $(CORE_LIB)
@@ -337,6 +337,8 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 
 PODMAN ?= podman
 MUSL_IMAGE ?= libtam-musl:alpine-3.23
+VOID_GLIBC_IMAGE ?= libtam-void:glibc
+VOID_MUSL_IMAGE ?= libtam-void:musl
 
 test-musl:
 	@command -v $(PODMAN) >/dev/null 2>&1 || { \
@@ -349,6 +351,89 @@ test-musl:
 		mkdir -p build && $(PODMAN) build -t $(MUSL_IMAGE) tests/musl && touch build/.musl-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(MUSL_IMAGE)
+
+test-void-glibc:
+	@command -v $(PODMAN) >/dev/null 2>&1 || { \
+		echo "test-void-glibc: $(PODMAN) not found; install extra/podman for rootless Void builds" >&2; \
+		exit 1; \
+	}
+	@if ! $(PODMAN) image exists $(VOID_GLIBC_IMAGE) || [ ! -f build/.void-glibc-image ] || \
+	    [ tests/void-glibc/Containerfile -nt build/.void-glibc-image ] || \
+	    [ tests/void-glibc/run.sh -nt build/.void-glibc-image ]; then \
+		mkdir -p build && $(PODMAN) build -t $(VOID_GLIBC_IMAGE) tests/void-glibc && touch build/.void-glibc-image; \
+	fi
+	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(VOID_GLIBC_IMAGE)
+
+test-void-musl:
+	@command -v $(PODMAN) >/dev/null 2>&1 || { \
+		echo "test-void-musl: $(PODMAN) not found; install extra/podman for rootless Void builds" >&2; \
+		exit 1; \
+	}
+	@if ! $(PODMAN) image exists $(VOID_MUSL_IMAGE) || [ ! -f build/.void-musl-image ] || \
+	    [ tests/void-musl/Containerfile -nt build/.void-musl-image ] || \
+	    [ tests/void-musl/run.sh -nt build/.void-musl-image ]; then \
+		mkdir -p build && $(PODMAN) build -t $(VOID_MUSL_IMAGE) tests/void-musl && touch build/.void-musl-image; \
+	fi
+	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(VOID_MUSL_IMAGE)
+
+test-distros: test test-musl test-void-glibc test-void-musl
+
+COV_CFLAGS = -O0 -g -U_FORTIFY_SOURCE -fPIC -Iinclude -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic --coverage
+COV_OBJS = $(patsubst src/%.c,build/cov/%.o,$(SRCS))
+COV_RENDER_OBJS = $(patsubst src/render/%.c,build/cov-render/%.o,$(RENDER_SRCS))
+COV_LIB = build/cov/libtam.a
+COV_RENDER_LIB = build/cov/libtam-render.a
+
+build/cov build/cov-render:
+	mkdir -p $@
+
+build/cov/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h | build/cov
+	$(CC) $(COV_CFLAGS) -c $< -o $@
+
+build/cov/tam_uni.o: src/tam_uni_tables.h
+
+build/cov-render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h | build/cov-render
+	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) -c $< -o $@
+
+$(COV_LIB): $(COV_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(COV_RENDER_LIB): $(COV_RENDER_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+COV_TEST_SRCS = tests/test_tam.c tests/test_tam_files.c tests/test_cultivar.c \
+                tests/test_terminal.c tests/test_primitives.c tests/test_chk.c \
+                tests/test_parse.c tests/test_uni.c tests/test_loop.c \
+                tests/test_watch.c tests/test_arena.c tests/test_sv.c \
+                tests/test_vec.c tests/test_map.c tests/test_json.c \
+                tests/test_time.c tests/fuzz.c
+COV_RENDER_TEST_SRCS = tests/test_render_layout.c tests/test_render.c
+COV_BINS = $(patsubst tests/%.c,build/cov/%,$(COV_TEST_SRCS)) \
+           $(patsubst tests/%.c,build/cov/%,$(COV_RENDER_TEST_SRCS)) \
+           build/cov/oom
+
+build/cov/test_%: tests/test_%.c $(COV_LIB) | build/cov
+	$(CC) $(COV_CFLAGS) $< $(COV_LIB) -o $@
+
+build/cov/fuzz: tests/fuzz.c $(COV_LIB) | build/cov
+	$(CC) $(COV_CFLAGS) $< $(COV_LIB) -o $@
+
+build/cov/oom: tests/oom.c $(COV_LIB) | build/cov
+	$(CC) $(COV_CFLAGS) $< $(COV_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
+
+build/cov/test_render_layout: tests/test_render_layout.c $(COV_RENDER_LIB) $(COV_LIB) | build/cov
+	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) $< $(COV_RENDER_LIB) $(COV_LIB) -o $@
+
+build/cov/test_render: tests/test_render.c $(COV_RENDER_LIB) $(COV_LIB) | build/cov
+	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) $< $(COV_RENDER_LIB) $(COV_LIB) -o $@
+
+coverage:
+	rm -rf build/cov build/cov-render
+	$(MAKE) $(COV_BINS)
+	@for bin in $(COV_BINS); do ./"$$bin" || exit 1; done
+	sh tools/coverage-report.sh $(SRCS) $(RENDER_SRCS)
 
 clean:
 	rm -rf build

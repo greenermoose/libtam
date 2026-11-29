@@ -1,0 +1,85 @@
+W33 0.20.0: FULL API AND CROSS-DISTRO AUDIT (PH07 / P07)
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W32
+
+
+GUIDANCE
+
+  Fred approved the PH07 / P07 0.20.0 implementation plan on 2026-11-29:
+  - Keep bool returns on tam_fs_mkdir_p, tam_fs_sync_dir, tam_fs_sync_dirat,
+    and tam_locale_init (never flip semantics under the same signature),
+    while fixing the errno bugs in src/tam_fs.c.
+  - Move tam_monotonic_ms and tam_monotonic_ns from tam_io.h / src/tam_io.c
+    to tam_time.h / src/tam_time.c.
+  - Keep libtam's own .c sources on -std=c17 (confirmed Void ships GCC
+    14.2.1), while public headers remain verified under strict C17 and C23.
+  - Add Void glibc and Void musl rootless Podman harnesses and verify all
+    four target distributions (Arch glibc, Void glibc, Void musl, Alpine musl).
+  - Add make coverage (gcov -b) and error-path tests for uncovered branches.
+
+
+DONE
+
+  - Public header audit & fixes:
+    - include/tam_time.h, include/tam_io.h, src/tam_time.c, src/tam_io.c:
+      moved tam_monotonic_ms() and tam_monotonic_ns() to tam_time.h /
+      src/tam_time.c; updated tam_io.h to small I/O helpers only.
+    - src/tam_fs.c: fixed errno handling in tam_fs_sync_dirat (preserve errno
+      across close), tam_fs_sync_dir (EINVAL on NULL), and tam_fs_mkdir_p
+      (EINVAL on NULL/empty, ENOMEM on overflow/OOM, ENOTDIR when existing
+      path is not a directory, preserve errno across free).
+    - include/tam_render.h: added missing extern "C" guards and concise
+      ownership/error comments on tam_source_*, tam_render_styles_*,
+      tam_render_links_*, and tam_render_* declarations.
+    - include/tam_vt.h, include/tam_display_session.h: added explicit
+      "Experimental ... (not frozen at 1.0)" notices and extern "C" guards.
+  - Cross-distro verification (rootless Podman):
+    - Added tests/void-glibc/{Containerfile,run.sh,README} and
+      tests/void-musl/{Containerfile,run.sh,README} pinned by SHA-256 digest,
+      plus Makefile targets test-void-glibc, test-void-musl, and test-distros.
+    - Updated tests/deps.sh to accept Void musl's libc.so SONAME alongside
+      libc.so.6 and libc.musl-*.so.*.
+    - Verified all four target distributions pass 100%:
+      - Arch Linux: glibc 2.44, GCC 16.2.1 (ASan + UBSan + -D_FORTIFY_SOURCE=3
+        + -Wframe-larger-than=4096 + C17/C23 headers + deps.sh + display/session).
+      - Alpine 3.23.8: musl 1.2.5, GCC 15.2.0 (UBSan + fortify-headers +
+        C17/C23 headers + deps.sh).
+      - Void glibc: glibc 2.41, GCC 14.2.1 (-D_FORTIFY_SOURCE=3 + C17/C23
+        headers + deps.sh).
+      - Void musl: musl 1.2.6, GCC 14.2.1 (-D_FORTIFY_SOURCE=3 + C17/C23
+        headers + deps.sh).
+  - Coverage & error-path tests:
+    - Added tools/coverage-report.sh and Makefile target `coverage` (gcov -b
+      into build/cov/ without sanitizers).
+    - Added targeted error-path tests in tests/test_tam.c (tam_term logging,
+      tam_fs_mkdir_p/tam_fs_sync_dir* errno contracts, non-blocking pipe
+      tam_fd_read_all), tests/test_tam_files.c (tam_fs_write_atomic EINVAL/
+      ELOOP/abs-symlink, tam_fs_tree errors), tests/test_primitives.c (tam_io
+      and tam_sock error paths), and tests/test_render_layout.c
+      (tam_source_open_file, streaming pipe pump/spool, snapshot ESPIPE/file).
+    - Overall coverage improved from 83.5% -> 85.0% lines (9,326) and
+      70.1% -> 71.3% branches taken (8,138), with tam_term.c 8.8% -> 97.1%,
+      render/source.c 21.7% -> 74.5%, tam_fs.c 84.4% -> 91.5%, and
+      tam_io.c 78.8% -> 83.3%.
+  - Records:
+    - Bumped VERSION and include/tam.h to 0.20.0.
+    - Updated README, arch/dependencies.md, ideas/distro-toolchains.md,
+      plans/P07-api-freeze.md, ROADMAP.md, work/WHATNOW, and work/W33-0.20.0.
+    - Installed locally with `make install` to ~/.local.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.20.0 (PH07 / P07
+    full API and cross-distro audit).
+  - Next slice in libtam is PH07 / P07 0.20.1: man3 reference pages and
+    runnable examples for all core modules and optional archives
+    (libtam-render.a, libtam-portal.a).

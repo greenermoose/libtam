@@ -1,0 +1,19 @@
+VOID LINUX (MUSL) CONTAINER BUILD AND TESTS
+
+Runs `make all test` inside a pinned Void Linux (musl) container using
+rootless Podman, verifying libtam against Void's musl, GCC, and kernel
+headers without writing to the host checkout.
+
+IMAGE
+
+  Void Linux (musl)
+  Pinned digest:
+    ghcr.io/void-linux/void-musl@sha256:1425938d1ece86e601f16c044eac375857cbf5a2f9d2a8ebed0b385c15769f54
+
+PACKAGES INSTALLED IN THE IMAGE
+
+  gcc, make, binutils, pkgconf, dbus-devel, linux-headers, tar
+
+HOW TO RUN
+
+  make test-void-musl

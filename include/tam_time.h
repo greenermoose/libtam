@@ -211,6 +211,15 @@ int tam_local_to_instant(tam_datetime_t dt, int is_dst, tam_instant_t *out);
 int tam_local_day_bounds(tam_date_t d,
                          tam_instant_t *out_start, tam_instant_t *out_end);
 
+/* ========================================================================= */
+/* Monotonic Clock                                                           */
+/* ========================================================================= */
+
+/* Time on CLOCK_MONOTONIC, which never jumps when the wall clock is set:
+ * milliseconds and nanoseconds since an arbitrary start. */
+int64_t tam_monotonic_ms(void);
+int64_t tam_monotonic_ns(void);
+
 #ifdef __cplusplus
 }
 #endif

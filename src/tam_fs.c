@@ -102,12 +102,17 @@ bool tam_fs_sync_dirat(int dirfd, const char *name) {
     int fd = openat(dirfd, name ? name : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) return false;
     bool ok = fsync(fd) == 0;
+    int saved = errno;
     close(fd);
+    if (!ok) errno = saved;
     return ok;
 }
 
 bool tam_fs_sync_dir(const char *path) {
-    if (!path) return false;
+    if (!path) {
+        errno = EINVAL;
+        return false;
+    }
     return tam_fs_sync_dirat(AT_FDCWD, path);
 }
 
@@ -225,23 +230,42 @@ int tam_fs_write_atomic(const char *path, const void *data, size_t len,
 }
 
 bool tam_fs_mkdir_p(const char *path, mode_t mode) {
-    if (!path || path[0] == '\0') return false;
+    if (!path || path[0] == '\0') {
+        errno = EINVAL;
+        return false;
+    }
     size_t len = strlen(path);
     size_t need = tam_size_add(len, 1);
     char *tmp = need != SIZE_MAX ? malloc(need) : NULL;
-    if (!tmp) return false;
+    if (!tmp) {
+        errno = ENOMEM;
+        return false;
+    }
     memcpy(tmp, path, len + 1);
     bool ok = true;
+    int saved = 0;
     for (char *p = tmp + 1; ok; p++) {
         if (*p != '/' && *p != '\0') continue;
-        char saved = *p;
+        char c = *p;
         *p = '\0';
-        if (mkdir(tmp, mode) != 0 && errno != EEXIST) ok = false;
-        *p = saved;
-        if (saved == '\0') break;
+        if (mkdir(tmp, mode) != 0 && errno != EEXIST) {
+            saved = errno;
+            ok = false;
+        }
+        *p = c;
+        if (c == '\0') break;
     }
-    struct stat st;
-    ok = ok && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+    if (ok) {
+        struct stat st;
+        if (stat(path, &st) != 0) {
+            saved = errno;
+            ok = false;
+        } else if (!S_ISDIR(st.st_mode)) {
+            saved = ENOTDIR;
+            ok = false;
+        }
+    }
     free(tmp);
+    if (!ok) errno = saved;
     return ok;
 }

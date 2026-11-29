@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.19.3` (branch `dev`)
-- **Progress:** 6 of 8 phases done (PH06 complete; PH07 `0.20.0` next)
+- **Current version:** `0.20.0` (branch `dev`)
+- **Progress:** 6 of 8 phases done; PH07 in progress (`0.20.0` done, `0.20.1` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -22,7 +22,7 @@ Linux.
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Done (2026-11-29) |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Done (2026-11-29) |
-| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | Planned |
+| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.20.0` done) |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
 ## Decided
@@ -52,6 +52,12 @@ Linux.
 - 2026-11-28, Fred: do not use `__attribute__((cleanup))` RAII macros in
   `libtam`; keep explicit `goto` / cleanup blocks so lifetimes and `errno`
   preservation stay visible (`arch/principles.md`).
+- 2026-11-29, Fred: keep `bool` for `tam_fs_mkdir_p`, `tam_fs_sync_dir`,
+  `tam_fs_sync_dirat`, and `tam_locale_init` (fixing `errno` bugs in
+  `src/tam_fs.c`), move `tam_monotonic_ms`/`tam_monotonic_ns` to
+  `tam_time.h`, and keep `libtam`'s own `.c` sources on `-std=c17` (Void
+  Linux ships GCC 14.2.1) while public headers stay verified under strict
+  C17 and C23.
 
 ## Phases and milestones
 
@@ -118,7 +124,7 @@ Linux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.20.0** | API audit (error-convention outliers, clocks), Arch/Void/Alpine verification, coverage report, C23 decision for libtam's sources | Planned |
+| **0.20.0** | API audit (error-convention outliers, `tam_fs` errno fixes, `tam_monotonic_*` moved to `tam_time.h`), 4-distro verification (Arch, Void glibc/musl, Alpine), `gcov` coverage target and error-path tests, `-std=c17` decision | Done (2026-11-29) |
 | **0.20.1** | `man3` reference pages and examples for all public modules and archives | Planned |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 

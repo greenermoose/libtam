@@ -2,12 +2,10 @@
 
 Arch Linux inspected locally (glibc 2.44, gcc 16.2.1, gcc-libs,
 libxcrypt 4.5.2, linux-api-headers 7.3); Void Linux and Alpine Linux
-documented from their package repositories and toolchain conventions
-(2026-11-28). Versions and the fortify level were rechecked in the
-2026-11-28 review: Arch gcc 16.2.1, glibc 2.44, makepkg
-`-D_FORTIFY_SOURCE=3`; Alpine 3.23 (2025-12-03) GCC 15 and musl 1.2.5;
-musl upstream 1.2.6 (2026-03-20). Void's current gcc is not yet checked;
-do that at 0.16.0.
+verified in rootless Podman containers (2026-11-29):
+- Alpine 3.23.8: GCC 15.2.0, musl 1.2.5, `fortify-headers`, SONAME `libc.musl-x86_64.so.1`.
+- Void glibc: GCC 14.2.1 (`14.2.1+20250405_4`), glibc 2.41, `kernel-libc-headers` 6.14, SONAME `libc.so.6`.
+- Void musl: GCC 14.2.1 (`14.2.1+20250405_4`), musl 1.2.6 (`1.2.6_2`), `kernel-libc-headers` 6.14, SONAME `libc.so`.
 
 ## What it is
 
@@ -48,7 +46,7 @@ do that at 0.16.0.
 | `argp.h`, `obstack.h`, `fts.h`, `error.h`, `execinfo.h` | Built into glibc | Built into glibc | Separate pkgs | Separate / retired | **No — never use** |
 | `sys/queue.h`, `sys/tree.h`, `sys/cdefs.h` | Partial (`queue.h`) | Partial | Optional | `bsd-compat-headers` | **No — never require** |
 | Static binaries (`-static`) | Broken with NSS | Broken with NSS | First-class | First-class | Keep `libtam.a` static-safe |
-| Default C dialect (no `-std=`) | gnu23 (gcc 16) | check | check | gnu23 (GCC 15) | Headers clean under C17 and C23 |
+| Default C dialect (no `-std=`) | gnu23 (gcc 16) | gnu17 (gcc 14.2.1) | gnu17 (gcc 14.2.1) | gnu23 (GCC 15) | Stay `-std=c17`; headers clean under C17+C23 |
 | `wcwidth` Unicode tables | 15+ (measured) | same as Arch | 12.1 | 12.1 | **No: own the table (P08)** |
 
 ## Ideas worth taking

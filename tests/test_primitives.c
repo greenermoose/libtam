@@ -596,6 +596,71 @@ static void test_osc52(void)
     printf("  [PASS] test_osc52\n");
 }
 
+static void test_io_and_sock_errors(void)
+{
+    char buf[16];
+    errno = 0;
+    assert(tam_write_all(-1, "x", 1) == -1 && errno == EBADF);
+    errno = 0;
+    assert(tam_write_all(STDOUT_FILENO, NULL, 1) == -1 && errno == EINVAL);
+
+    int pfd[2];
+    assert(pipe(pfd) == 0);
+    close(pfd[0]);
+    void (*old_pipe)(int) = signal(SIGPIPE, SIG_IGN);
+    errno = 0;
+    assert(tam_write_all(pfd[1], "x", 1) == -1 && errno == EPIPE);
+    signal(SIGPIPE, old_pipe);
+    close(pfd[1]);
+
+    errno = 0;
+    assert(tam_read_line(NULL, buf, sizeof buf) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_read_line("/dev/null", NULL, sizeof buf) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_read_line("/dev/null", buf, 0) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_read_line(base, buf, sizeof buf) == -1 && errno == EISDIR);
+    errno = 0;
+    assert(tam_read_line("/dev/null", buf, sizeof buf) == -1 && errno == EINVAL);
+
+    errno = 0;
+    assert(tam_sock_listen(NULL, 0600, 4) == -1 && errno == EINVAL);
+    char long_path[256];
+    memset(long_path, 'a', sizeof long_path - 1);
+    long_path[0] = '/';
+    long_path[sizeof long_path - 1] = '\0';
+    errno = 0;
+    assert(tam_sock_listen(long_path, 0600, 4) == -1 && errno == ENAMETOOLONG);
+    errno = 0;
+    assert(tam_sock_connect(NULL, 100) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_sock_connect(long_path, 100) == -1 && errno == ENAMETOOLONG);
+    char missing_sock[320];
+    snprintf(missing_sock, sizeof missing_sock, "%s/no.sock", base);
+    errno = 0;
+    assert(tam_sock_connect(missing_sock, 100) == -1 && errno == ENOENT);
+
+    uid_t uid = 0;
+    errno = 0;
+    assert(tam_sock_peer_uid(0, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_sock_peer_uid(-1, &uid) == -1 && errno == EBADF);
+    int fds[2];
+    assert(pipe(fds) == 0);
+    errno = 0;
+    assert(tam_sock_peer_uid(fds[0], &uid) == -1 && errno == ENOTSOCK);
+    close(fds[0]);
+    close(fds[1]);
+
+    errno = 0;
+    assert(tam_sock_read_line(0, NULL, 8, 50) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_sock_read_line(0, buf, 0, 50) == -1 && errno == EINVAL);
+
+    printf("  [PASS] test_io_and_sock_errors\n");
+}
+
 static void remove_base(void)
 {
     char cmd[400];
@@ -621,6 +686,7 @@ int main(void)
     test_utf8_and_locale();
     test_guard_and_json();
     test_osc52();
+    test_io_and_sock_errors();
     remove_base();
     printf("All libtam primitive tests passed.\n");
     return 0;

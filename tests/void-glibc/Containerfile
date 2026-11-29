@@ -1,0 +1,18 @@
+# Pinned Void Linux (glibc) image for libtam's rootless Podman cross-distro tests.
+FROM ghcr.io/void-linux/void-glibc@sha256:7de4630b6d3e0a76e9e68771837c15fc179e320de292b06e29c7292756d29583
+
+RUN xbps-install -Sy xbps && \
+	xbps-install -Sy \
+		gcc \
+		make \
+		binutils \
+		pkgconf \
+		dbus-devel \
+		linux-headers \
+		tar && \
+	rm -rf /var/cache/xbps/*
+
+COPY run.sh /usr/local/bin/run-void-glibc-tests.sh
+RUN chmod +x /usr/local/bin/run-void-glibc-tests.sh
+
+ENTRYPOINT ["/usr/local/bin/run-void-glibc-tests.sh"]

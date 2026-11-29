@@ -28,6 +28,20 @@ CAPABILITIES & MODULES
   appending (tam_str_cat_printf), trimming, and JSON string escaping
   (tam_str_cat_json).
 
+  Module: tam_arena
+  Header / Symbol: tam_arena_* in <tam_arena.h>
+  Description: Chained-block region bump allocator with max_align_t
+  alignment, checked size arithmetic, mark/rewind, reset, bulk free,
+  non-aborting ENOMEM returns, and AddressSanitizer poisoning of unused
+  and rewound space.
+
+  Module: tam_sv
+  Header / Symbol: tam_sv_*, TAM_SV_* in <tam_sv.h>
+  Description: Non-owning zero-copy string slices ({ const char *ptr;
+  size_t len; }) with comparison, prefix/suffix, bounded slicing,
+  locale-independent ASCII trimming, byte search/splitting, line
+  iteration, and tam_parse_sv_* entry points in <tam_parse.h>.
+
   Module: tam_exec
   Header / Symbol: tam_exec, tam_exec_opts, tam_exec_start, tam_exec_finish
   Description: Subprocess execution without a shell: a wall-clock deadline,

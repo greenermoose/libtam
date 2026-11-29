@@ -266,3 +266,19 @@ int tam_parse_bool(const char *s, size_t len, unsigned flags, bool *out) {
     errno = EINVAL;
     return -1;
 }
+
+int tam_parse_sv_i64(tam_sv_t sv, int base, unsigned flags, int64_t *out) {
+    return tam_parse_i64(sv.ptr, sv.len, base, flags, out);
+}
+
+int tam_parse_sv_u64(tam_sv_t sv, int base, unsigned flags, uint64_t *out) {
+    return tam_parse_u64(sv.ptr, sv.len, base, flags, out);
+}
+
+int tam_parse_sv_f64(tam_sv_t sv, unsigned flags, double *out) {
+    return tam_parse_f64(sv.ptr, sv.len, flags, out);
+}
+
+int tam_parse_sv_bool(tam_sv_t sv, unsigned flags, bool *out) {
+    return tam_parse_bool(sv.ptr, sv.len, flags, out);
+}

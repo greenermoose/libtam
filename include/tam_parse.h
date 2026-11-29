@@ -4,6 +4,7 @@
 /* Strict, locale-independent number and boolean parsing (tam_parse).
  * Part of libtam.a; included by tam.h. */
 
+#include "tam_sv.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -49,6 +50,13 @@ int tam_parse_f64(const char *s, size_t len, unsigned flags, double *out);
  * "no", "off" -> false. Rejects everything else with EINVAL and leaves
  * `*out` untouched. */
 int tam_parse_bool(const char *s, size_t len, unsigned flags, bool *out);
+
+/* String-view (tam_sv_t) entry points with identical semantics to the
+ * (s, len) functions above. */
+int tam_parse_sv_i64(tam_sv_t sv, int base, unsigned flags, int64_t *out);
+int tam_parse_sv_u64(tam_sv_t sv, int base, unsigned flags, uint64_t *out);
+int tam_parse_sv_f64(tam_sv_t sv, unsigned flags, double *out);
+int tam_parse_sv_bool(tam_sv_t sv, unsigned flags, bool *out);
 
 #ifdef __cplusplus
 }

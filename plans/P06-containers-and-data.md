@@ -1,6 +1,6 @@
 # P06: Containers, arenas, and structured data (0.19.x)
 
-- **Status:** not started (planned; awaits Fred's word)
+- **Status:** in progress (0.19.0 landed 2026-11-29; 0.19.1 next)
 - **Versions:** 0.19.0 to 0.19.3
 - **Roadmap phase:** PH06 (was PH05 / 0.18.x until Fred accepted the
   W20 order on 2026-11-28)
@@ -16,18 +16,28 @@ and calendar/time helpers without pulling in GLib or external parsers
 
 ## Versions
 
-- **0.19.0: Region arena (`tam_arena.h`) and string slices (`tam_sv.h`)**
-  - Add `tam_arena`:
-    - A chained-block bump allocator with `new`, `alloc`,
-      `alloc_zero`, `dup`, `mark`/`rewind`, and O(1) bulk `free`.
-    - Returns `NULL` with `ENOMEM` on failure, never aborts.
-    - Every allocation is aligned to `max_align_t`, and sizes go through
-      P04's `tam_size_*` helpers.
-    - Under AddressSanitizer, free space is poisoned and `rewind`
-      re-poisons, so use-after-rewind is caught in tests.
-  - Add `tam_sv`, a non-owning `{ const char *ptr; size_t len; }` value
-    type, with prefix/suffix/trim/split/equals helpers for zero-copy
-    parsing, and `tam_parse_*` entry points that take one.
+- **0.19.0: Region arena (`tam_arena.h`) and string slices (`tam_sv.h`)** — **Done (2026-11-29, W29)**
+  - Added `include/tam_arena.h` and `src/tam_arena.c`:
+    - Chained-block bump allocator with `tam_arena_new`, `tam_arena_alloc`,
+      `tam_arena_alloc_zero`, `tam_arena_dup`, `tam_arena_strdup`,
+      `tam_arena_strndup`, `tam_arena_mark`/`tam_arena_rewind`,
+      `tam_arena_reset`, and bulk `tam_arena_free`.
+    - Returns `NULL` with `ENOMEM` on failure (or `EINVAL` on bad args),
+      never aborts, and leaves existing allocations intact.
+    - Every allocation is aligned to `max_align_t`, and all size math uses
+      `tam_chk.h`.
+    - Under AddressSanitizer, unused and rewound space is poisoned (and
+      unpoisoned before `free`), verified by `tests/test_arena.c` including
+      a forked use-after-rewind death test and `tests/oom.c`.
+  - Added `include/tam_sv.h` and `src/tam_sv.c`:
+    - Non-owning `{ const char *ptr; size_t len; }` value type (`tam_sv_t`)
+      with `TAM_SV_EMPTY`, `TAM_SV_LIT`, `TAM_SV_FMT`/`TAM_SV_ARG`,
+      comparison, prefix/suffix/strip, bounded slice, locale-independent
+      ASCII trim and `trim_chars`, `find_byte`/`rfind_byte`,
+      `tam_sv_split_byte`, and `tam_sv_next_line`.
+    - Added `tam_parse_sv_i64`, `tam_parse_sv_u64`, `tam_parse_sv_f64`, and
+      `tam_parse_sv_bool` in `include/tam_parse.h` / `src/tam_parse.c`,
+      verified by `tests/test_sv.c`.
 - **0.19.1: Compact containers (`tam_vec.h`, `tam_map.h`)**
   - Add `tam_vec`: overflow-checked dynamic array with explicit OOM
     returns, which leave the vector unchanged, and a clean C17 API (no

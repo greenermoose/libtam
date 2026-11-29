@@ -631,6 +631,70 @@ static int case_watch_growth(void *ctx) {
     return 1;
 }
 
+/* --- tam_arena ---------------------------------------------------------- */
+
+static int case_arena_growth(void *ctx) {
+    (void)ctx;
+    tam_arena_t *a = tam_arena_new(64);
+    if (!a) {
+        assert(errno == ENOMEM);
+        return 0;
+    }
+
+    char *first = tam_arena_strdup(a, "keep-me");
+    if (!first) {
+        assert(errno == ENOMEM);
+        oom_disarm();
+        tam_arena_free(a);
+        return 0;
+    }
+
+    tam_arena_mark_t m = tam_arena_mark(a);
+
+    void *z = tam_arena_alloc_zero(a, 80);
+    if (!z) {
+        assert(errno == ENOMEM);
+        assert(strcmp(first, "keep-me") == 0);
+        oom_disarm();
+        tam_arena_free(a);
+        return 0;
+    }
+
+    char *s = tam_arena_strndup(a, "overflow-block-string", 16);
+    if (!s) {
+        assert(errno == ENOMEM);
+        assert(strcmp(first, "keep-me") == 0);
+        oom_disarm();
+        tam_arena_free(a);
+        return 0;
+    }
+
+    void *d = tam_arena_dup(a, "0123456789abcdef", 16);
+    if (!d) {
+        assert(errno == ENOMEM);
+        assert(strcmp(first, "keep-me") == 0);
+        oom_disarm();
+        tam_arena_free(a);
+        return 0;
+    }
+
+    tam_arena_rewind(a, m);
+    assert(strcmp(first, "keep-me") == 0);
+
+    void *after = tam_arena_alloc(a, 128);
+    if (!after) {
+        assert(errno == ENOMEM);
+        assert(strcmp(first, "keep-me") == 0);
+        oom_disarm();
+        tam_arena_free(a);
+        return 0;
+    }
+
+    oom_disarm();
+    tam_arena_free(a);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -687,6 +751,7 @@ int main(void) {
     run_oom_case("tam_loop_sig_child", case_loop_sig_child, NULL);
     run_oom_case("tam_exec_async", case_exec_async, NULL);
     run_oom_case("tam_watch_growth", case_watch_growth, tmpdir);
+    run_oom_case("tam_arena_growth", case_arena_growth, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

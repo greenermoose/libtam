@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-29, with W28
+Updated: 2026-11-29, with W29
 
 
 STATE
 
-  Version 0.18.2 on branch dev (the VERSION file is the version's source
+  Version 0.19.0 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -17,7 +17,22 @@ STATE
 
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), and PH05 (P05, 0.18.0-0.18.2)
-  are done; PH06 (P06, 0.19.0) is next:
+  are done; PH06 (P06, 0.19.x) is in progress with 0.19.0 done and 0.19.1
+  next:
+  - 0.19.0 (W29) landed the region bump allocator (include/tam_arena.h,
+    src/tam_arena.c) and zero-copy string slices (include/tam_sv.h,
+    src/tam_sv.c), plus tam_parse_sv_{i64,u64,f64,bool} in tam_parse.h /
+    src/tam_parse.c: chained-block max_align_t-aligned bump allocator with
+    checked size math, mark/rewind, reset, bulk free, non-aborting ENOMEM
+    handling, and ASan poisoning of unused/rewound regions; non-owning
+    {ptr, len} value slices with TAM_SV_EMPTY, TAM_SV_LIT, TAM_SV_FMT /
+    TAM_SV_ARG, comparison, prefix/suffix/strip, bounded slice,
+    locale-independent ASCII trim, byte search/split, and line iteration.
+    Verified with tests/test_arena.c (including forked ASan use-after-rewind
+    death test), tests/test_sv.c, tests/oom.c (108 OOM injection points on
+    Arch glibc, 107 on Alpine musl), display/session suites, C17+C23
+    headers, libc-only deps.sh, Alpine 3.23.8 musl (UBSan), and make
+    install to ~/.local.
   - 0.18.2 (W28) landed the bounded inotify filesystem change watcher
     (include/tam_watch.h, src/tam_watch.c, separate .o in libtam.a, included
     by tam.h): opaque tam_watch_t integrated with tam_loop, parent-directory
@@ -106,8 +121,8 @@ STATE
 
 NEXT
 
-  1. PH06 / P06 0.19.0: region bump allocator (tam_arena) and zero-copy
-     string slices (tam_sv).
+  1. PH06 / P06 0.19.1: compact containers — typed dynamic array (tam_vec)
+     and SipHash-seeded open-addressing hash map (tam_map).
   2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
@@ -115,14 +130,13 @@ NEXT
      tam-atom migration onto tam_loop (proof branch tam-loop-proof ready).
   4. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
      repository).
-  5. Remaining PH06 / P06 (0.19.1-0.19.3), then PH07 / P07, as planned.
+  5. Remaining PH06 / P06 (0.19.2-0.19.3), then PH07 / P07, as planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.18.2 (finishing PH05 / P05) and timing of
-    landing tam-atom's tam-loop-proof branch, then word to start PH06 / P06
-    0.19.0.
+  - Review and acceptance of 0.19.0 (tam_arena and tam_sv), then word to
+    start PH06 / P06 0.19.1 (tam_vec and tam_map).
 
 
 WATCH OUT

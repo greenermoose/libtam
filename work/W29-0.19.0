@@ -1,0 +1,92 @@
+W29 0.19.0: REGION BUMP ALLOCATOR (TAM_ARENA) AND STRING SLICES (TAM_SV)
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W28
+
+
+GUIDANCE
+
+  Fred approved the PH06 / P06 0.19.0 implementation plan on 2026-11-29:
+  - Add chained-block region bump allocator (include/tam_arena.h,
+    src/tam_arena.c) with max_align_t alignment, tam_chk.h checked math,
+    mark/rewind (freeing overflow blocks), reset (retaining oldest base
+    block), bulk free, non-aborting ENOMEM returns, and ASan poisoning of
+    unused and rewound space.
+  - Add non-owning zero-copy string slices (include/tam_sv.h, src/tam_sv.c)
+    with comparison, prefix/suffix/strip, bounded slice, locale-independent
+    ASCII trimming, byte search/split, and line iteration.
+  - Add tam_parse_sv_{i64,u64,f64,bool} entry points in include/tam_parse.h
+    and src/tam_parse.c.
+
+
+DONE
+
+  - Public headers and core integration:
+    - include/tam_arena.h: declared opaque tam_arena_t,
+      TAM_ARENA_DEFAULT_BLOCK_SIZE (4096), tam_arena_mark_t, tam_arena_new,
+      tam_arena_free, tam_arena_reset, tam_arena_alloc, tam_arena_alloc_zero,
+      tam_arena_dup, tam_arena_strdup, tam_arena_strndup, tam_arena_mark, and
+      tam_arena_rewind; C17+C23 clean with no feature macros.
+    - include/tam_sv.h: declared tam_sv_t ({ const char *ptr; size_t len; }),
+      TAM_SV_EMPTY, TAM_SV_LIT (rejecting non-literals at compile time),
+      TAM_SV_FMT / TAM_SV_ARG, tam_sv_from_parts, tam_sv_is_empty,
+      tam_sv_from_cstr, tam_sv_eq, tam_sv_eq_cstr, tam_sv_ieq_ascii,
+      tam_sv_cmp, tam_sv_starts_with, tam_sv_ends_with, tam_sv_strip_prefix,
+      tam_sv_strip_suffix, tam_sv_slice, tam_sv_trim_left, tam_sv_trim_right,
+      tam_sv_trim, tam_sv_trim_chars, tam_sv_find_byte, tam_sv_rfind_byte,
+      tam_sv_split_byte, and tam_sv_next_line; C17+C23 clean.
+    - include/tam_parse.h & src/tam_parse.c: included tam_sv.h and added
+      tam_parse_sv_i64, tam_parse_sv_u64, tam_parse_sv_f64, and
+      tam_parse_sv_bool.
+    - include/tam.h: included tam_arena.h and tam_sv.h and bumped version
+      macros to 0.19.0.
+    - Makefile: added src/tam_arena.c and src/tam_sv.c to SRCS,
+      ARENA_TEST_BIN (build/test_arena) and SV_TEST_BIN (build/test_sv) to
+      CORE_TEST_BINS and test, and include/tam_arena.h + include/tam_sv.h to
+      install-core and uninstall-core.
+  - Implementation:
+    - src/tam_arena.c: chained-block bump allocator with _Alignas(max_align_t)
+      flexible data payload, overflow-checked alignment and block sizing via
+      tam_chk.h, unique non-NULL aligned pointers for size 0, validated
+      mark/rewind freeing overflow blocks, reset retaining base block for
+      zero-malloc reuse, and ASan poisoning/unpoisoning on alloc, rewind,
+      reset, and free.
+    - src/tam_sv.c: zero-copy slice helpers safe with NULL/empty views
+      (never passing NULL to memcmp/memchr), locale-independent ASCII
+      whitespace and case folding, unsigned-byte comparison, bounded slicing,
+      aliasing-safe tam_sv_split_byte, and CRLF/LF tam_sv_next_line.
+  - Tests and verification:
+    - tests/test_arena.c: covered invalid/overflow args, max_align_t
+      alignment across odd sizes, alloc_zero after rewind, dup/strdup/strndup,
+      multi-block and oversized allocations, nested/stale/foreign/empty
+      mark/rewind, reset reuse, and ASan poisoning (__asan_region_is_poisoned
+      plus forked child use-after-rewind death test).
+    - tests/test_sv.c: covered constructors, printf formatting, comparisons
+      (embedded NULs, high bytes, ASCII case-insensitive), prefix/suffix,
+      bounded slicing, trimming, byte search/split, line iteration, and all
+      four tam_parse_sv_* functions.
+    - tests/oom.c: added case_arena_growth (108 total OOM injection points on
+      Arch glibc, 107 on Alpine musl, zero leaks under ASan/UBSan).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, 0 warnings, C17+C23
+      headers, libc-only deps.sh), make test-display test-session, make
+      test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and
+      make install to ~/.local.
+  - Records:
+    - Updated VERSION (0.19.0), README, plans/P06-containers-and-data.md,
+      ROADMAP.md, work/WHATNOW, and work/W29-0.19.0.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.19.0 (PH06 / P06
+    tam_arena and tam_sv).
+  - Next slice in libtam is PH06 / P06 0.19.1: typed dynamic array (tam_vec)
+    and SipHash-seeded open-addressing hash map (tam_map).

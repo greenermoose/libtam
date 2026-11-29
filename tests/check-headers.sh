@@ -6,26 +6,35 @@
 set -u
 cc=${CC:-cc}
 fail=0
+pids=""
 for path in include/*.h; do
 	name=${path#include/}
-	for mode in \
-		"-std=c17 -D_POSIX_C_SOURCE=200809L" \
-		"-std=c17 -D_GNU_SOURCE" \
-		"-std=gnu17" \
-		"-std=c17" \
-		"-std=c23 -D_POSIX_C_SOURCE=200809L" \
-		"-std=c23 -D_GNU_SOURCE" \
-		"-std=gnu23" \
-		"-std=c23"; do
-		if [ "$name" = tam_tty.h ] && { [ "$mode" = "-std=c17" ] || [ "$mode" = "-std=c23" ]; }; then
-			continue
-		fi
-		if ! printf '#include <%s>\n' "$name" |
-			$cc $mode -Wall -Wextra -Wpedantic -Werror -Iinclude "$@" -fsyntax-only -x c -; then
-			echo "check-headers: $name does not compile with $mode" >&2
-			fail=1
-		fi
-	done
+	(
+		sub_fail=0
+		for mode in \
+			"-std=c17 -D_POSIX_C_SOURCE=200809L" \
+			"-std=c17 -D_GNU_SOURCE" \
+			"-std=gnu17" \
+			"-std=c17" \
+			"-std=c23 -D_POSIX_C_SOURCE=200809L" \
+			"-std=c23 -D_GNU_SOURCE" \
+			"-std=gnu23" \
+			"-std=c23"; do
+			if [ "$name" = tam_tty.h ] && { [ "$mode" = "-std=c17" ] || [ "$mode" = "-std=c23" ]; }; then
+				continue
+			fi
+			if ! printf '#include <%s>\n' "$name" |
+				$cc $mode -Wall -Wextra -Wpedantic -Werror -Iinclude "$@" -fsyntax-only -x c -; then
+				echo "check-headers: $name does not compile with $mode" >&2
+				sub_fail=1
+			fi
+		done
+		exit "$sub_fail"
+	) &
+	pids="$pids $!"
+done
+for pid in $pids; do
+	wait "$pid" || fail=1
 done
 for std in -std=c17 -std=c23; do
 	if ! printf '#include <tam_tty.h>\n' | $cc $std -Iinclude -fsyntax-only -x c - 2>&1 |

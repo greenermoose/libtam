@@ -21,5 +21,6 @@ if printf 'int main(void){return 0;}\n' |
 	rm -f /tmp/ubsan-probe
 fi
 
-echo "musl-test: $(cat /etc/alpine-release), $(cc --version | head -n 1), SAN_FLAGS='${san_flags}'"
-make all test SAN_FLAGS="$san_flags"
+jobs=$(nproc 2>/dev/null || echo 1)
+echo "musl-test: $(cat /etc/alpine-release), $(cc --version | head -n 1), jobs=${jobs}, SAN_FLAGS='${san_flags}'"
+make -j"$jobs" all test SAN_FLAGS="$san_flags"

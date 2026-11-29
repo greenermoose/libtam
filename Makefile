@@ -61,7 +61,9 @@ SRCS = src/tam_version.c \
        src/tam_parse.c
 
 OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
+SAN_OBJS = $(patsubst src/%.c,build/san/%.o,$(SRCS))
 CORE_LIB = build/libtam.a
+SAN_LIB = build/libtam-san.a
 PORTAL_LIB = build/libtam-portal.a
 TEST_BIN = build/test_tam
 FILES_TEST_BIN = build/test_tam_files
@@ -80,7 +82,9 @@ OOM_WRAPS = malloc calloc realloc strdup strndup
 RENDER_SRCS = src/render/source.c src/render/layout.c src/render/render.c \
               src/render/render_md.c src/render/render_html.c src/render/render_mermaid.c
 RENDER_OBJS = $(patsubst src/render/%.c,build/render/%.o,$(RENDER_SRCS))
+RENDER_SAN_OBJS = $(patsubst src/render/%.c,build/render-san/%.o,$(RENDER_SRCS))
 RENDER_LIB = build/libtam-render.a
+RENDER_SAN_LIB = build/libtam-render-san.a
 RENDER_CFLAGS = -D_FILE_OFFSET_BITS=64 -Isrc/render
 RENDER_TEST_BIN = build/test_tam_render
 RENDER_LAYOUT_TEST_BIN = build/test_tam_render_layout
@@ -178,12 +182,35 @@ $(RENDER_LIB): $(RENDER_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-# The renderer and the whole core, built with sanitizers.
-$(RENDER_TEST_BIN): tests/test_render.c $(RENDER_SRCS) $(SRCS) $(wildcard include/*.h) src/render/render_internal.h | build
-	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/test_render.c $(RENDER_SRCS) $(SRCS) -o $@
+build/san build/render-san:
+	mkdir -p $@
 
-$(RENDER_LAYOUT_TEST_BIN): tests/test_render_layout.c $(RENDER_SRCS) $(SRCS) $(wildcard include/*.h) src/render/render_internal.h | build
-	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/test_render_layout.c $(RENDER_SRCS) $(SRCS) -o $@
+build/.san-flags: FORCE | build
+	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+build/san/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build/san
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -c $< -o $@
+
+build/san/tam_uni.o: src/tam_uni_tables.h
+
+$(SAN_LIB): $(SAN_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/render-san/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h build/.san-flags | build/render-san
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) -c $< -o $@
+
+$(RENDER_SAN_LIB): $(RENDER_SAN_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+# The renderer and the whole core, built once with sanitizers.
+$(RENDER_TEST_BIN): tests/test_render.c $(RENDER_SAN_LIB) $(SAN_LIB) $(wildcard include/*.h) src/render/render_internal.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/test_render.c $(RENDER_SAN_LIB) $(SAN_LIB) -o $@
+
+$(RENDER_LAYOUT_TEST_BIN): tests/test_render_layout.c $(RENDER_SAN_LIB) $(SAN_LIB) $(wildcard include/*.h) src/render/render_internal.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/test_render_layout.c $(RENDER_SAN_LIB) $(SAN_LIB) -o $@
 
 $(TEST_BIN): tests/test_tam.c include/tam.h $(CORE_LIB)
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_tam.c $(CORE_LIB) -o $@
@@ -195,38 +222,38 @@ $(PORTAL_TEST_BIN): tests/test_tam_portal.c include/tam_portal.h $(PORTAL_LIB) $
 	$(CC) $(CFLAGS) $(DBUS_CFLAGS) $(SAN_FLAGS) tests/test_tam_portal.c \
 		$(PORTAL_LIB) $(CORE_LIB) -o $@ $(shell pkg-config --libs dbus-1)
 
-$(CULTIVAR_TEST_BIN): tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c include/tam.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c -o $@
+$(CULTIVAR_TEST_BIN): tests/test_cultivar.c $(SAN_LIB) include/tam.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_cultivar.c $(SAN_LIB) -o $@
 
-$(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) src/tam_uni.c src/tam_uni_tables.h src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c src/tam_version.c -o $@
+$(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c $(SAN_LIB) -o $@
 
 test-terminal: $(TERMINAL_TEST_BIN)
 	./$(TERMINAL_TEST_BIN)
 
 # The whole core, built with sanitizers, behind the 0.11.0 primitives' tests.
-$(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_primitives.c $(SRCS) -o $@
+$(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_primitives.c $(SAN_LIB) -o $@
 
 # Checked arithmetic, memory hygiene, and OS randomness tests.
-$(CHK_TEST_BIN): tests/test_chk.c src/tam_chk.c include/tam_chk.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_chk.c src/tam_chk.c -o $@
+$(CHK_TEST_BIN): tests/test_chk.c $(SAN_LIB) include/tam_chk.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_chk.c $(SAN_LIB) -o $@
 
 # Strict, locale-independent parsing tests.
-$(PARSE_TEST_BIN): tests/test_parse.c src/tam_parse.c include/tam_parse.h include/tam_chk.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_parse.c src/tam_parse.c -o $@
+$(PARSE_TEST_BIN): tests/test_parse.c $(SAN_LIB) include/tam_parse.h include/tam_chk.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_parse.c $(SAN_LIB) -o $@
 
-# Locale- and libc-independent Unicode width tests.
-$(UNI_TEST_BIN): tests/test_uni.c src/tam_uni.c src/tam_uni_tables.h include/tam_uni.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_uni.c src/tam_uni.c -o $@
+# Locale- and libc-independent Unicode width and grapheme tests.
+$(UNI_TEST_BIN): tests/test_uni.c $(SAN_LIB) include/tam_uni.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_uni.c $(SAN_LIB) -o $@
 
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
-$(OOM_TEST_BIN): tests/oom.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SRCS) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
+$(OOM_TEST_BIN): tests/oom.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SAN_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
 
 # Seeded mutation fuzz driver for core parsers (also runnable under AFL++).
-$(FUZZ_TEST_BIN): tests/fuzz.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SRCS) -o $@
+$(FUZZ_TEST_BIN): tests/fuzz.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SAN_LIB) -o $@
 
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
                  $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) \
@@ -257,7 +284,11 @@ test-musl:
 		echo "test-musl: $(PODMAN) not found; install extra/podman for rootless Alpine musl builds" >&2; \
 		exit 1; \
 	}
-	$(PODMAN) build -t $(MUSL_IMAGE) tests/musl
+	@if ! $(PODMAN) image exists $(MUSL_IMAGE) || [ ! -f build/.musl-image ] || \
+	    [ tests/musl/Containerfile -nt build/.musl-image ] || \
+	    [ tests/musl/run.sh -nt build/.musl-image ]; then \
+		mkdir -p build && $(PODMAN) build -t $(MUSL_IMAGE) tests/musl && touch build/.musl-image; \
+	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(MUSL_IMAGE)
 
 clean:

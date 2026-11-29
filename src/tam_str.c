@@ -17,11 +17,13 @@ static inline struct tam_str_hdr *tam_str_get_hdr(const tam_str_t s) {
 }
 
 tam_str_t tam_str_new_len(const void *init, size_t len) {
-    if (len > SIZE_MAX - sizeof(struct tam_str_hdr) - 1) {
+    struct tam_str_hdr *hdr = NULL;
+    size_t total = tam_size_add(tam_struct_size(hdr, buf, len), 1);
+    if (total == SIZE_MAX) {
         errno = ENOMEM;
         return NULL;
     }
-    struct tam_str_hdr *hdr = malloc(sizeof(struct tam_str_hdr) + len + 1);
+    hdr = malloc(total);
     if (!hdr) {
         return NULL;
     }
@@ -69,19 +71,28 @@ static tam_str_t tam_str_make_room(tam_str_t s, size_t addlen) {
     if (avail >= addlen) {
         return s;
     }
-    const size_t limit = SIZE_MAX - sizeof(struct tam_str_hdr) - 1;
-    if (addlen > limit - hdr->len) {
+    size_t newlen;
+    if (tam_chk_add_size(hdr->len, addlen, &newlen)) {
         errno = ENOMEM;
         return NULL;
     }
-    size_t newlen = hdr->len + addlen;
+    const size_t limit = SIZE_MAX - sizeof(struct tam_str_hdr) - 1;
+    if (newlen > limit) {
+        errno = ENOMEM;
+        return NULL;
+    }
     size_t newalloc;
     if (newlen < 1024 * 1024) {
         newalloc = newlen * 2;
     } else {
         newalloc = newlen <= limit - 1024 * 1024 ? newlen + 1024 * 1024 : limit;
     }
-    struct tam_str_hdr *newhdr = realloc(hdr, sizeof(struct tam_str_hdr) + newalloc + 1);
+    size_t total = tam_size_add(tam_struct_size(hdr, buf, newalloc), 1);
+    if (total == SIZE_MAX) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    struct tam_str_hdr *newhdr = realloc(hdr, total);
     if (!newhdr) {
         errno = ENOMEM;
         return NULL;
@@ -181,11 +192,11 @@ tam_str_t tam_str_cat_json(tam_str_t s, const char *text) {
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
         const char *esc = json_escape(*p, tmp);
         size_t add = esc ? strlen(esc) : 1;
-        if (need > SIZE_MAX - add) {
+        need = tam_size_add(need, add);
+        if (need == SIZE_MAX) {
             errno = ENOMEM;
             return NULL;
         }
-        need += add;
     }
     s = tam_str_make_room(s, need);
     if (!s) return NULL;
@@ -213,8 +224,8 @@ static size_t json_len(const char *text) {
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
         const char *esc = json_escape(*p, tmp);
         size_t add = esc ? strlen(esc) : 1;
-        if (need > SIZE_MAX - 8 - add) return SIZE_MAX;
-        need += add;
+        need = tam_size_add(need, add);
+        if (need == SIZE_MAX) return SIZE_MAX;
     }
     return need;
 }
@@ -222,8 +233,7 @@ static size_t json_len(const char *text) {
 /* Room for a quoted string, or null. */
 static size_t json_str_len(const char *text) {
     if (!text) return 4;
-    size_t n = json_len(text);
-    return n == SIZE_MAX ? SIZE_MAX : n + 2;
+    return tam_size_add(json_len(text), 2);
 }
 
 /* Every piece is sized and the room made at once, so after that no append
@@ -245,12 +255,12 @@ tam_str_t tam_str_cat_json_str(tam_str_t s, const char *text) {
 
 tam_str_t tam_str_cat_json_kv(tam_str_t s, const char *key, const char *value) {
     if (!s || !key) return s;
-    size_t k = json_str_len(key), v = json_str_len(value);
-    if (k == SIZE_MAX || v == SIZE_MAX || k > SIZE_MAX - 1 - v) {
+    size_t need = tam_size_add(tam_size_add(json_str_len(key), 1), json_str_len(value));
+    if (need == SIZE_MAX) {
         errno = ENOMEM;
         return NULL;
     }
-    s = tam_str_make_room(s, k + 1 + v);
+    s = tam_str_make_room(s, need);
     if (!s) return NULL;
     s = tam_str_cat_json_str(s, key);
     s = tam_str_cat_len(s, ":", 1);

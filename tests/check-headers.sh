@@ -33,6 +33,11 @@ for std in -std=c17 -std=c23; do
 		echo "check-headers: tam_tty.h does not name its POSIX requirement under $std" >&2
 		fail=1
 	fi
+	if printf '#include <tam_chk.h>\nsize_t f(int *p) { return TAM_ARRAY_LEN(p); }\n' |
+		$cc $std -Wall -Wextra -Wpedantic -Werror -Iinclude -fsyntax-only -x c - 2>/dev/null; then
+		echo "check-headers: TAM_ARRAY_LEN accepted a pointer under $std" >&2
+		fail=1
+	fi
 done
 [ "$fail" -eq 0 ] && echo "header checks passed (C17 + C23)"
 exit "$fail"

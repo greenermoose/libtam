@@ -1,6 +1,6 @@
 # P04: Portability, safety, and test harness (0.16.x)
 
-- **Status:** in progress (`0.16.0` done; `0.16.1` next)
+- **Status:** in progress (`0.16.0` and `0.16.1` done; `0.16.2` next)
 - **Versions:** 0.16.0 to 0.16.2
 - **Roadmap phase:** PH03
 

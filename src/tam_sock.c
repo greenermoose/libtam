@@ -1,4 +1,5 @@
 #include "tam_sock.h"
+#include "tam_chk.h"
 #include "tam_internal.h"
 
 #include <errno.h>
@@ -212,9 +213,9 @@ ssize_t tam_sock_read_line(int fd, char *buf, size_t size, int timeout_ms)
             break;
         }
     }
-    explicit_bzero(peek, sizeof(peek));
+    tam_memzero(peek, sizeof(peek));
     if (result < 0) {
-        explicit_bzero(buf, size);
+        tam_memzero(buf, size);
         errno = err;
     }
     return result;

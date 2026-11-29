@@ -1,0 +1,76 @@
+W22 0.16.1: CHECKED ARITHMETIC, MEMORY HYGIENE, AND RANDOMNESS
+
+Date: 2026-11-28
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W21
+
+
+GUIDANCE
+
+  Fred reviewed and approved the PH03 / P04 0.16.1 implementation plan in
+  tam-view on 2026-11-28 (output-last (a, b, out) parameter order, 1-byte
+  allocation on zero-size tam_reallocarray for identical glibc/musl/C23
+  behavior, and wiring tam_walk.c, tam_path.c, and tam_sock.c alongside
+  the four files named in P04).
+
+
+DONE
+
+  - Public header include/tam_chk.h (included by include/tam.h, installed
+    and uninstalled by install-core / uninstall-core):
+    - Checked integer arithmetic: typed inline helpers tam_chk_{add,sub,mul}_*
+      for size_t, uint32_t, uint64_t, int32_t, and int64_t, plus type-generic
+      tam_add_overflow, tam_sub_overflow, and tam_mul_overflow macros backed
+      by __builtin_*_overflow with a UB-free portable C17 fallback.
+    - Saturating allocation-size helpers: tam_size_add, tam_size_mul, and
+      tam_struct_size (returning SIZE_MAX on overflow).
+    - Compile-time array length macro TAM_ARRAY_LEN(a) rejecting pointers
+      via _Static_assert and __builtin_types_compatible_p inside sizeof,
+      clean under strict -std=c17 and -std=c23 with -Wpedantic -Werror.
+  - Core implementation src/tam_chk.c (in libc-only libtam.a):
+    - tam_reallocarray: overflow-checked array reallocation with identical
+      glibc/musl zero-size behavior (allocates 1 byte; never calls
+      realloc(ptr, 0)) and leaves ptr untouched on ENOMEM.
+    - tam_memzero: secret-safe zeroing via explicit_bzero with a volatile
+      barrier fallback; safe on NULL / len == 0.
+    - tam_timingsafe_eq: constant-time byte comparison via volatile byte
+      XOR accumulation.
+    - tam_random_bytes: Linux getrandom(2) loop retrying EINTR and short
+      reads, wiping partial bytes and preserving errno on failure (no
+      silent /dev/urandom fallback).
+  - Internal allocator and hygiene wiring:
+    - src/tam_str.c: tam_struct_size, tam_chk_add_size, and tam_size_add.
+    - src/tam_fs.c: tam_size_mul and tam_size_add in grow, tam_fd_read_all,
+      resolve_links, tam_fs_write_atomic, and tam_fs_mkdir_p.
+    - src/tam_rec.c: tam_reallocarray for fields array (fixing unchecked
+      multiplication) and tam_size_add for line buffer and tam_rec_cat.
+    - src/tam_walk.c: tam_chk_mul_size and tam_reallocarray in read_names.
+    - src/tam_path.c: tam_size_add in tam_path_join.
+    - src/tam_sock.c: tam_memzero replacing direct explicit_bzero calls.
+  - Tests and verification:
+    - tests/test_chk.c: covers builtins and portable fallback
+      (-DTAM_CHK_FORCE_FALLBACK), saturating math, TAM_ARRAY_LEN,
+      tam_reallocarray, tam_memzero, tam_timingsafe_eq, tam_random_bytes.
+    - tests/oom.c: added tam_reallocarray OOM fault-injection case (37
+      allocation failure points verified, zero leaks).
+    - tests/check-headers.sh: added C17 and C23 negative compile checks
+      proving TAM_ARRAY_LEN(ptr) is rejected.
+    - Verified: make clean all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, deps.sh),
+      -DTAM_CHK_FORCE_FALLBACK test, make test-display test-session, and
+      make test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan).
+  - Records: VERSION 0.16.1, include/tam.h, plans/P04-portability-and-safety.md,
+    ROADMAP.md, work/WHATNOW, work/W22-0.16.1.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of 0.16.1; next slice is
+    PH03 / P04 0.16.2 (strict, locale-independent parsing in tam_parse.h
+    and migrating libtam's four strtol sites).

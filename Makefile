@@ -56,7 +56,8 @@ SRCS = src/tam_version.c \
        src/tam_io.c \
        src/tam_proc.c \
        src/tam_sock.c \
-       src/tam_b64.c
+       src/tam_b64.c \
+       src/tam_chk.c
 
 OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
 CORE_LIB = build/libtam.a
@@ -67,6 +68,7 @@ PORTAL_TEST_BIN = build/test_tam_portal
 CULTIVAR_TEST_BIN = build/test_tam_cultivar
 TERMINAL_TEST_BIN = build/test_tam_terminal
 PRIMITIVES_TEST_BIN = build/test_tam_primitives
+CHK_TEST_BIN = build/test_chk
 OOM_TEST_BIN = build/test_oom
 FUZZ_TEST_BIN = build/test_fuzz
 OOM_WRAPS = malloc calloc realloc strdup strndup
@@ -201,6 +203,10 @@ test-terminal: $(TERMINAL_TEST_BIN)
 $(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_primitives.c $(SRCS) -o $@
 
+# Checked arithmetic, memory hygiene, and OS randomness tests.
+$(CHK_TEST_BIN): tests/test_chk.c src/tam_chk.c include/tam_chk.h | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_chk.c src/tam_chk.c -o $@
+
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
 $(OOM_TEST_BIN): tests/oom.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SRCS) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -210,7 +216,7 @@ $(FUZZ_TEST_BIN): tests/fuzz.c $(SRCS) $(wildcard include/*.h) src/tam_internal.
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SRCS) -o $@
 
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
-                 $(PRIMITIVES_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) \
+                 $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) \
                  $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
@@ -220,6 +226,7 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(CULTIVAR_TEST_BIN)
 	./$(TERMINAL_TEST_BIN)
 	./$(PRIMITIVES_TEST_BIN)
+	./$(CHK_TEST_BIN)
 	./$(RENDER_LAYOUT_TEST_BIN)
 	./$(RENDER_TEST_BIN)
 	./$(OOM_TEST_BIN)
@@ -247,7 +254,7 @@ install: install-core install-portal install-render
 
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
-	install -m 644 include/tam.h include/tam_uni.h include/tam_key.h \
+	install -m 644 include/tam.h include/tam_chk.h include/tam_uni.h include/tam_key.h \
 		include/tam_tty.h include/tam_pager.h include/tam_io.h \
 		include/tam_proc.h include/tam_sock.h include/tam_b64.h \
 		$(DESTDIR)$(PREFIX)/include/
@@ -301,7 +308,8 @@ uninstall-render:
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-render.pc
 
 uninstall-core:
-	rm -f $(DESTDIR)$(PREFIX)/include/tam.h $(DESTDIR)$(PREFIX)/include/tam_uni.h \
+	rm -f $(DESTDIR)$(PREFIX)/include/tam.h $(DESTDIR)$(PREFIX)/include/tam_chk.h \
+		$(DESTDIR)$(PREFIX)/include/tam_uni.h \
 		$(DESTDIR)$(PREFIX)/include/tam_key.h $(DESTDIR)$(PREFIX)/include/tam_tty.h \
 		$(DESTDIR)$(PREFIX)/include/tam_pager.h $(DESTDIR)$(PREFIX)/include/tam_io.h \
 		$(DESTDIR)$(PREFIX)/include/tam_proc.h $(DESTDIR)$(PREFIX)/include/tam_sock.h \

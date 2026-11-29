@@ -60,7 +60,7 @@ int tam_rec_parse(const char *text, size_t len, size_t max_fields, int max_forma
     if (text[len - 1] != '\n') return fail(err, 0, "no final newline; the file may be truncated", 0);
 
     size_t cap = max_fields > 2 ? max_fields : 2;
-    char **fields = malloc(cap * sizeof *fields);
+    char **fields = tam_reallocarray(NULL, cap, sizeof *fields);
     char *buf = NULL;
     size_t buf_cap = 0;
     if (!fields) return -1;
@@ -80,14 +80,20 @@ int tam_rec_parse(const char *text, size_t len, size_t max_fields, int max_forma
             }
         }
         if (result) break;
-        if (n + 1 > buf_cap) {
-            char *grown = realloc(buf, n + 1);
+        size_t need = tam_size_add(n, 1);
+        if (need == SIZE_MAX) {
+            errno = ENOMEM;
+            result = -1;
+            break;
+        }
+        if (need > buf_cap) {
+            char *grown = realloc(buf, need);
             if (!grown) {
                 result = -1;
                 break;
             }
             buf = grown;
-            buf_cap = n + 1;
+            buf_cap = need;
         }
         memcpy(buf, p, n);
         buf[n] = '\0';
@@ -132,7 +138,13 @@ tam_str_t tam_rec_cat(tam_str_t s, const char *const fields[], size_t n) {
         if (i == 0 && f[0] == '#') return NULL; /* would read back as a comment */
     }
     size_t total = n; /* separators and the newline */
-    for (size_t i = 0; i < n; i++) total += strlen(fields[i]);
+    for (size_t i = 0; i < n; i++) {
+        total = tam_size_add(total, strlen(fields[i]));
+        if (total == SIZE_MAX) {
+            errno = ENOMEM;
+            return NULL;
+        }
+    }
     char *rec = malloc(total);
     if (!rec) return NULL;
     size_t pos = 0;

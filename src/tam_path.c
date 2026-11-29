@@ -11,7 +11,12 @@ char *tam_path_join(const char *dir, const char *rest) {
     while (dlen > 1 && dir[dlen - 1] == '/') dlen--;
     while (rest[0] == '/') rest++;
     size_t rlen = strlen(rest);
-    char *out = malloc(dlen + rlen + 2);
+    size_t need = tam_size_add(tam_size_add(dlen, rlen), 2);
+    if (need == SIZE_MAX) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    char *out = malloc(need);
     if (!out) return NULL;
     memcpy(out, dir, dlen);
     size_t pos = dlen;

@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-28, with W21
+Updated: 2026-11-28, with W22
 
 
 STATE
 
-  Version 0.16.0 on branch dev (the VERSION file is the version's source
+  Version 0.16.1 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -16,14 +16,21 @@ STATE
   libtam-display-session.a are experimental.
 
   PH01 (P02, 0.1.0-0.8.0) and PH02 (P01, 0.9.2-0.15.2) are done.
-  PH03 / P04 is in progress: 0.16.0 (W21) landed the rootless Podman
-  Alpine 3.23 musl build (`make test-musl`), `-U_FORTIFY_SOURCE
-  -D_FORTIFY_SOURCE=3`, C17+C23 header checks, `-Wframe-larger-than=4096`
-  (fixing five frames across core and render; `bugs/B1` tracks experimental
-  `tam_display_state_blank`), the `--wrap` OOM harness (`tests/oom.c`),
-  the seeded fuzz driver (`tests/fuzz.c`), `tests/deps.sh`,
-  `arch/dependencies.md`, and `arch/principles.md`. Also fixed a real musl
-  header guard bug in `include/tam_tty.h`.
+  PH03 / P04 is in progress:
+  - 0.16.0 (W21) landed the rootless Podman Alpine 3.23 musl build
+    (`make test-musl`), `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3`, C17+C23
+    header checks, `-Wframe-larger-than=4096` (fixing five frames across
+    core and render; `bugs/B1` tracks experimental
+    `tam_display_state_blank`), the `--wrap` OOM harness (`tests/oom.c`),
+    the seeded fuzz driver (`tests/fuzz.c`), `tests/deps.sh`,
+    `arch/dependencies.md`, and `arch/principles.md`.
+  - 0.16.1 (W22) landed `include/tam_chk.h` and `src/tam_chk.c`: checked
+    and saturating integer arithmetic (`tam_add_overflow`,
+    `tam_sub_overflow`, `tam_mul_overflow`, typed `tam_chk_*` helpers,
+    `tam_size_add`, `tam_size_mul`, `tam_struct_size`), compile-time
+    pointer-rejecting `TAM_ARRAY_LEN`, `tam_reallocarray`, `tam_memzero`,
+    `tam_timingsafe_eq`, and `tam_random_bytes`, wired into `tam_str`,
+    `tam_fs`, `tam_rec`, `tam_walk`, `tam_path`, and `tam_sock`.
 
   Phases (ROADMAP.md, Decided 2026-11-28):
   - PH03 / P04 (0.16.x): glibc/musl build matrix, OOM and fuzz harness,
@@ -41,19 +48,16 @@ STATE
 NEXT
 
   1. Remaining P01 follow-up outside libtam: tam-open moves onto libtam.
-  2. PH03 / P04 0.16.1: tam_chk.h (checked and saturating math,
-     TAM_ARRAY_LEN), tam_reallocarray, tam_memzero, tam_timingsafe_eq,
-     tam_random_bytes, and wiring size helpers into libtam's allocators.
-  3. PH03 / P04 0.16.2: strict, locale-independent parsing (`tam_parse.h`)
+  2. PH03 / P04 0.16.2: strict, locale-independent parsing (`tam_parse.h`)
      and migrating libtam's four strtol sites.
-  4. PH04 / P08 0.17.0: tools/gen-unicode and the width table; land with
+  3. PH04 / P08 0.17.0: tools/gen-unicode and the width table; land with
      tam-last in the same slice.
-  5. PH05 / P05, PH06 / P06, then PH07 / P07, as planned.
+  4. PH05 / P05, PH06 / P06, then PH07 / P07, as planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.16.0, then word to start 0.16.1.
+  - Review and acceptance of 0.16.1, then word to start 0.16.2.
 
 
 WATCH OUT

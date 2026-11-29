@@ -356,6 +356,26 @@ static int case_uri_resolve(void *ctx) {
     return 1;
 }
 
+static int case_reallocarray(void *ctx) {
+    (void)ctx;
+    uint32_t *a = tam_reallocarray(NULL, 4, sizeof *a);
+    if (!a) {
+        assert(errno == ENOMEM);
+        return 0;
+    }
+    for (uint32_t i = 0; i < 4; i++) a[i] = i + 10;
+    uint32_t *b = tam_reallocarray(a, 64, sizeof *a);
+    if (!b) {
+        assert(errno == ENOMEM);
+        for (uint32_t i = 0; i < 4; i++) assert(a[i] == i + 10);
+        free(a);
+        return 0;
+    }
+    for (uint32_t i = 0; i < 4; i++) assert(b[i] == i + 10);
+    free(b);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -400,6 +420,7 @@ int main(void) {
     run_oom_case("tam_xdg", case_xdg, NULL);
     run_oom_case("tam_sha256_file", case_sha256_file, bigpath);
     run_oom_case("tam_uri_resolve_local", case_uri_resolve, NULL);
+    run_oom_case("tam_reallocarray", case_reallocarray, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

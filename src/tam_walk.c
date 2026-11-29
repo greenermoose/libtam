@@ -44,8 +44,12 @@ static char **read_names(int dfd, size_t *count) {
     while ((de = readdir(dir)) != NULL) {
         if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) continue;
         if (n == cap) {
-            size_t ncap = cap ? cap * 2 : 32;
-            char **grown = realloc(names, ncap * sizeof *names);
+            size_t ncap = 32;
+            if (cap && tam_chk_mul_size(cap, 2, &ncap)) {
+                errno = ENOMEM;
+                goto fail;
+            }
+            char **grown = tam_reallocarray(names, ncap, sizeof *names);
             if (!grown) goto fail;
             names = grown;
             cap = ncap;

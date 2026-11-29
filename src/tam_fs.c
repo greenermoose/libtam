@@ -17,11 +17,12 @@ bool tam_fs_file_exists(const char *path) {
 
 /* Grow buf to hold at least need bytes plus a terminator. */
 static int grow(char **buf, size_t *cap, size_t need) {
+    if (need == SIZE_MAX) { errno = ENOMEM; return -1; }
     if (need < *cap) return 0;
     size_t next = *cap ? *cap : 4096;
     while (next <= need) {
-        if (next > SIZE_MAX / 2) { errno = ENOMEM; return -1; }
-        next *= 2;
+        next = tam_size_mul(next, 2);
+        if (next == SIZE_MAX) { errno = ENOMEM; return -1; }
     }
     char *p = realloc(*buf, next);
     if (!p) { errno = ENOMEM; return -1; }
@@ -35,7 +36,7 @@ char *tam_fd_read_all(int fd, size_t max, size_t *out_len) {
     char *buf = NULL;
     size_t len = 0, cap = 0;
     for (;;) {
-        if (grow(&buf, &cap, len + 4096) < 0) goto fail;
+        if (grow(&buf, &cap, tam_size_add(len, 4096)) < 0) goto fail;
         size_t room = cap - len - 1;
         ssize_t n = read(fd, buf + len, room);
         if (n < 0) {
@@ -138,7 +139,8 @@ static char *resolve_links(const char *path) {
             next = target;
         } else {
             char *dir = parent_of(cur);
-            next = dir ? malloc(strlen(dir) + strlen(target) + 2) : NULL;
+            size_t need = dir ? tam_size_add(tam_size_add(strlen(dir), strlen(target)), 2) : SIZE_MAX;
+            next = (dir && need != SIZE_MAX) ? malloc(need) : NULL;
             if (next) sprintf(next, "%s/%s", dir, target);
             free(dir);
             free(target);
@@ -167,7 +169,8 @@ int tam_fs_write_atomic(const char *path, const void *data, size_t len,
     }
 
     size_t tlen = strlen(target);
-    char *tmp_path = malloc(tlen + sizeof(".tmp.XXXXXX"));
+    size_t tmp_sz = tam_size_add(tlen, sizeof(".tmp.XXXXXX"));
+    char *tmp_path = tmp_sz != SIZE_MAX ? malloc(tmp_sz) : NULL;
     if (!tmp_path) { free(target); errno = ENOMEM; return -1; }
     memcpy(tmp_path, target, tlen);
     memcpy(tmp_path + tlen, ".tmp.XXXXXX", sizeof(".tmp.XXXXXX"));
@@ -224,7 +227,8 @@ int tam_fs_write_atomic(const char *path, const void *data, size_t len,
 bool tam_fs_mkdir_p(const char *path, mode_t mode) {
     if (!path || path[0] == '\0') return false;
     size_t len = strlen(path);
-    char *tmp = malloc(len + 1);
+    size_t need = tam_size_add(len, 1);
+    char *tmp = need != SIZE_MAX ? malloc(need) : NULL;
     if (!tmp) return false;
     memcpy(tmp, path, len + 1);
     bool ok = true;

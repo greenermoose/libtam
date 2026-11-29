@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -143,23 +144,36 @@ void tam_source_close(struct tam_source *s)
 
 int tam_source_pump(struct tam_source *s)
 {
-    unsigned char buf[TAM_SOURCE_BLOCK];
-    ssize_t count = read(s->input, buf, sizeof(buf));
-    if (count < 0)
-        return errno == EINTR || errno == EAGAIN ? 0 : -1;
+    unsigned char *buf = malloc(TAM_SOURCE_BLOCK);
+    if (!buf)
+        return -1;
+    int r = 0;
+    ssize_t count = read(s->input, buf, TAM_SOURCE_BLOCK);
+    if (count < 0) {
+        r = (errno == EINTR || errno == EAGAIN) ? 0 : -1;
+        goto done;
+    }
     if (count == 0) {
         s->eof = true;
-        return 0;
+        goto done;
     }
 
     if (s->size > INT64_MAX - count) {
         errno = EFBIG;
-        return -1;
+        r = -1;
+        goto done;
     }
-    if (write_at(s->fd, buf, (size_t)count, s->size) < 0)
-        return -1;
+    if (write_at(s->fd, buf, (size_t)count, s->size) < 0) {
+        r = -1;
+        goto done;
+    }
     s->size += count;
-    return 0;
+done:;
+    int saved = errno;
+    free(buf);
+    if (r < 0)
+        errno = saved;
+    return r;
 }
 
 int tam_source_byte(struct tam_source *s, off_t offset)

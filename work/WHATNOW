@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-28, with W20
+Updated: 2026-11-28, with W21
 
 
 STATE
 
-  Version 0.15.2 on branch dev (the VERSION file is the version's source
+  Version 0.16.0 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -16,14 +16,14 @@ STATE
   libtam-display-session.a are experimental.
 
   PH01 (P02, 0.1.0-0.8.0) and PH02 (P01, 0.9.2-0.15.2) are done.
-  W19 surveyed C standards, the Arch/Void/Alpine toolchains and other C
-  libraries into ideas/. W20 reviewed that survey against libtam's
-  source, the consumers, reference clones (ideas/sources,
-  tools/pull-references) and the POSIX.1-2024 pages; corrected it;
-  added seven idea files (unicode-text, json-readers,
-  tzcode-and-civil-time, sqlite, linux-kernel-lib, busybox-and-toybox,
-  input-and-wire); and revised the roadmap, which Fred accepted on
-  2026-11-28. Start with ideas/synthesis.md.
+  PH03 / P04 is in progress: 0.16.0 (W21) landed the rootless Podman
+  Alpine 3.23 musl build (`make test-musl`), `-U_FORTIFY_SOURCE
+  -D_FORTIFY_SOURCE=3`, C17+C23 header checks, `-Wframe-larger-than=4096`
+  (fixing five frames across core and render; `bugs/B1` tracks experimental
+  `tam_display_state_blank`), the `--wrap` OOM harness (`tests/oom.c`),
+  the seeded fuzz driver (`tests/fuzz.c`), `tests/deps.sh`,
+  `arch/dependencies.md`, and `arch/principles.md`. Also fixed a real musl
+  header guard bug in `include/tam_tty.h`.
 
   Phases (ROADMAP.md, Decided 2026-11-28):
   - PH03 / P04 (0.16.x): glibc/musl build matrix, OOM and fuzz harness,
@@ -40,20 +40,12 @@ STATE
 
 NEXT
 
-  All planned phases wait for Fred's word before code work starts.
-
   1. Remaining P01 follow-up outside libtam: tam-open moves onto libtam.
-  2. PH03 / P04 0.16.0: the test harness and audit. Concrete first
-     fixes: move the 64 KiB stack buffers in tam_sha256_fd
-     (src/tam_sha256.c:110) and copy_read_write (src/tam_fs_tree.c:32)
-     to the heap; add -Wframe-larger-than=4096; extend
-     tests/check-headers.sh to -std=c23; add the --wrap OOM harness.
-     The musl build runs in a pinned Alpine container under rootless
-     Podman (Fred, 2026-11-28). Installing extra/podman is a separate
-     step needing Fred's approval; /etc/subuid and /etc/subgid already
-     have his ranges.
-  3. PH03 / P04 0.16.1 and 0.16.2: tam_chk.h, hygiene helpers, then
-     tam_parse_* and libtam's four strtol sites.
+  2. PH03 / P04 0.16.1: tam_chk.h (checked and saturating math,
+     TAM_ARRAY_LEN), tam_reallocarray, tam_memzero, tam_timingsafe_eq,
+     tam_random_bytes, and wiring size helpers into libtam's allocators.
+  3. PH03 / P04 0.16.2: strict, locale-independent parsing (`tam_parse.h`)
+     and migrating libtam's four strtol sites.
   4. PH04 / P08 0.17.0: tools/gen-unicode and the width table; land with
      tam-last in the same slice.
   5. PH05 / P05, PH06 / P06, then PH07 / P07, as planned.
@@ -61,8 +53,7 @@ NEXT
 
 WAITING FOR FRED
 
-  - Word to start PH03 / P04 0.16.0.
-  - Approval to install extra/podman when 0.16.0 starts.
+  - Review and acceptance of 0.16.0, then word to start 0.16.1.
 
 
 WATCH OUT

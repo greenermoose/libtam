@@ -410,7 +410,7 @@ static void test_sock(void)
     pid_t pid = fork();
     if (pid == 0) {
         for (int i = 0; i < 20; i++) {
-            (void)write(c, "x", 1);
+            if (write(c, "x", 1) < 0) break;
             sleep_ms(30);
         }
         _exit(0);

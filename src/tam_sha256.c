@@ -2,6 +2,7 @@
 #include "tam.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -107,15 +108,27 @@ void tam_sha256_hex(const uint8_t digest[TAM_SHA256_LEN], char out[TAM_SHA256_HE
 }
 
 int tam_sha256_fd(int fd, uint8_t digest[TAM_SHA256_LEN]) {
-    uint8_t buf[65536];
+    enum { BUF_SIZE = 65536 };
+    uint8_t *buf = malloc(BUF_SIZE);
+    if (!buf) return -1;
     tam_sha256_t ctx;
     tam_sha256_init(&ctx);
+    int r = 0;
     for (;;) {
-        ssize_t n = read(fd, buf, sizeof buf);
+        ssize_t n = read(fd, buf, BUF_SIZE);
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0) return -1;
+        if (n < 0) {
+            r = -1;
+            break;
+        }
         if (n == 0) break;
         tam_sha256_update(&ctx, buf, (size_t)n);
+    }
+    int saved = errno;
+    free(buf);
+    if (r < 0) {
+        errno = saved;
+        return -1;
     }
     tam_sha256_final(&ctx, digest);
     return 0;

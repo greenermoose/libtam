@@ -1,15 +1,23 @@
 #!/bin/sh
 # Every public header compiles on its own, with no feature macros from
-# libtam: under strict C17 with POSIX, with GNU, under gnu17, and under
-# strict C17 alone. tam_tty.h needs POSIX and says so.
+# libtam: under strict C17 and C23 with POSIX, with GNU, under gnu17/gnu23,
+# and under strict C17/C23 alone. tam_tty.h needs POSIX and says so.
 # Arguments: extra compiler flags (include paths for D-Bus, DRM, systemd).
 set -u
 cc=${CC:-cc}
 fail=0
 for path in include/*.h; do
 	name=${path#include/}
-	for mode in "-std=c17 -D_POSIX_C_SOURCE=200809L" "-std=c17 -D_GNU_SOURCE" "-std=gnu17" "-std=c17"; do
-		if [ "$mode" = "-std=c17" ] && [ "$name" = tam_tty.h ]; then
+	for mode in \
+		"-std=c17 -D_POSIX_C_SOURCE=200809L" \
+		"-std=c17 -D_GNU_SOURCE" \
+		"-std=gnu17" \
+		"-std=c17" \
+		"-std=c23 -D_POSIX_C_SOURCE=200809L" \
+		"-std=c23 -D_GNU_SOURCE" \
+		"-std=gnu23" \
+		"-std=c23"; do
+		if [ "$name" = tam_tty.h ] && { [ "$mode" = "-std=c17" ] || [ "$mode" = "-std=c23" ]; }; then
 			continue
 		fi
 		if ! printf '#include <%s>\n' "$name" |
@@ -19,10 +27,12 @@ for path in include/*.h; do
 		fi
 	done
 done
-if ! printf '#include <tam_tty.h>\n' | $cc -std=c17 -Iinclude -fsyntax-only -x c - 2>&1 |
-	grep -q 'needs POSIX.1-2008'; then
-	echo "check-headers: tam_tty.h does not name its POSIX requirement" >&2
-	fail=1
-fi
-[ "$fail" -eq 0 ] && echo "header checks passed"
+for std in -std=c17 -std=c23; do
+	if ! printf '#include <tam_tty.h>\n' | $cc $std -Iinclude -fsyntax-only -x c - 2>&1 |
+		grep -q 'needs POSIX.1-2008'; then
+		echo "check-headers: tam_tty.h does not name its POSIX requirement under $std" >&2
+		fail=1
+	fi
+done
+[ "$fail" -eq 0 ] && echo "header checks passed (C17 + C23)"
 exit "$fail"

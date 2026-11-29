@@ -453,7 +453,8 @@ int tam_tty_job_stop(tam_tty_t *t)
      * program). There SIGSTOP, which cannot be discarded, does the job;
      * under a shell SIGTSTP keeps job control's usual report. */
     pid_t parent = getppid();
-    bool orphaned = parent <= 1 || getsid(parent) != getsid(0);
+    bool orphaned = parent <= 1 || getsid(parent) != getsid(0) ||
+                    getpgid(0) == getsid(0);
     (void)raise(orphaned ? SIGSTOP : SIGTSTP); /* stops here until SIGCONT */
     (void)sigprocmask(SIG_SETMASK, &oldmask, NULL);
     if (have_old) (void)sigaction(SIGTSTP, &old, NULL);

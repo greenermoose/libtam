@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.15.2` (branch `dev`)
-- **Progress:** 2 of 8 phases done (PH01 and PH02 done; PH03–PH07 planned, PH08 deferred); PH03 starts on Fred's word
+- **Current version:** `0.16.0` (branch `dev`)
+- **Progress:** 2 of 8 phases done, PH03 in progress (`0.16.0` done; `0.16.1`–`0.16.2` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -18,7 +18,7 @@ Linux.
 | --- | --- | --- | --- | --- |
 | **PH01** | 0.1.0–0.8.0 | Core foundation, static archives, tree/hash/record primitives, terminal stack, cultivar helpers | [P02-core-foundation.md](plans/P02-core-foundation.md) | Done |
 | **PH02** | 0.9.2–0.15.2 | Tamlinux 0.7 refactor: core fixes, shared primitives, `libtam-render.a`, C17, consumer migrations, table wrap | [P01-0.7-refactor.md](plans/P01-0.7-refactor.md) | Done (2026-11-28) |
-| **PH03** | 0.16.x | Arch/Void/Alpine glibc+musl build matrix, fault-injection and fuzz harness, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | Planned |
+| **PH03** | 0.16.x | Arch/Void/Alpine glibc+musl build matrix, fault-injection and fuzz harness, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | In progress (`0.16.0`) |
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Planned |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Planned |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Planned |
@@ -49,6 +49,9 @@ Linux.
   not Docker (whose group is root-equivalent). Installing
   `extra/podman` is a separate step with its own approval when PH03
   0.16.0 starts.
+- 2026-11-28, Fred: do not use `__attribute__((cleanup))` RAII macros in
+  `libtam`; keep explicit `goto` / cleanup blocks so lifetimes and `errno`
+  preservation stay visible (`arch/principles.md`).
 
 ## Phases and milestones
 
@@ -83,7 +86,7 @@ Linux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.16.0** | musl build and tests in an Alpine container, `_FORTIFY_SOURCE=3`, C17+C23 header check, 4 KiB frame limit (two 64 KiB buffers fixed), OOM fault injection, seeded fuzz driver, `tests/deps.sh`, `arch/dependencies.md`, `arch/principles.md` | Planned |
+| **0.16.0** | musl build and tests in an Alpine container, `_FORTIFY_SOURCE=3`, C17+C23 header check, 4 KiB frame limit (five default-archive buffers fixed, `bugs/B1` filed for display), OOM fault injection, seeded fuzz driver, `tests/deps.sh`, `arch/dependencies.md`, `arch/principles.md` | Done (2026-11-28) |
 | **0.16.1** | Checked and saturating arithmetic (`tam_chk.h`), `tam_reallocarray`, `tam_memzero`, `tam_timingsafe_eq`, `tam_random_bytes` | Planned |
 | **0.16.2** | Strict, locale-independent parsing (`tam_parse_i64`, `tam_parse_u64`, `tam_parse_f64`, `tam_parse_bool`) and libtam's own call sites migrated | Planned |
 

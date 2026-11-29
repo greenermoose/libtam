@@ -1,6 +1,6 @@
 # P04: Portability, safety, and test harness (0.16.x)
 
-- **Status:** not started (planned; awaits Fred's word)
+- **Status:** in progress (`0.16.0` done; `0.16.1` next)
 - **Versions:** 0.16.0 to 0.16.2
 - **Roadmap phase:** PH03
 
@@ -149,8 +149,10 @@ privilege change needs Fred's approval.
 
 ## Open points
 
-- Whether internal `src/*.c` files (never public headers) may use
-  `__attribute__((cleanup))` RAII macros for complex cleanup paths.
+- Decided (Fred, 2026-11-28): do not use `__attribute__((cleanup))` RAII
+  macros in `libtam` (Option B). Keep explicit `goto` / cleanup blocks so
+  lifetimes and `errno` preservation stay visible and `.c` files stay pure
+  ISO C17 (recorded in `arch/principles.md`).
 - Decided (Fred, 2026-11-28): the container runtime is rootless
   Podman. Docker stays installed but unused here: its group is
   root-equivalent, and Fred's account is not in it.

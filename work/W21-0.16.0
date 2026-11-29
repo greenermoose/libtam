@@ -1,0 +1,75 @@
+W21 0.16.0: PORTABILITY, SAFETY, AND TEST HARNESS
+
+Date: 2026-11-28
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W20
+
+
+GUIDANCE
+
+  Fred approved PH03 / P04 0.16.0 on 2026-11-28, approved installing
+  extra/podman via pkexec, directed fixing all five >4 KiB stack frames in
+  the default archives while recording the experimental display archive
+  frame in bugs/B1, and decided Option B (no __attribute__((cleanup)) RAII
+  macros; keep explicit goto/cleanup blocks).
+
+
+DONE
+
+  - Stack frames <= 4 KiB (-Wframe-larger-than=4096 on libtam.a,
+    libtam-portal.a, and libtam-render.a):
+    - src/tam_sha256.c (tam_sha256_fd): moved 64 KiB buffer to heap.
+    - src/tam_fs_tree.c (copy_read_write): moved 64 KiB buffer to heap.
+    - src/tam_exec.c (capture_read): shrank 16 KiB stack chunk to 2 KiB.
+    - src/tam_pager.c (tam_uri_resolve_local): moved 4 KiB decoded buffer
+      to heap; removed unused <sys/syscall.h>.
+    - src/render/source.c (tam_source_pump): moved 64 KiB buffer to heap.
+    - src/tam_walk.c: audited; already heap-allocates walk_t.
+    - src/tam_display_atomic.c (tam_display_state_blank, 4192 B,
+      experimental): recorded in bugs/B1-display-atomic-frame-size.md.
+  - Hardened builds: default CFLAGS now include -U_FORTIFY_SOURCE
+    -D_FORTIFY_SOURCE=3 at -O2. Fixed a -Wunused-result warning in
+    tests/test_primitives.c.
+  - C17 + C23 standalone header checks: extended tests/check-headers.sh to
+    compile every public header standalone under strict -std=c17, -std=gnu17,
+    -std=c23, and -std=gnu23.
+  - Real musl portability fixes uncovered by the Alpine 3.23 container:
+    - include/tam_tty.h: accept _GNU_SOURCE and _XOPEN_SOURCE >= 700 in the
+      POSIX guard (musl does not synthesize _POSIX_C_SOURCE from _GNU_SOURCE).
+    - src/tam_tty.c (tam_tty_job_stop): treat getpgid(0) == getsid(0) as an
+      orphaned process group (POSIX definition), fixing SIGTSTP discard when
+      a process shares the session leader's process group (e.g. inside a
+      container); updated tests/test_terminal.c to setpgid(0, 0) in the
+      non-orphaned job-control subtest.
+  - Portability audit across src/ and include/: zero references to argp.h,
+    obstack.h, fts.h, error.h, execinfo.h, libbsd, strerror_r, or basename;
+    renameat2, close_range, and pidfd_open already use syscall(SYS_...) with
+    fallbacks.
+  - OOM fault-injection harness (tests/oom.c): wraps malloc, calloc,
+    realloc, strdup, and strndup with -Wl,--wrap under ASan/UBSan across
+    tam_str, tam_fs_read, tam_fd_read_all, tam_exec, tam_ini, tam_rec,
+    tam_path_*, tam_xdg_*, tam_sha256_file, and tam_uri_resolve_local
+    (35 allocation failure points verified, zero leaks).
+  - Seeded fuzz driver (tests/fuzz.c + tests/fuzz-corpus/{ini,rec,key,b64}):
+    fixed-seed deterministic mutation fuzzer (2000 rounds x 4 targets in
+    make test) with single-file --target mode for manual AFL++ runs.
+  - Alpine 3.23 musl container (tests/musl/{Containerfile,run.sh,README},
+    make test-musl): digest-pinned Alpine 3.23 under rootless Podman with
+    build-base, linux-headers, fortify-headers, dbus-dev, and pkgconf;
+    source mounted read-only, builds in a scratch directory.
+  - Records: tests/deps.sh (readelf -d libc-only check for core/render test
+    binaries), arch/dependencies.md, arch/principles.md, VERSION 0.16.0,
+    include/tam.h, plans/P04-portability-and-safety.md, ROADMAP.md, WHATNOW.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of 0.16.0; next slice is
+    PH03 / P04 0.16.1 (tam_chk.h, tam_reallocarray, tam_memzero,
+    tam_timingsafe_eq, tam_random_bytes).

@@ -29,21 +29,35 @@ int tam_fs_exchange(int olddirfd, const char *oldname, int newdirfd, const char 
 }
 
 static int copy_read_write(int srcfd, int dstfd) {
-    char buf[65536];
+    enum { BUF_SIZE = 65536 };
+    char *buf = malloc(BUF_SIZE);
+    if (!buf) return -1;
     off_t off = 0;
+    int r = 0;
     for (;;) {
-        ssize_t n = pread(srcfd, buf, sizeof buf, off);
+        ssize_t n = pread(srcfd, buf, BUF_SIZE, off);
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0) return -1;
-        if (n == 0) return 0;
+        if (n < 0) {
+            r = -1;
+            break;
+        }
+        if (n == 0) break;
         for (ssize_t done = 0; done < n;) {
             ssize_t w = pwrite(dstfd, buf + done, (size_t)(n - done), off + done);
             if (w < 0 && errno == EINTR) continue;
-            if (w <= 0) return -1;
+            if (w <= 0) {
+                r = -1;
+                break;
+            }
             done += w;
         }
+        if (r < 0) break;
         off += n;
     }
+    int saved = errno;
+    free(buf);
+    if (r < 0) errno = saved;
+    return r;
 }
 
 int tam_fs_clone_or_copy(int srcfd, int dstfd, bool *cloned) {

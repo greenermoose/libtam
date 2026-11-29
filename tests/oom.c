@@ -1,0 +1,413 @@
+/* Out-of-memory fault-injection harness for libtam.
+ *
+ * Linked with -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc
+ * -Wl,--wrap=strdup -Wl,--wrap=strndup under ASan/UBSan. For each covered
+ * operation, fails the Nth allocation for N = 1, 2, ... until the operation
+ * succeeds without triggering OOM, checking every failed run for a clean
+ * error return, intact caller state, and zero leaks. */
+#include "tam.h"
+#include "tam_pager.h"
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+void *__real_malloc(size_t size);
+void *__real_calloc(size_t nmemb, size_t size);
+void *__real_realloc(void *ptr, size_t size);
+char *__real_strdup(const char *s);
+char *__real_strndup(const char *s, size_t n);
+
+static int oom_armed = 0;
+static size_t oom_remaining = 0;
+static int oom_triggered = 0;
+
+static int oom_fail_now(void) {
+    if (!oom_armed) return 0;
+    if (oom_remaining == 0) {
+        oom_triggered = 1;
+        errno = ENOMEM;
+        return 1;
+    }
+    oom_remaining--;
+    return 0;
+}
+
+void *__wrap_malloc(size_t size) {
+    if (oom_fail_now()) return NULL;
+    return __real_malloc(size);
+}
+
+void *__wrap_calloc(size_t nmemb, size_t size) {
+    if (oom_fail_now()) return NULL;
+    return __real_calloc(nmemb, size);
+}
+
+void *__wrap_realloc(void *ptr, size_t size) {
+    if (oom_fail_now()) return NULL;
+    return __real_realloc(ptr, size);
+}
+
+char *__wrap_strdup(const char *s) {
+    if (oom_fail_now()) return NULL;
+    return __real_strdup(s);
+}
+
+char *__wrap_strndup(const char *s, size_t n) {
+    if (oom_fail_now()) return NULL;
+    return __real_strndup(s, n);
+}
+
+static void oom_arm(size_t fail_on_call) {
+    oom_remaining = fail_on_call - 1;
+    oom_triggered = 0;
+    oom_armed = 1;
+}
+
+static void oom_disarm(void) {
+    oom_armed = 0;
+}
+
+/* Run fn(ctx) with OOM injected on call 1, 2, ... until it completes without
+ * triggering OOM. fn returns 1 if the operation succeeded, 0 if it failed
+ * cleanly. Asserts that at least one allocation was reached and that every
+ * triggered run failed cleanly. */
+typedef int (*oom_case_fn)(void *ctx);
+
+static size_t total_injections = 0;
+
+static void run_oom_case(const char *name, oom_case_fn fn, void *ctx) {
+    size_t fail_at = 0;
+    for (size_t n = 1; n <= 512; n++) {
+        oom_arm(n);
+        int ok = fn(ctx);
+        int hit = oom_triggered;
+        oom_disarm();
+        if (hit) {
+            if (ok) {
+                fprintf(stderr, "oom: %s succeeded despite OOM at call %zu\n", name, n);
+                abort();
+            }
+            fail_at = n;
+            total_injections++;
+        } else {
+            if (!ok) {
+                fprintf(stderr, "oom: %s failed without OOM at call %zu (errno=%d)\n",
+                        name, n, errno);
+                abort();
+            }
+            if (fail_at == 0) {
+                fprintf(stderr, "oom: %s never performed a wrapped allocation\n", name);
+                abort();
+            }
+            return;
+        }
+    }
+    fprintf(stderr, "oom: %s exceeded 512 allocations\n", name);
+    abort();
+}
+
+/* --- tam_str ------------------------------------------------------------ */
+
+static int case_str_new_dup(void *ctx) {
+    (void)ctx;
+    tam_str_t s = tam_str_new("hello");
+    if (!s) return 0;
+    tam_str_t d = tam_str_dup(s);
+    if (!d) {
+        assert(strcmp(s, "hello") == 0);
+        tam_str_free(s);
+        return 0;
+    }
+    assert(strcmp(d, "hello") == 0);
+    tam_str_free(d);
+    tam_str_free(s);
+    return 1;
+}
+
+static int case_str_appends(void *ctx) {
+    (void)ctx;
+    oom_disarm();
+    tam_str_t s = tam_str_new("init");
+    assert(s != NULL);
+    oom_armed = 1;
+
+    /* Force growth across cat, cat_len, cat_printf, and json helpers. */
+    const char *chunk = "0123456789abcdef0123456789abcdef";
+    tam_str_t next = tam_str_cat(s, chunk);
+    if (!next) {
+        assert(strcmp(s, "init") == 0);
+        assert(tam_str_len(s) == 4);
+        tam_str_free(s);
+        return 0;
+    }
+    s = next;
+
+    size_t len_before = tam_str_len(s);
+    next = tam_str_cat_printf(s, "-%s-%s-%d", chunk, chunk, 42);
+    if (!next) {
+        assert(tam_str_len(s) == len_before);
+        assert(strncmp(s, "init", 4) == 0);
+        tam_str_free(s);
+        return 0;
+    }
+    s = next;
+
+    len_before = tam_str_len(s);
+    next = tam_str_cat_json_kv(s, "key", "val\"with\\escapes\nand\tmore_text_to_grow_buffer");
+    if (!next) {
+        assert(tam_str_len(s) == len_before);
+        tam_str_free(s);
+        return 0;
+    }
+    s = next;
+
+    tam_str_free(s);
+    return 1;
+}
+
+/* --- tam_fs_read & tam_fd_read_all -------------------------------------- */
+
+static int case_fs_read(void *ctx) {
+    const char *path = ctx;
+    size_t len = 999999;
+    char *data = tam_fs_read(path, 65536, &len);
+    if (!data) return 0;
+    assert(len == 12000);
+    assert(data[0] == 'A' && data[len - 1] == 'A');
+    free(data);
+    return 1;
+}
+
+static int case_fd_read_all(void *ctx) {
+    const char *path = ctx;
+    oom_disarm();
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    assert(fd >= 0);
+    oom_armed = 1;
+
+    size_t len = 0;
+    char *data = tam_fd_read_all(fd, 65536, &len);
+    oom_disarm();
+    close(fd);
+    if (!data) return 0;
+    assert(len == 12000);
+    free(data);
+    return 1;
+}
+
+/* --- tam_exec ----------------------------------------------------------- */
+
+static int case_exec(void *ctx) {
+    (void)ctx;
+    const char *argv[] = {
+        "/bin/sh", "-c",
+        "i=0; while [ $i -lt 200 ]; do printf '0123456789abcdef0123456789abcdef\\n'; i=$((i+1)); done; printf 'err\\n' >&2",
+        NULL
+    };
+    tam_exec_result_t r = tam_exec(argv, 5000);
+    if (r.error != 0) {
+        assert(r.error == ENOMEM);
+        tam_exec_result_free(&r);
+        return 0;
+    }
+    assert(r.exit_code == 0);
+    assert(r.stdout_buf != NULL && r.stdout_len == 200 * 33);
+    assert(r.stderr_buf != NULL && strcmp(r.stderr_buf, "err\n") == 0);
+    tam_exec_result_free(&r);
+    return 1;
+}
+
+/* --- tam_ini ------------------------------------------------------------ */
+
+static int ini_cb(void *user, const char *sec, const char *name, const char *val) {
+    int *count = user;
+    (void)sec; (void)name; (void)val;
+    (*count)++;
+    return 0;
+}
+
+static int case_ini_string(void *ctx) {
+    (void)ctx;
+    int count = 0;
+    int rc = tam_ini_parse_string("[sec]\na = 1\nb = 2\n", ini_cb, &count);
+    if (rc < 0) return 0;
+    assert(rc == 0 && count == 2);
+    return 1;
+}
+
+static int case_ini_file(void *ctx) {
+    const char *path = ctx;
+    int count = 0;
+    int rc = tam_ini_parse_file(path, ini_cb, &count);
+    if (rc < 0) return 0;
+    assert(rc == 0 && count == 2);
+    return 1;
+}
+
+/* --- tam_rec ------------------------------------------------------------ */
+
+static int rec_cb(void *user, size_t line, int format, char **fields, size_t nfields) {
+    int *count = user;
+    (void)line; (void)format; (void)fields; (void)nfields;
+    (*count)++;
+    return 0;
+}
+
+static int case_rec_parse(void *ctx) {
+    (void)ctx;
+    const char *doc =
+        "format 1\n"
+        "alpha beta gamma\n"
+        "short x\n"
+        "long_record_name_0123456789abcdef0123456789abcdef0123456789abcdef tail value here\n";
+    int count = 0;
+    tam_rec_error_t err = {0};
+    int rc = tam_rec_parse(doc, strlen(doc), 4, 2, rec_cb, &count, &err);
+    if (rc < 0) return 0;
+    assert(rc == 0 && count == 3);
+    return 1;
+}
+
+static int case_rec_cat(void *ctx) {
+    (void)ctx;
+    oom_disarm();
+    tam_str_t s = tam_str_new("format 1\n");
+    assert(s != NULL);
+    size_t orig_len = tam_str_len(s);
+    oom_armed = 1;
+
+    const char *fields[] = { "one", "two", "three four five six seven eight nine ten" };
+    tam_str_t next = tam_rec_cat(s, fields, 3);
+    if (!next) {
+        assert(tam_str_len(s) == orig_len);
+        assert(strcmp(s, "format 1\n") == 0);
+        tam_str_free(s);
+        return 0;
+    }
+    tam_str_free(next);
+    return 1;
+}
+
+/* --- tam_path & tam_xdg ------------------------------------------------- */
+
+static int case_path(void *ctx) {
+    (void)ctx;
+    char *p = tam_path_join("/var/lib", "tamlinux");
+    if (!p) return 0;
+    char *u = tam_path_join_under(p, "a/b/c");
+    free(p);
+    if (!u) return 0;
+    assert(strcmp(u, "/var/lib/tamlinux/a/b/c") == 0);
+    free(u);
+    return 1;
+}
+
+static int xdg_visit(const char *dir, void *user) {
+    int *n = user;
+    (void)dir;
+    (*n)++;
+    return 0;
+}
+
+static int case_xdg(void *ctx) {
+    (void)ctx;
+    char *base = tam_xdg_base(TAM_XDG_STATE);
+    if (!base) return 0;
+    free(base);
+
+    char *p = tam_xdg_path(TAM_XDG_STATE, "oomtest", "state.rec", true);
+    if (!p) return 0;
+    free(p);
+
+    int visited = 0;
+    if (tam_xdg_search(TAM_XDG_DATA, xdg_visit, &visited) != 0) return 0;
+    assert(visited >= 1);
+
+    char *rt = tam_runtime_dir("oomtest");
+    if (!rt) return 0;
+    free(rt);
+    return 1;
+}
+
+/* --- newly heap-allocated buffers (0.16.0) ------------------------------ */
+
+static int case_sha256_file(void *ctx) {
+    const char *path = ctx;
+    uint8_t digest[TAM_SHA256_LEN];
+    if (tam_sha256_file(path, digest) != 0) return 0;
+    return 1;
+}
+
+static int case_uri_resolve(void *ctx) {
+    (void)ctx;
+    char out[256];
+    char frag[64];
+    if (tam_uri_resolve_local("/tmp/base/doc.md", "sub%20dir/file.md#top",
+                              out, sizeof out, frag, sizeof frag) != 0) {
+        return 0;
+    }
+    assert(strcmp(out, "/tmp/base/sub dir/file.md") == 0);
+    assert(strcmp(frag, "top") == 0);
+    return 1;
+}
+
+int main(void) {
+    char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
+    assert(mkdtemp(tmpdir) != NULL);
+
+    /* Prepare test files with wrapping disarmed. */
+    char bigpath[256];
+    snprintf(bigpath, sizeof bigpath, "%s/big.bin", tmpdir);
+    int fd = open(bigpath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    assert(fd >= 0);
+    char chunk[1000];
+    memset(chunk, 'A', sizeof chunk);
+    for (int i = 0; i < 12; i++) assert(write(fd, chunk, sizeof chunk) == (ssize_t)sizeof chunk);
+    close(fd);
+
+    char inipath[256];
+    snprintf(inipath, sizeof inipath, "%s/test.ini", tmpdir);
+    fd = open(inipath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    assert(fd >= 0);
+    const char *ini_text = "[sec]\na = 1\nb = 2\n";
+    assert(write(fd, ini_text, strlen(ini_text)) == (ssize_t)strlen(ini_text));
+    close(fd);
+
+    char rtdir[256];
+    snprintf(rtdir, sizeof rtdir, "%s/rt", tmpdir);
+    assert(mkdir(rtdir, 0700) == 0);
+
+    setenv("XDG_STATE_HOME", tmpdir, 1);
+    setenv("XDG_DATA_HOME", tmpdir, 1);
+    setenv("XDG_DATA_DIRS", "/usr/share:/usr/local/share", 1);
+    setenv("XDG_RUNTIME_DIR", rtdir, 1);
+
+    run_oom_case("tam_str_new_dup", case_str_new_dup, NULL);
+    run_oom_case("tam_str_appends", case_str_appends, NULL);
+    run_oom_case("tam_fs_read", case_fs_read, bigpath);
+    run_oom_case("tam_fd_read_all", case_fd_read_all, bigpath);
+    run_oom_case("tam_exec", case_exec, NULL);
+    run_oom_case("tam_ini_parse_string", case_ini_string, NULL);
+    run_oom_case("tam_ini_parse_file", case_ini_file, inipath);
+    run_oom_case("tam_rec_parse", case_rec_parse, NULL);
+    run_oom_case("tam_rec_cat", case_rec_cat, NULL);
+    run_oom_case("tam_path", case_path, NULL);
+    run_oom_case("tam_xdg", case_xdg, NULL);
+    run_oom_case("tam_sha256_file", case_sha256_file, bigpath);
+    run_oom_case("tam_uri_resolve_local", case_uri_resolve, NULL);
+
+    /* Clean up temp tree. */
+    int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    assert(parent >= 0);
+    const char *leaf = strrchr(tmpdir, '/') + 1;
+    assert(tam_fs_remove_tree(parent, leaf) == 0);
+    close(parent);
+
+    printf("oom: passed (%zu allocation failure points verified)\n", total_injections);
+    return 0;
+}

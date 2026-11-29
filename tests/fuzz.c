@@ -1,0 +1,257 @@
+/* Seeded mutation fuzz driver for libtam's parsers.
+ *
+ * Default mode (run by `make test` under ASan/UBSan): loads the checked-in
+ * seed corpus under tests/fuzz-corpus/<target>/ and mutates each target for
+ * a bounded number of rounds with a fixed seed.
+ *
+ * Single-file mode (for manual AFL++ runs):
+ *   ./build/test_fuzz --target=ini|rec|key|b64 <input-file>
+ */
+#include "tam.h"
+#include "tam_key.h"
+#include <assert.h>
+#include <dirent.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DEFAULT_SEED   0x7a31f00d20261128ULL
+#define DEFAULT_ROUNDS 2000
+#define MAX_INPUT_LEN  4096
+
+static uint64_t rng_state = DEFAULT_SEED;
+
+static uint64_t rng_next(void) {
+    uint64_t x = rng_state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    rng_state = x;
+    return x * 0x2545f4914f6cdd1dULL;
+}
+
+/* --- Targets ------------------------------------------------------------ */
+
+static int ini_sink(void *user, const char *sec, const char *name, const char *val) {
+    size_t *n = user;
+    assert(sec != NULL && name != NULL && val != NULL);
+    (*n)++;
+    return (*n > 1000) ? 1 : 0;
+}
+
+static void fuzz_ini(const uint8_t *data, size_t len) {
+    char *copy = malloc(len + 1);
+    assert(copy != NULL);
+    memcpy(copy, data, len);
+    copy[len] = '\0';
+    size_t count = 0;
+    (void)tam_ini_parse_string(copy, ini_sink, &count);
+    free(copy);
+}
+
+static int rec_sink(void *user, size_t line, int format, char **fields, size_t nfields) {
+    size_t *n = user;
+    (void)line;
+    assert(format >= 1 && format <= 4);
+    assert(nfields >= 1 && nfields <= 8);
+    for (size_t i = 0; i < nfields; i++) assert(fields[i] != NULL);
+    (*n)++;
+    return (*n > 1000) ? 1 : 0;
+}
+
+static void fuzz_rec(const uint8_t *data, size_t len) {
+    size_t count = 0;
+    tam_rec_error_t err = {0};
+    (void)tam_rec_parse((const char *)data, len, 8, 4, rec_sink, &count, &err);
+}
+
+static void fuzz_key(const uint8_t *data, size_t len) {
+    tam_key_parser_t p;
+    tam_key_init(&p);
+    size_t pos = 0;
+    tam_key_event_t ev;
+    while (pos < len) {
+        size_t chunk = (len - pos > 16) ? (1 + (size_t)(rng_next() % 16)) : (len - pos);
+        int took = tam_key_feed(&p, data + pos, chunk);
+        assert(took >= 0);
+        pos += (size_t)took;
+        int guard = 0;
+        while (tam_key_next(&p, &ev) == 1) {
+            if (++guard > 256) break;
+        }
+        if (took == 0) {
+            /* Force progress on a full buffer with a timeout. */
+            (void)tam_key_timeout(&p, &ev);
+            if (tam_key_pending(&p) == TAM_KEY_BUF_SIZE) break;
+        }
+    }
+    while (tam_key_next(&p, &ev) == 1) {}
+    (void)tam_key_timeout(&p, &ev);
+}
+
+static void fuzz_b64(const uint8_t *data, size_t len) {
+    size_t out_len = 0;
+    unsigned char *dec = tam_b64_decode((const char *)data, len, &out_len);
+    if (dec) {
+        /* Round-trip: encoding decoded bytes must decode back identically. */
+        size_t enc_len = tam_b64_encoded_len(out_len);
+        char *enc = malloc(enc_len + 1);
+        assert(enc != NULL);
+        size_t got = tam_b64_encode(dec, out_len, enc);
+        assert(got == enc_len);
+        size_t rt_len = 0;
+        unsigned char *rt = tam_b64_decode(enc, got, &rt_len);
+        assert(rt != NULL);
+        assert(rt_len == out_len);
+        if (out_len > 0) assert(memcmp(rt, dec, out_len) == 0);
+        free(rt);
+        free(enc);
+        free(dec);
+    }
+}
+
+typedef void (*target_fn)(const uint8_t *data, size_t len);
+
+/* --- Corpus & Mutation -------------------------------------------------- */
+
+typedef struct {
+    uint8_t *data;
+    size_t   len;
+} seed_t;
+
+typedef struct {
+    seed_t *items;
+    size_t  count;
+} corpus_t;
+
+static void corpus_free(corpus_t *c) {
+    for (size_t i = 0; i < c->count; i++) free(c->items[i].data);
+    free(c->items);
+    c->items = NULL;
+    c->count = 0;
+}
+
+static void corpus_load(corpus_t *c, const char *dir) {
+    c->items = NULL;
+    c->count = 0;
+    DIR *d = opendir(dir);
+    if (!d) {
+        fprintf(stderr, "fuzz: cannot open corpus dir %s: %s\n", dir, strerror(errno));
+        abort();
+    }
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char path[512];
+        int n = snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof path) continue;
+        size_t flen = 0;
+        char *buf = tam_fs_read(path, MAX_INPUT_LEN, &flen);
+        if (!buf) continue;
+        seed_t *grown = realloc(c->items, (c->count + 1) * sizeof *grown);
+        assert(grown != NULL);
+        c->items = grown;
+        c->items[c->count].data = (uint8_t *)buf;
+        c->items[c->count].len = flen;
+        c->count++;
+    }
+    closedir(d);
+    if (c->count == 0) {
+        fprintf(stderr, "fuzz: empty corpus dir %s\n", dir);
+        abort();
+    }
+}
+
+static size_t mutate(uint8_t *buf, size_t len, size_t cap) {
+    static const uint8_t interesting[] = {
+        0x00, 0x01, 0x09, 0x0a, 0x0d, 0x1b, 0x20, '#', ';', '=', ':', '[', ']',
+        '~', 0x7f, 0x80, 0xc0, 0xe0, 0xf0, 0xff
+    };
+    unsigned ops = 1 + (unsigned)(rng_next() % 4);
+    for (unsigned k = 0; k < ops; k++) {
+        unsigned kind = (unsigned)(rng_next() % 5);
+        if (kind == 0 && len > 0) {
+            /* Bit flip */
+            size_t i = (size_t)(rng_next() % len);
+            buf[i] ^= (uint8_t)(1u << (rng_next() & 7));
+        } else if (kind == 1 && len > 0) {
+            /* Interesting byte */
+            size_t i = (size_t)(rng_next() % len);
+            buf[i] = interesting[rng_next() % sizeof interesting];
+        } else if (kind == 2 && len < cap) {
+            /* Insert byte */
+            size_t i = len ? (size_t)(rng_next() % (len + 1)) : 0;
+            memmove(buf + i + 1, buf + i, len - i);
+            buf[i] = (uint8_t)(rng_next() & 0xff);
+            len++;
+        } else if (kind == 3 && len > 0) {
+            /* Delete slice */
+            size_t i = (size_t)(rng_next() % len);
+            size_t del = 1 + (size_t)(rng_next() % (len - i));
+            if (del > 16) del = 16;
+            memmove(buf + i, buf + i + del, len - i - del);
+            len -= del;
+        } else if (len > 1) {
+            /* Truncate */
+            len = (size_t)(rng_next() % len);
+        }
+    }
+    return len;
+}
+
+static void run_target(const char *name, target_fn fn, size_t rounds) {
+    char dir[256];
+    snprintf(dir, sizeof dir, "tests/fuzz-corpus/%s", name);
+    corpus_t c;
+    corpus_load(&c, dir);
+
+    uint8_t *work = malloc(MAX_INPUT_LEN);
+    assert(work != NULL);
+
+    /* Always run raw seeds first. */
+    for (size_t i = 0; i < c.count; i++) {
+        fn(c.items[i].data, c.items[i].len);
+    }
+    /* Then run deterministic mutations. */
+    for (size_t r = 0; r < rounds; r++) {
+        const seed_t *s = &c.items[rng_next() % c.count];
+        size_t len = s->len;
+        memcpy(work, s->data, len);
+        len = mutate(work, len, MAX_INPUT_LEN);
+        fn(work, len);
+    }
+
+    free(work);
+    corpus_free(&c);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 3 && strncmp(argv[1], "--target=", 9) == 0) {
+        const char *t = argv[1] + 9;
+        size_t len = 0;
+        char *buf = tam_fs_read(argv[2], MAX_INPUT_LEN * 16, &len);
+        if (!buf) return 1;
+        if (strcmp(t, "ini") == 0) fuzz_ini((const uint8_t *)buf, len);
+        else if (strcmp(t, "rec") == 0) fuzz_rec((const uint8_t *)buf, len);
+        else if (strcmp(t, "key") == 0) fuzz_key((const uint8_t *)buf, len);
+        else if (strcmp(t, "b64") == 0) fuzz_b64((const uint8_t *)buf, len);
+        else {
+            fprintf(stderr, "fuzz: unknown target %s\n", t);
+            free(buf);
+            return 2;
+        }
+        free(buf);
+        return 0;
+    }
+
+    size_t rounds = DEFAULT_ROUNDS;
+    run_target("ini", fuzz_ini, rounds);
+    run_target("rec", fuzz_rec, rounds);
+    run_target("key", fuzz_key, rounds);
+    run_target("b64", fuzz_b64, rounds);
+    printf("fuzz: passed (%zu rounds x 4 targets, seed=0x%llx)\n",
+           rounds, (unsigned long long)DEFAULT_SEED);
+    return 0;
+}

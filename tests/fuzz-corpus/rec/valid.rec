@@ -1,0 +1,5 @@
+# record file
+format 1
+
+alpha beta gamma delta
+one   two   rest of line with spaces

@@ -1,0 +1,14 @@
+# Pinned Alpine 3.23 image for libtam's rootless Podman musl build and tests.
+FROM docker.io/library/alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+
+RUN apk add --no-cache \
+	build-base \
+	linux-headers \
+	fortify-headers \
+	dbus-dev \
+	pkgconf
+
+COPY run.sh /usr/local/bin/run-musl-tests.sh
+RUN chmod +x /usr/local/bin/run-musl-tests.sh
+
+ENTRYPOINT ["/usr/local/bin/run-musl-tests.sh"]

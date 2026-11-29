@@ -29,6 +29,8 @@ KEEPING IT TRUE
 
 IN THIS REPOSITORY
 
-  No architecture files live in arch/ yet. The experimental Linux
-  console display control design and ownership boundary are documented
-  in docs/display.md.
+  principles.md        design rules every change follows, and what we refuse
+  dependencies.md      build, test-only, and runtime dependencies by archive
+
+  The experimental Linux console display control design and ownership
+  boundary are documented in docs/display.md.

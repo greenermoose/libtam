@@ -89,5 +89,5 @@ IN THIS REPOSITORY
   trackers: link its owner, even when its effects span components. Cite
   the full repository/path when linking from another project.
 
-  Index: no bugs recorded yet. Add one line per bug: its file name and
-  title. Read the record for its status; the index does not repeat it.
+  Index:
+  - B1-display-atomic-frame-size.md: tam_display_state_blank exceeds 4 KiB stack frame limit

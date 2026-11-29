@@ -42,7 +42,7 @@ typedef struct {
  * more may follow, -1 when the cap is reached (what fits is kept), and -2
  * when memory runs out. */
 static int capture_read(int fd, capture_t *c, size_t max) {
-    char chunk[16384];
+    char chunk[2048];
     ssize_t n = read(fd, chunk, sizeof(chunk));
     if (n == 0) return 0;
     if (n < 0) return (errno == EAGAIN || errno == EINTR) ? 1 : 0;

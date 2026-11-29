@@ -7,7 +7,9 @@
 #include <termios.h>
 
 /* tam_tty_t holds a struct sigaction, which is POSIX. */
-#if !defined(_POSIX_C_SOURCE) || _POSIX_C_SOURCE < 200809L
+#if !defined(_GNU_SOURCE) && \
+    (!defined(_POSIX_C_SOURCE) || _POSIX_C_SOURCE < 200809L) && \
+    (!defined(_XOPEN_SOURCE) || _XOPEN_SOURCE < 700)
 #error "tam_tty.h needs POSIX.1-2008: compile with -D_POSIX_C_SOURCE=200809L or -D_GNU_SOURCE"
 #endif
 

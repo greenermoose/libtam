@@ -673,6 +673,8 @@ static void test_tty_job_stop_and_restore(void)
     int master = open_pty(&slave);
     pid_t pid = fork();
     if (pid == 0) {
+        /* Own process group in the parent's session, as a shell gives a job. */
+        setpgid(0, 0);
         tam_tty_t t;
         tam_tty_open(&t, slave, slave);
         tam_tty_raw(&t, true);

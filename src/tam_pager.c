@@ -12,7 +12,6 @@
 #include <strings.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <sys/syscall.h>
 #include "tam_proc.h"
 #include "tam_internal.h"
 
@@ -328,21 +327,27 @@ int tam_uri_resolve_local(const char *base_path, const char *href,
     if (path_len == 0)
         return 0;
 
-    char decoded[4096];
-    if (!percent_decode_checked(raw, path_len, decoded, sizeof(decoded), NULL)) {
-        errno = ENAMETOOLONG;
+    enum { DECODED_CAP = 4096 };
+    char *decoded = malloc(DECODED_CAP);
+    if (!decoded)
         return -1;
+    int r = 0;
+    if (!percent_decode_checked(raw, path_len, decoded, DECODED_CAP, NULL)) {
+        errno = ENAMETOOLONG;
+        r = -1;
+        goto done;
     }
     if (decoded[0] == '\0')
-        return 0;
+        goto done;
 
     if (decoded[0] == '/') {
         if (strlen(decoded) >= path_cap) {
             errno = ENAMETOOLONG;
-            return -1;
+            r = -1;
+            goto done;
         }
         strcpy(path_out, decoded);
-        return 0;
+        goto done;
     }
 
     if (base_path && base_path[0] != '\0' &&
@@ -354,20 +359,27 @@ int tam_uri_resolve_local(const char *base_path, const char *href,
             size_t dec_len = strlen(decoded);
             if (dir_len + dec_len >= path_cap) {
                 errno = ENAMETOOLONG;
-                return -1;
+                r = -1;
+                goto done;
             }
             memcpy(path_out, base_path, dir_len);
             memcpy(path_out + dir_len, decoded, dec_len + 1);
-            return 0;
+            goto done;
         }
     }
 
     if (strlen(decoded) >= path_cap) {
         errno = ENAMETOOLONG;
-        return -1;
+        r = -1;
+        goto done;
     }
     strcpy(path_out, decoded);
-    return 0;
+done:;
+    int saved = errno;
+    free(decoded);
+    if (r < 0)
+        errno = saved;
+    return r;
 }
 
 size_t tam_uri_slugify(const char *text, size_t len, char *out, size_t cap)

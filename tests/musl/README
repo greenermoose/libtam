@@ -1,0 +1,46 @@
+MUSL CONTAINER BUILD AND TESTS
+
+Runs `make all test` inside a pinned Alpine Linux container using rootless
+Podman, testing libtam against real musl, Alpine's kernel headers, and
+fortify-headers without writing to the host checkout.
+
+IMAGE
+
+  Alpine Linux 3.23
+  Pinned digest:
+    docker.io/library/alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+
+PACKAGES INSTALLED IN THE IMAGE
+
+  build-base       GCC, musl-dev, make, binutils (including readelf)
+  linux-headers    Alpine Linux kernel headers
+  fortify-headers  _FORTIFY_SOURCE=3 wrappers for musl
+  dbus-dev         headers and library for libtam-portal.a tests
+  pkgconf          pkg-config for dbus-1
+
+HOW TO RUN
+
+  make test-musl
+
+Requirements:
+  - Rootless Podman (`extra/podman` on Arch) and configured `/etc/subuid` and
+    `/etc/subgid` ranges for the user. Never runs under Docker or as root.
+  - If `podman` is not installed, `make test-musl` prints a clear message
+    and exits non-zero; it is not part of plain `make test`.
+
+WHAT IT RUNS AND WHAT IT SKIPS
+
+  Runs:
+  - Full build of libtam.a, libtam-portal.a, and libtam-render.a with
+    `-O2 -D_FORTIFY_SOURCE=3 -Wframe-larger-than=4096`.
+  - All core, portal, render, OOM (`tests/oom.c`), and seeded fuzz
+    (`tests/fuzz.c`) test suites.
+  - `tests/check-headers.sh` (strict C17 and C23 standalone header checks).
+  - `tests/deps.sh` (`readelf -d` check that core/render test binaries link
+    only musl libc and any active sanitizer runtime).
+
+  Skips:
+  - AddressSanitizer (ASan): unsupported by Alpine's GCC on musl; ASan and
+    LSan run on Arch in `make test`.
+  - Experimental `libtam-display.a` and `libtam-display-session.a` suites
+    (need libdrm and libsystemd).

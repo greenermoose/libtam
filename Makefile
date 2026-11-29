@@ -8,7 +8,10 @@
 
 DBUS_CFLAGS ?= $(shell pkg-config --cflags dbus-1)
 
-CFLAGS ?= -O2 -Wall -Wextra -Wpedantic
+CFLAGS ?= -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -Wall -Wextra -Wpedantic
+# Keep stack frames under 4 KiB for musl's 128 KiB default thread stack
+# (applied to libtam.a, libtam-portal.a, and libtam-render.a).
+FRAME_FLAGS = -Wframe-larger-than=4096
 # Debug information names source files relative to the source tree, not
 # the directory it was built in, so builds in different places are identical.
 override CFLAGS += -g -fPIC -Iinclude -ffile-prefix-map=$(CURDIR)=.
@@ -64,6 +67,9 @@ PORTAL_TEST_BIN = build/test_tam_portal
 CULTIVAR_TEST_BIN = build/test_tam_cultivar
 TERMINAL_TEST_BIN = build/test_tam_terminal
 PRIMITIVES_TEST_BIN = build/test_tam_primitives
+OOM_TEST_BIN = build/test_oom
+FUZZ_TEST_BIN = build/test_fuzz
+OOM_WRAPS = malloc calloc realloc strdup strndup
 # libtam-render.a: tam-view's document source, layout and renderers. It
 # needs only libtam.a, so it is built and installed by default.
 RENDER_SRCS = src/render/source.c src/render/layout.c src/render/render.c \
@@ -75,16 +81,16 @@ RENDER_TEST_BIN = build/test_tam_render
 RENDER_LAYOUT_TEST_BIN = build/test_tam_render_layout
 DISPLAY_SRCS = src/tam_display_discovery.c src/tam_display_kms.c src/tam_display_plan.c src/tam_display_fbcon.c src/tam_vt.c src/tam_display_access.c src/tam_display_restore.c src/tam_display_atomic.c
 DISPLAY_OBJS = $(patsubst src/%.c,build/display/%.o,$(DISPLAY_SRCS))
-SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd)
-SESSION_LIBS ?= $(shell pkg-config --libs libsystemd)
+SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
+SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
-DISPLAY_CFLAGS ?= $(shell pkg-config --cflags-only-I libdrm)
+DISPLAY_CFLAGS ?= $(shell pkg-config --cflags-only-I libdrm 2>/dev/null)
 DISPLAY_VERSION := $(shell sed -n 's/^\#define TAM_DISPLAY_API_VERSION "\(.*\)"$$/\1/p' include/tam_display.h)
 DISPLAY_LIB = build/libtam-display.a
 DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
-SAN_FLAGS = -fsanitize=address,undefined -fno-omit-frame-pointer
+SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
-.PHONY: all core portal render display test test-display test-terminal clean install install-core install-portal install-render install-display uninstall uninstall-core uninstall-portal uninstall-render uninstall-display FORCE
+.PHONY: all core portal render display test test-musl test-display test-terminal clean install install-core install-portal install-render install-display uninstall uninstall-core uninstall-portal uninstall-render uninstall-display FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(RENDER_LIB)
 core: $(CORE_LIB)
@@ -142,10 +148,10 @@ build:
 	mkdir -p build
 
 build/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.flags | build
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) -c $< -o $@
 
 build/tam_portal.o: src/tam_portal.c include/tam.h include/tam_portal.h build/.flags | build
-	$(CC) $(CFLAGS) $(DBUS_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -c $< -o $@
 
 $(CORE_LIB): $(OBJS)
 	rm -f $@
@@ -159,7 +165,7 @@ build/render:
 	mkdir -p $@
 
 build/render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h build/.flags | build/render
-	$(CC) $(CFLAGS) $(RENDER_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) -c $< -o $@
 
 $(RENDER_LIB): $(RENDER_OBJS)
 	rm -f $@
@@ -167,35 +173,47 @@ $(RENDER_LIB): $(RENDER_OBJS)
 
 # The renderer and the whole core, built with sanitizers.
 $(RENDER_TEST_BIN): tests/test_render.c $(RENDER_SRCS) $(SRCS) $(wildcard include/*.h) src/render/render_internal.h | build
-	$(CC) $(CFLAGS) $(RENDER_CFLAGS) -fsanitize=address,undefined tests/test_render.c $(RENDER_SRCS) $(SRCS) -o $@
+	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/test_render.c $(RENDER_SRCS) $(SRCS) -o $@
 
 $(RENDER_LAYOUT_TEST_BIN): tests/test_render_layout.c $(RENDER_SRCS) $(SRCS) $(wildcard include/*.h) src/render/render_internal.h | build
-	$(CC) $(CFLAGS) $(RENDER_CFLAGS) -fsanitize=address,undefined tests/test_render_layout.c $(RENDER_SRCS) $(SRCS) -o $@
+	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/test_render_layout.c $(RENDER_SRCS) $(SRCS) -o $@
 
 $(TEST_BIN): tests/test_tam.c include/tam.h $(CORE_LIB)
-	$(CC) $(CFLAGS) -fsanitize=address,undefined tests/test_tam.c $(CORE_LIB) -o $@
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_tam.c $(CORE_LIB) -o $@
 
 $(FILES_TEST_BIN): tests/test_tam_files.c include/tam.h $(CORE_LIB)
-	$(CC) $(CFLAGS) -fsanitize=address,undefined tests/test_tam_files.c $(CORE_LIB) -o $@
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_tam_files.c $(CORE_LIB) -o $@
 
 $(PORTAL_TEST_BIN): tests/test_tam_portal.c include/tam_portal.h $(PORTAL_LIB) $(CORE_LIB)
-	$(CC) $(CFLAGS) $(DBUS_CFLAGS) -fsanitize=address,undefined tests/test_tam_portal.c \
+	$(CC) $(CFLAGS) $(DBUS_CFLAGS) $(SAN_FLAGS) tests/test_tam_portal.c \
 		$(PORTAL_LIB) $(CORE_LIB) -o $@ $(shell pkg-config --libs dbus-1)
 
 $(CULTIVAR_TEST_BIN): tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c include/tam.h | build
-	$(CC) $(CFLAGS) -fsanitize=address,undefined tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c -o $@
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c -o $@
 
 $(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c | build
-	$(CC) $(CFLAGS) -fsanitize=address,undefined tests/test_terminal.c src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_version.c -o $@
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_version.c -o $@
 
 test-terminal: $(TERMINAL_TEST_BIN)
 	./$(TERMINAL_TEST_BIN)
 
 # The whole core, built with sanitizers, behind the 0.11.0 primitives' tests.
 $(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
-	$(CC) $(CFLAGS) -fsanitize=address,undefined tests/test_primitives.c $(SRCS) -o $@
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_primitives.c $(SRCS) -o $@
 
-test: $(TEST_BIN) $(FILES_TEST_BIN) $(PORTAL_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) $(PRIMITIVES_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN)
+# OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
+$(OOM_TEST_BIN): tests/oom.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SRCS) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
+
+# Seeded mutation fuzz driver for core parsers (also runnable under AFL++).
+$(FUZZ_TEST_BIN): tests/fuzz.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SRCS) -o $@
+
+CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
+                 $(PRIMITIVES_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) \
+                 $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
+
+test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(TEST_BIN)
 	./$(FILES_TEST_BIN)
 	./$(PORTAL_TEST_BIN)
@@ -204,7 +222,21 @@ test: $(TEST_BIN) $(FILES_TEST_BIN) $(PORTAL_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TE
 	./$(PRIMITIVES_TEST_BIN)
 	./$(RENDER_LAYOUT_TEST_BIN)
 	./$(RENDER_TEST_BIN)
+	./$(OOM_TEST_BIN)
+	./$(FUZZ_TEST_BIN)
 	CC='$(CC)' sh tests/check-headers.sh $(DBUS_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS)
+	sh tests/deps.sh $(CORE_TEST_BINS)
+
+PODMAN ?= podman
+MUSL_IMAGE ?= libtam-musl:alpine-3.23
+
+test-musl:
+	@command -v $(PODMAN) >/dev/null 2>&1 || { \
+		echo "test-musl: $(PODMAN) not found; install extra/podman for rootless Alpine musl builds" >&2; \
+		exit 1; \
+	}
+	$(PODMAN) build -t $(MUSL_IMAGE) tests/musl
+	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(MUSL_IMAGE)
 
 clean:
 	rm -rf build

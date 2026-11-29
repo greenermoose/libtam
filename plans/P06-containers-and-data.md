@@ -1,6 +1,6 @@
 # P06: Containers, arenas, and structured data (0.19.x)
 
-- **Status:** in progress (0.19.0–0.19.1 landed 2026-11-29; 0.19.2 next)
+- **Status:** in progress (0.19.0–0.19.2 landed 2026-11-29; 0.19.3 next)
 - **Versions:** 0.19.0 to 0.19.3
 - **Roadmap phase:** PH06 (was PH05 / 0.18.x until Fred accepted the
   W20 order on 2026-11-28)
@@ -67,26 +67,30 @@ and calendar/time helpers without pulling in GLib or external parsers
     - Verified by `tests/test_map.c` (official SipHash-1-3 test vectors,
       fixed-seed collision chains across wraparound, resizes, churn) and
       `tests/oom.c`.
-- **0.19.2: Bounded JSON pull reader (`tam_json.h`)**
-  - The shape is decided: a pull reader (pdjson's model) first, and a DOM
-    only if callers later show they want one, built on `tam_arena`.
-    - `tam_json_next` returns the next event (object/array start and end,
-      key, string, number, true, false, null, end, error).
-    - `tam_json_skip` skips the current value.
-    - String values are unescaped into a caller buffer or the arena.
-    - Numbers come back as their validated text, for `tam_parse_i64` or
-      `tam_parse_f64`, never as a `double` through `strtod`.
-  - **Limits.** The depth cap is set at open time (default 64), with
-    nesting tracked in a bitset; the input is a bounded buffer (read it
-    with `tam_fs_read` or `tam_fd_read_all`).
-  - **Validation.** Strict UTF-8, including escaped surrogate pairs.
-  - **Errors.** A stack-allocated error struct (`line`, `offset`,
-    `reason`).
-  - **JSONC.** An opt-in flag accepts `//` and `/* */` comments and
-    trailing commas, for Tamlinux's `.jsonc` configuration. Strict JSON
-    is the default.
-  - Pairs with `tam_str_cat_json*` for `fred.weather`, `fred.tides`,
-    `fred.agents`, `pending.json`, and IPC.
+- **0.19.2: Bounded JSON pull reader (`tam_json.h`)** — **Done (2026-11-29, W31)**
+  - Added `include/tam_json.h` and `src/tam_json.c` (separate `.o` in
+    `libtam.a`, included by `tam.h`):
+    - Stack-allocated, zero-allocation pull reader (`tam_json_t`) over a
+      bounded in-memory buffer with `tam_json_init`, `tam_json_next`,
+      `tam_json_skip`, `tam_json_depth`, `tam_json_error`, `tam_json_raw`,
+      `tam_json_has_escapes`, `tam_json_string_buf`, `tam_json_string_arena`,
+      `tam_json_string_dup`, `tam_json_string_eq`, `tam_json_string_eq_cstr`,
+      and locale-independent `tam_json_i64` / `tam_json_u64` / `tam_json_f64`
+      delegating to `tam_parse_sv_*`.
+    - Mandatory depth cap set at init (default `64`, ceiling `256`), tracked
+      in a 32-byte bitset (`uint64_t stack_[4]`) with zero recursion.
+    - Strict RFC 8259 JSON and strict RFC 3629 UTF-8 + escaped surrogate-pair
+      validation by default; opt-in `TAM_JSON_COMMENTS`,
+      `TAM_JSON_TRAILING_COMMA`, and `TAM_JSON_JSONC`.
+    - Checked in all 318 JSONTestSuite files under
+      `tests/data/json-test-suite/` (recorded in `UPSTREAM.md` and
+      `COPYRIGHT`, MIT): verified all 95 `y_` accept, all 188 `n_` reject,
+      and all 35 `i_` match recorded decisions (10 `i_number_*` accept; 23
+      invalid-UTF-8/surrogate/UTF-16/Latin-1 string/key files,
+      `i_structure_500_nested_arrays.json`, and
+      `i_structure_UTF-8_BOM_empty_object.json` reject).
+    - Verified by `tests/test_json.c`, `tests/oom.c` (`case_json_strings`),
+      and `tests/fuzz.c` (`fuzz_json` + `tests/fuzz-corpus/json/`).
   - Consumer follow-ups: replace tam-keys' `src/json.c` (251 lines) and
     tam-edit's JSON5 pair parser (`src/config.c`), one slice each.
 - **0.19.3: Time and calendar helpers (`tam_time.h`)**

@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-29, with W30
+Updated: 2026-11-29, with W31
 
 
 STATE
 
-  Version 0.19.1 on branch dev (the VERSION file is the version's source
+  Version 0.19.2 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -17,8 +17,26 @@ STATE
 
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), and PH05 (P05, 0.18.0-0.18.2)
-  are done; PH06 (P06, 0.19.x) is in progress with 0.19.0-0.19.1 done and
-  0.19.2 next:
+  are done; PH06 (P06, 0.19.x) is in progress with 0.19.0-0.19.2 done and
+  0.19.3 next:
+  - 0.19.2 (W31) landed the bounded, non-recursive JSON pull reader
+    (include/tam_json.h, src/tam_json.c, separate .o in libtam.a, included
+    by tam.h): stack-allocated tam_json_t over an in-memory buffer with
+    bitset-tracked mandatory depth cap (default 64, ceiling 256), strict
+    RFC 8259 + strict UTF-8 and surrogate-pair validation by default,
+    opt-in JSONC flags (TAM_JSON_COMMENTS, TAM_JSON_TRAILING_COMMA,
+    TAM_JSON_JSONC), validated raw number slices paired with locale-
+    independent tam_json_{i64,u64,f64} (delegating to tam_parse_sv_*),
+    stack-allocated error struct (line, offset, reason), tam_json_skip,
+    and string unescaping into caller buffers, arenas, heap copies, or
+    zero-allocation equality checks. Checked in all 318 JSONTestSuite
+    files (tests/data/json-test-suite/, MIT recorded in UPSTREAM.md and
+    COPYRIGHT). Verified with tests/test_json.c (95 y_ accept, 188 n_
+    reject, 35 i_ matching recorded decisions), tests/oom.c (143 OOM
+    injection points on Arch glibc, 142 on Alpine musl), tests/fuzz.c
+    (7 targets including fuzz_json + tests/fuzz-corpus/json/), display/
+    session suites, C17+C23 headers, libc-only deps.sh, Alpine 3.23.8
+    musl (UBSan), and make install to ~/.local.
   - 0.19.1 (W30) landed the overflow-checked dynamic array
     (include/tam_vec.h, src/tam_vec.c) and SipHash-1-3 keyed open-addressing
     hash map (include/tam_map.h, src/tam_map.c), both as separate .o files
@@ -137,22 +155,24 @@ STATE
 
 NEXT
 
-  1. PH06 / P06 0.19.2: bounded JSON pull reader (tam_json) with depth cap,
-     opt-in JSONC, and JSONTestSuite acceptance.
+  1. PH06 / P06 0.19.3: time and calendar helpers (tam_time: integer
+     civil-date math on int64_t day counts, strict RFC 3339 parse/format,
+     and process-zone local time).
   2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
   3. Remaining P01 follow-up outside libtam: tam-open moves onto libtam;
      tam-atom migration onto tam_loop (proof branch tam-loop-proof ready).
-  4. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
-     repository).
-  5. Remaining PH06 / P06 (0.19.3), then PH07 / P07, as planned.
+  4. Consumer migrations onto tam_parse.h (recorded in P04) and tam_json.h
+     (tam-keys, tam-edit, recorded in P06), one slice per repository.
+  5. PH07 / P07 (0.20.x-1.0.0 API audit, man3 pages, and 1.0 freeze), as
+     planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.19.1 (tam_vec and tam_map), then word to
-    start PH06 / P06 0.19.2 (tam_json).
+  - Review and acceptance of 0.19.2 (tam_json), then word to start
+    PH06 / P06 0.19.3 (tam_time).
 
 
 WATCH OUT

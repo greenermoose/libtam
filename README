@@ -56,6 +56,15 @@ CAPABILITIES & MODULES
   seeded from tam_random_bytes() (or explicit seed for deterministic tests),
   using binary-safe tam_sv_t keys copied on insert plus _cstr wrappers.
 
+  Module: tam_json
+  Header / Symbol: tam_json_*, TAM_JSON_* in <tam_json.h>
+  Description: Bounded, non-recursive JSON pull reader over an in-memory
+  buffer with a mandatory bitset-tracked depth cap (default 64, ceiling 256),
+  strict RFC 8259 + UTF-8/surrogate-pair validation by default, opt-in JSONC
+  comments and trailing commas, validated raw number slices paired with
+  tam_parse_sv_* helpers, stack-allocated error reporting, and string
+  unescaping into caller buffers, arenas, or heap copies.
+
   Module: tam_exec
   Header / Symbol: tam_exec, tam_exec_opts, tam_exec_start, tam_exec_finish
   Description: Subprocess execution without a shell: a wall-clock deadline,

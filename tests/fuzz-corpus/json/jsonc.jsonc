@@ -1,0 +1,7 @@
+// leading line comment
+{
+  /* multi-line
+     block comment */
+  "a": [1, 2, 3,], // trailing comma in array
+  "b": { "x": -0.5e-10, }, // trailing comma in object
+}

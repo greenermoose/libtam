@@ -800,6 +800,59 @@ static int case_map_growth(void *ctx) {
     return 1;
 }
 
+static int case_json_strings(void *ctx) {
+    (void)ctx;
+    const char *doc =
+        "{\"plain\":\"hello world\",\"escaped\":\"line1\\n\\u0041\\uD834\\uDD1E\"}";
+    tam_arena_t *a = tam_arena_new(64);
+    if (!a) {
+        assert(errno == ENOMEM);
+        return 0;
+    }
+
+    tam_json_t j;
+    assert(tam_json_init(&j, doc, strlen(doc), NULL) == 0);
+    assert(tam_json_next(&j) == TAM_JSON_OBJECT_START);
+
+    for (int i = 0; i < 2; i++) {
+        assert(tam_json_next(&j) == TAM_JSON_KEY);
+        tam_sv_t ksv = TAM_SV_LIT("untouched");
+        if (tam_json_string_arena(&j, a, &ksv) < 0) {
+            assert(errno == ENOMEM);
+            assert(tam_sv_eq(ksv, TAM_SV_LIT("untouched")));
+            oom_disarm();
+            tam_arena_free(a);
+            return 0;
+        }
+
+        assert(tam_json_next(&j) == TAM_JSON_STRING);
+        size_t dlen = 0;
+        char *dup = tam_json_string_dup(&j, &dlen);
+        if (!dup) {
+            assert(errno == ENOMEM);
+            oom_disarm();
+            tam_arena_free(a);
+            return 0;
+        }
+        free(dup);
+
+        tam_sv_t vsv = TAM_SV_LIT("untouched");
+        if (tam_json_string_arena(&j, a, &vsv) < 0) {
+            assert(errno == ENOMEM);
+            assert(tam_sv_eq(vsv, TAM_SV_LIT("untouched")));
+            oom_disarm();
+            tam_arena_free(a);
+            return 0;
+        }
+    }
+
+    assert(tam_json_next(&j) == TAM_JSON_OBJECT_END);
+    assert(tam_json_next(&j) == TAM_JSON_END);
+    oom_disarm();
+    tam_arena_free(a);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -859,6 +912,7 @@ int main(void) {
     run_oom_case("tam_arena_growth", case_arena_growth, NULL);
     run_oom_case("tam_vec_growth", case_vec_growth, NULL);
     run_oom_case("tam_map_growth", case_map_growth, NULL);
+    run_oom_case("tam_json_strings", case_json_strings, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

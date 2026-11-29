@@ -5,7 +5,7 @@
  * a bounded number of rounds with a fixed seed.
  *
  * Single-file mode (for manual AFL++ runs):
- *   ./build/test_fuzz --target=ini|rec|key|b64|parse <input-file>
+ *   ./build/test_fuzz --target=ini|rec|key|b64|parse|uni|json <input-file>
  */
 #include "tam.h"
 #include "tam_key.h"
@@ -188,6 +188,69 @@ static void fuzz_uni(const uint8_t *data, size_t len) {
     }
 }
 
+static void fuzz_json_one(const uint8_t *data, size_t len, unsigned flags,
+                          bool use_skip) {
+    tam_json_t j;
+    tam_json_opts_t opts = { .flags = flags, .max_depth = 32u };
+    assert(tam_json_init(&j, (const char *)data, len, &opts) == 0);
+
+    size_t steps = 0;
+    for (;;) {
+        tam_json_type_t ev = tam_json_next(&j);
+        steps++;
+        assert(steps <= len + 8u);
+        if (ev == TAM_JSON_END) {
+            assert(tam_json_depth(&j) == 0u);
+            assert(tam_json_error(&j).reason == NULL);
+            assert(tam_json_next(&j) == TAM_JSON_END);
+            break;
+        }
+        if (ev == TAM_JSON_ERROR) {
+            assert(tam_json_error(&j).reason != NULL);
+            assert(tam_json_error(&j).line >= 1u);
+            assert(tam_json_error(&j).offset <= len);
+            assert(tam_json_next(&j) == TAM_JSON_ERROR);
+            break;
+        }
+        if (ev == TAM_JSON_KEY || ev == TAM_JSON_STRING) {
+            size_t decoded_len = 0;
+            assert(tam_json_string_buf(&j, NULL, 0u, &decoded_len) == 0);
+            char small[64];
+            int rc = tam_json_string_buf(&j, small, sizeof small, &decoded_len);
+            if (rc == 0) {
+                assert(decoded_len < sizeof small);
+                assert(tam_json_string_eq(&j, tam_sv_from_parts(small, decoded_len)));
+            } else {
+                assert(errno == ENOBUFS);
+            }
+            if (use_skip && ev == TAM_JSON_KEY && (steps & 1u)) {
+                if (tam_json_skip(&j) < 0) {
+                    assert(tam_json_error(&j).reason != NULL);
+                    break;
+                }
+            }
+        } else if (ev == TAM_JSON_NUMBER) {
+            int64_t iv = 0;
+            uint64_t uv = 0;
+            double dv = 0.0;
+            (void)tam_json_i64(&j, &iv);
+            (void)tam_json_u64(&j, &uv);
+            (void)tam_json_f64(&j, &dv);
+        } else if (use_skip && (ev == TAM_JSON_OBJECT_START || ev == TAM_JSON_ARRAY_START) &&
+                   tam_json_depth(&j) >= 3u) {
+            if (tam_json_skip(&j) < 0) {
+                assert(tam_json_error(&j).reason != NULL);
+                break;
+            }
+        }
+    }
+}
+
+static void fuzz_json(const uint8_t *data, size_t len) {
+    fuzz_json_one(data, len, TAM_JSON_STRICT, false);
+    fuzz_json_one(data, len, TAM_JSON_JSONC, true);
+}
+
 typedef void (*target_fn)(const uint8_t *data, size_t len);
 
 /* --- Corpus & Mutation -------------------------------------------------- */
@@ -315,6 +378,7 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "b64") == 0) fuzz_b64((const uint8_t *)buf, len);
         else if (strcmp(t, "parse") == 0) fuzz_parse((const uint8_t *)buf, len);
         else if (strcmp(t, "uni") == 0) fuzz_uni((const uint8_t *)buf, len);
+        else if (strcmp(t, "json") == 0) fuzz_json((const uint8_t *)buf, len);
         else {
             fprintf(stderr, "fuzz: unknown target %s\n", t);
             free(buf);
@@ -331,7 +395,8 @@ int main(int argc, char **argv) {
     run_target("b64", fuzz_b64, rounds);
     run_target("parse", fuzz_parse, rounds);
     run_target("uni", fuzz_uni, rounds);
-    printf("fuzz: passed (%zu rounds x 6 targets, seed=0x%llx)\n",
+    run_target("json", fuzz_json, rounds);
+    printf("fuzz: passed (%zu rounds x 7 targets, seed=0x%llx)\n",
            rounds, (unsigned long long)DEFAULT_SEED);
     return 0;
 }

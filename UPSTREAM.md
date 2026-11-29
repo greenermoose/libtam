@@ -34,6 +34,18 @@ An idea taken without its code goes in `ideas/`, not here.
   offline test runs. No UCD files are downloaded at build or run time.
 - **Taken:** 2026-11-28
 
+## JSONTestSuite conformance test data
+
+- **Project:** JSONTestSuite (https://github.com/nst/JSONTestSuite)
+- **License:** MIT License
+- **Source:** `test_parsing/` (all 318 files: 95 `y_*.json`, 188 `n_*.json`,
+  35 `i_*.json`), at commit `1ef36fa`
+- **Here:** `tests/data/json-test-suite/`
+- **Changes:** Stored verbatim (normalized to mode `0644`) for offline
+  acceptance testing in `tests/test_json.c` across Arch glibc and Alpine
+  musl. No files are downloaded at build or run time.
+- **Taken:** 2026-11-29
+
 ## How to record a piece
 
 One section per piece, newest last:

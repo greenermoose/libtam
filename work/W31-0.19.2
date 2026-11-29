@@ -1,0 +1,87 @@
+W31 0.19.2: BOUNDED JSON PULL READER (TAM_JSON)
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W30
+
+
+GUIDANCE
+
+  Fred approved the PH06 / P06 0.19.2 implementation plan on 2026-11-29:
+  - Add bounded, non-recursive JSON pull reader (include/tam_json.h,
+    src/tam_json.c) with stack-allocated tam_json_t, bitset-tracked
+    mandatory depth cap (default 64, ceiling 256), strict RFC 8259 and
+    UTF-8/surrogate-pair validation by default, opt-in JSONC comments and
+    trailing commas, validated raw number slices paired with tam_parse_sv_*,
+    stack-allocated error struct, and string unescaping into caller buffers,
+    arenas, or heap copies.
+  - Check in all 318 JSONTestSuite conformance files (MIT, recorded in
+    UPSTREAM.md and COPYRIGHT) with recorded decisions for all 35 i_ files,
+    plus OOM harness and fuzz driver coverage.
+
+
+DONE
+
+  - Public header and core integration:
+    - include/tam_json.h: declared TAM_JSON_DEFAULT_DEPTH (64),
+      TAM_JSON_MAX_DEPTH (256), enum tam_json_flags (TAM_JSON_STRICT,
+      TAM_JSON_COMMENTS, TAM_JSON_TRAILING_COMMA, TAM_JSON_JSONC),
+      tam_json_opts_t, tam_json_type_t, tam_json_error_t, stack-allocated
+      tam_json_t, tam_json_init, tam_json_next, tam_json_skip,
+      tam_json_depth, tam_json_error, tam_json_raw, tam_json_has_escapes,
+      tam_json_string_buf, tam_json_string_arena, tam_json_string_dup,
+      tam_json_string_eq, tam_json_string_eq_cstr, and tam_json_{i64,u64,f64};
+      C17+C23 clean with no feature macros.
+    - include/tam.h: included tam_json.h and bumped version macros to 0.19.2.
+    - Makefile: added src/tam_json.c to SRCS, JSON_TEST_BIN (build/test_json)
+      to CORE_TEST_BINS and test, and include/tam_json.h to install-core and
+      uninstall-core.
+  - Implementation:
+    - src/tam_json.c: flat, non-recursive state machine with 32-byte bitset
+      nesting stack (uint64_t stack_[4]), strict RFC 8259 whitespace and
+      number grammar with immediate delimiter validation, strict RFC 3629
+      UTF-8 and escaped surrogate-pair validation, opt-in // and /* */
+      comments (with multiline line tracking) and trailing commas, iterative
+      tam_json_skip with full validation, fast-path unescaped strings,
+      embedded-NUL-safe decoding, and zero-allocation string equality.
+  - Tests, conformance data, and verification:
+    - tests/data/json-test-suite/: copied all 318 JSONTestSuite files
+      verbatim from commit 1ef36fa (MIT) and recorded in UPSTREAM.md and
+      COPYRIGHT.
+    - tests/test_json.c: unit tests (init validation, all event types,
+      number parsing, escapes/surrogates/embedded NULs, buf/arena/dup/eq,
+      tam_json_skip, depth caps 64 and 256, JSONC comments/trailing commas,
+      error line/offset accuracy, strict UTF-8 and prefix truncation) plus
+      full JSONTestSuite conformance (95 y_ accept, 188 n_ reject, 35 i_
+      verified against recorded decision table: 10 i_number_* accept; 23
+      invalid-UTF-8/surrogate/UTF-16/Latin-1 string/key files,
+      i_structure_500_nested_arrays.json, and
+      i_structure_UTF-8_BOM_empty_object.json reject).
+    - tests/oom.c: added case_json_strings exercising tam_json_string_arena
+      and tam_json_string_dup (143 OOM injection points on Arch glibc, 142
+      on Alpine musl, zero leaks).
+    - tests/fuzz.c and tests/fuzz-corpus/json/: added fuzz_json (strict +
+      JSONC + skip) and 4 seed files (2000 rounds x 7 targets).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, 0 warnings, C17+C23
+      headers, libc-only deps.sh), make test-display test-session, make
+      test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and
+      make install to ~/.local.
+  - Records:
+    - Updated VERSION (0.19.2), UPSTREAM.md, COPYRIGHT, README,
+      plans/P06-containers-and-data.md, ROADMAP.md, work/WHATNOW, and
+      work/W31-0.19.2.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.19.2 (PH06 / P06
+    tam_json).
+  - Next slice in libtam is PH06 / P06 0.19.3: time and calendar helpers
+    (tam_time: integer civil-date math, strict RFC 3339, local time).

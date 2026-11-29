@@ -93,3 +93,6 @@ IN THIS REPOSITORY
   - B1-display-atomic-frame-size.md: tam_display_state_blank exceeds 4 KiB stack frame limit
   - B2-child-stdio-closed-caller.md: programs get no stdout when the caller has closed fds 0-2
   - B3-child-reaped-elsewhere.md: a child reaped elsewhere loses its callback and gets a stray SIGKILL
+  - B4-render-quadratic-scans.md: the HTML, Markdown and Mermaid renderers take quadratic time
+  - B5-render-md-nesting-stack-overflow.md: nested Markdown links crash the renderer by stack overflow
+  - B6-render-html-nested-table-leak.md: a nested HTML table leaks and drops the outer table

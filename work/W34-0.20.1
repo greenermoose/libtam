@@ -70,6 +70,16 @@ DONE
     Arch glibc, Alpine musl and both Void builds, the same on 12
     repeated runs. make test, test-musl and test-distros pass.
 
+  - Review R4 (reviews/R4-modules-r3-skipped.md) at d499689 of every
+    module R3 left out, on Fred's "Review the modules R3 did not read".
+    Records only, no code change: B4 (quadratic HTML, Markdown and
+    Mermaid scans, measured), B5 (nested Markdown links overflow the
+    stack at about 1 MB, reproduced), B6 (nested HTML table leak,
+    reproduced under LeakSanitizer), plus portal, tam_key, logging and
+    smaller findings. An ad-hoc ASan/UBSan fuzz of tam_render_source and
+    row layout (20,000 rounds) found no memory errors and no raw control
+    bytes in any row.
+
 
 OOM COUNT
 
@@ -98,7 +108,8 @@ FAILED
 
 HANDOFF
 
-  - Ready for Fred's review and acceptance of libtam 0.20.1 and 0.20.2.
+  - Ready for Fred's review and acceptance of libtam 0.20.1 and 0.20.2,
+    and his word on fixing R4.
   - Next slice: PH07 / P07 0.20.3, man3 reference pages and examples.
   - R3 did not read render/, the display archives, tam_portal, tam_tty,
     tam_key, tam_pager, tam_uni, tam_parse, tam_path, tam_walk,

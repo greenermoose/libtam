@@ -68,3 +68,5 @@ IN THIS REPOSITORY
                                            C program at 0.9.1
     R3-new-modules-0.20.md                 the 0.18-0.19 modules and the
                                            exec paths at 0.20.0
+    R4-modules-r3-skipped.md               the modules R3 did not read, at
+                                           0.20.2

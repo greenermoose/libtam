@@ -209,13 +209,14 @@ STATE
 
 NEXT
 
-  1. PH07 / P07 0.20.3: man3 reference pages and runnable examples for
+  1. Fix review R4 (reviews/R4-modules-r3-skipped.md), on Fred's word:
+     first B5 (nested Markdown links crash the renderer), B4 (quadratic
+     renderer scans) and B6 (nested HTML table leak) with a renderer
+     fuzz target, then the portal findings, then tam_key (the Ctrl+\
+     change needs a matching tam-clam update), then the low items.
+  2. PH07 / P07 0.20.3: man3 reference pages and runnable examples for
      the core modules and the optional archives (libtam-render.a,
      libtam-portal.a).
-  2. Before the 1.0.0 freeze, review what R3 did not read: render/,
-     tam_portal, tam_tty, tam_key, tam_pager, tam_uni, tam_parse,
-     tam_path, tam_walk, tam_fs_tree, tam_ini, tam_b64, tam_sha256,
-     tam_rec.
   3. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
@@ -227,7 +228,9 @@ NEXT
 WAITING FOR FRED
 
   - Review and acceptance of 0.20.0 (W33, agy) and 0.20.1-0.20.2 (W34,
-    review R3 fixes), then word to start 0.20.3 (man3 pages).
+    review R3 fixes).
+  - Word on fixing review R4 before the man3 pages (0.20.3), and on
+    whether tam_log_info and tam_log_debug should move to stderr.
 
 WATCH OUT
 

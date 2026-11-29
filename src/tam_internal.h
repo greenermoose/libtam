@@ -183,7 +183,10 @@ static inline int tam__capture_drain(int fd, tam__capture_t *c, size_t max) {
             tam_add_overflow(need, (size_t)1, &need))
             return -2;
         if (need > c->cap) {
-            size_t cap = c->cap ? c->cap : 4096u;
+            /* Start at 4 KiB even when a placeholder buffer exists, so the
+             * number of reallocations does not depend on how the child's
+             * writes happen to be split across reads. */
+            size_t cap = c->cap < 4096u ? 4096u : c->cap;
             while (cap < need) {
                 if (tam_mul_overflow(cap, (size_t)2, &cap)) {
                     cap = need;

@@ -8,7 +8,7 @@ Updated: 2026-11-29, with W34
 
 STATE
 
-  Version 0.20.1 on branch dev (the VERSION file is the version's source
+  Version 0.20.2 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -18,7 +18,10 @@ STATE
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), PH05 (P05, 0.18.0-0.18.2),
   and PH06 (P06, 0.19.0-0.19.3) are done; PH07 (P07, 0.20.x-1.0.0) is in
-  progress (0.20.1 done; 0.20.2 man3 pages next):
+  progress (0.20.2 done; 0.20.3 man3 pages next):
+  - 0.20.2 (W34) starts exec output capture at 4 KiB, so tests/oom.c
+    reports a steady 139 points on every platform (it used to jitter by
+    one with pipe timing; see W34, OOM COUNT).
   - 0.20.1 (W34) fixed review R3 (reviews/R3-new-modules-0.20.md):
     - B2: programs lost their standard streams, or exec failures went
       unreported, when the caller had closed fds 0-2
@@ -206,7 +209,7 @@ STATE
 
 NEXT
 
-  1. PH07 / P07 0.20.2: man3 reference pages and runnable examples for
+  1. PH07 / P07 0.20.3: man3 reference pages and runnable examples for
      the core modules and the optional archives (libtam-render.a,
      libtam-portal.a).
   2. Before the 1.0.0 freeze, review what R3 did not read: render/,
@@ -223,8 +226,8 @@ NEXT
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.20.0 (W33, agy) and 0.20.1 (W34, review
-    R3 fixes), then word to start 0.20.2 (man3 pages).
+  - Review and acceptance of 0.20.0 (W33, agy) and 0.20.1-0.20.2 (W34,
+    review R3 fixes), then word to start 0.20.3 (man3 pages).
 
 WATCH OUT
 

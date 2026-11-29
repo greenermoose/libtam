@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.1` done 2026-11-29; `0.20.2` next)
+- **Status:** in progress (`0.20.2` done 2026-11-29; `0.20.3` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -46,7 +46,11 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     `tam_arena_rewind` mark contract.
   - One copy each of the exec plumbing (`src/tam_internal.h`), the
     monotonic clock, the JSON container close and the loop table growth.
-- **0.20.2: Documentation and `man3` pages**
+- **0.20.2: Steady exec capture growth** — **Done (2026-11-29, W34)**
+  - Exec output capture starts at 4 KiB in both paths, so the async
+    path no longer reallocates more or less often with pipe timing and
+    `tests/oom.c` reports the same count on every run and platform.
+- **0.20.3: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
     `libtam-portal.a`).

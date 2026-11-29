@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.17.1` (branch `dev`)
-- **Progress:** 4 of 8 phases done, PH05 (`0.18.0`) next
+- **Current version:** `0.18.0` (branch `dev`)
+- **Progress:** 4 of 8 phases done, PH05 in progress (`0.18.1` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -20,7 +20,7 @@ Linux.
 | **PH02** | 0.9.2–0.15.2 | Tamlinux 0.7 refactor: core fixes, shared primitives, `libtam-render.a`, C17, consumer migrations, table wrap | [P01-0.7-refactor.md](plans/P01-0.7-refactor.md) | Done (2026-11-28) |
 | **PH03** | 0.16.x | Arch/Void/Alpine glibc+musl build matrix, fault-injection and fuzz harness, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | Done (2026-11-28) |
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
-| **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Planned |
+| **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | In progress (`0.18.0` done) |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Planned |
 | **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | Planned |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
@@ -101,7 +101,7 @@ Linux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.18.0** | Core `tam_loop` (`poll()` fd watches, monotonic timers, deferred jobs; `atom_loop`'s API with growable tables and an opaque struct) | Planned |
+| **0.18.0** | Core `tam_loop` (`poll()` fd watches, monotonic timers, deferred jobs; `atom_loop`'s API with growable tables and an opaque struct) | Done (2026-11-28) |
 | **0.18.1** | Signal watchers (`signalfd`), child watchers (`pidfd`), `tam_tty` coexistence, non-blocking `tam_exec_start` | Planned |
 | **0.18.2** | Bounded `inotify` watcher (`tam_watch`): rename-over updates, coalescing, overflow rescan | Planned |
 

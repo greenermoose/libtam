@@ -1,6 +1,6 @@
 # P05: Event loop and async system primitives (0.18.x)
 
-- **Status:** not started (planned; awaits Fred's word)
+- **Status:** in progress (0.18.0 done 2026-11-28, 0.18.1 next)
 - **Versions:** 0.18.0 to 0.18.2
 - **Roadmap phase:** PH05 (was PH04 / 0.17.x until Fred accepted the
   W20 order on 2026-11-28, which put Unicode text ahead of it)
@@ -42,12 +42,22 @@ These settle what the first draft left open (2026-11-28 review):
 
 ## Versions
 
-- **0.18.0: Core event loop (`tam_loop.h`)**
-  - Add the opaque loop with fd watches, one-shot and repeating timers on
-    the cached loop time, deferred jobs (the same function and data
-    queued twice run once), `run`, `iterate(timeout)` and `quit(code)`.
-  - Watching an fd that is already watched changes its events, as in
-    `atom_loop`.
+- **0.18.0: Core event loop (`tam_loop.h`)** — **Done (2026-11-28, W26)**
+  - Added opaque `tam_loop_t` (`tam_loop_new`/`tam_loop_free`), growable fd
+    watches, one-shot and repeating monotonic timers dispatched in `(due_ms,
+    seq)` order on the cached loop time, deduplicated and cancellable deferred
+    jobs (`tam_loop_defer`/`tam_loop_defer_cancel`), `run`/`iterate`/`quit`,
+    and outer-loop accessors (`tam_loop_quitting`, `tam_loop_exit_code`,
+    `tam_loop_reset_quit`, `tam_loop_now_ms`).
+  - Watching an fd that is already watched changes its events in place;
+    `POLLERR`/`POLLHUP`/`POLLNVAL` deliver `TAM_FD_ERROR`; `EINTR` retries
+    with remaining-deadline accounting; removal and table growth during
+    dispatch are safe (dead flags + fd generation numbers + post-dispatch
+    sweep).
+  - Verified with `tests/test_loop.c`, `tests/oom.c` (`case_loop_growth`),
+    Alpine 3.23 musl (`make test-musl`), and a `tam-atom` proof branch
+    (`tam-loop-proof`, commit `a0ca217`) with `src/loop/` removed passing both
+    `make test` and `make sanitize`.
 - **0.18.1: Signals, children, and non-blocking process runs**
   - `tam_loop_add_signal` backed by `signalfd`. Document the rules:
     - Block the signal with `sigprocmask` (or `pthread_sigmask`) before

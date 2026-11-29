@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-28, with W25
+Updated: 2026-11-28, with W26
 
 
 STATE
 
-  Version 0.17.1 on branch dev (the VERSION file is the version's source
+  Version 0.18.0 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -16,7 +16,17 @@ STATE
   libtam-display-session.a are experimental.
 
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
-  0.16.0-0.16.2), and PH04 (P08, 0.17.0-0.17.1) are done:
+  0.16.0-0.16.2), and PH04 (P08, 0.17.0-0.17.1) are done; PH05 (P05) is in
+  progress (0.18.0 done, 0.18.1 next):
+  - 0.18.0 (W26) landed the core poll() event loop (include/tam_loop.h,
+    src/tam_loop.c, included by tam.h): opaque tam_loop_t, growable fd-watch,
+    monotonic-timer, and deferred-job tables with strong OOM safety
+    (tests/oom.c), cached CLOCK_MONOTONIC time per iteration, due-order timer
+    dispatch, job deduplication and cancellation, safe self/cross removal and
+    growth during dispatch with fd-reuse generation guards, EINTR retry with
+    deadline accounting, and outer-loop accessors for tam-atom. Verified
+    under Arch glibc (ASan/UBSan), Alpine 3.23.8 musl (UBSan), and a tam-atom
+    proof branch (tam-loop-proof, commit a0ca217, src/loop/ removed).
   - 0.17.1 (W25) extended tools/gen-unicode and src/tam_uni_tables.h with
     Unicode 17.0.0 UAX #29 grapheme break properties (32,016 bytes;
     build/tam_uni.o 12,944 -> 47,608 bytes), added tam_uni_grapheme_break
@@ -73,22 +83,23 @@ STATE
 
 NEXT
 
-  1. PH05 / P05 0.18.0: core tam_loop (poll() fd watches, monotonic timers,
-     deferred jobs; promoted from tam-atom's atom_loop with growable tables
-     and an opaque struct).
-  2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
+  1. PH05 / P05 0.18.1: signal watchers (signalfd), child watchers (pidfd),
+     tam_tty coexistence, and non-blocking tam_exec_start / tam_exec_finish.
+  2. PH05 / P05 0.18.2: bounded inotify filesystem watcher (tam_watch.h).
+  3. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
-  3. Remaining P01 follow-up outside libtam: tam-open moves onto libtam.
-  4. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
+  4. Remaining P01 follow-up outside libtam: tam-open moves onto libtam;
+     tam-atom migration onto tam_loop (proof branch tam-loop-proof ready).
+  5. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
      repository).
-  5. PH06 / P06, then PH07 / P07, as planned.
+  6. PH06 / P06, then PH07 / P07, as planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.17.1 (completing PH04 / P08), then word to
-    start PH05 / P05 0.18.0 (event loop) or a consumer migration slice.
+  - Review and acceptance of 0.18.0 (and timing of landing tam-atom's
+    tam-loop-proof branch), then word to start PH05 / P05 0.18.1.
 
 
 WATCH OUT

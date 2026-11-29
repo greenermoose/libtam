@@ -1,0 +1,80 @@
+W26 0.18.0: CORE POLL() EVENT LOOP (TAM_LOOP)
+
+Date: 2026-11-28
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W25
+
+
+GUIDANCE
+
+  Fred approved the PH05 / P05 0.18.0 implementation plan on 2026-11-28:
+  - Promote tam-atom's poll() loop into libtam as an opaque tam_loop_t
+    (include/tam_loop.h, src/tam_loop.c, included by tam.h) with growable
+    tables, explicit ENOMEM returns, cached CLOCK_MONOTONIC time per
+    iteration, due-order timer dispatch, deferred-job deduplication and
+    cancellation, and safe removal/growth during dispatch.
+  - Add opaque outer-loop accessors (tam_loop_quitting, tam_loop_exit_code,
+    tam_loop_reset_quit) so tam-atom's atom_run() can keep flushing Wayland
+    before each iterate() call.
+  - Follow libtam's POSIX error convention on tam_loop_timer() (-1 with errno
+    on error; tam_loop_timer_cancel ignores id <= 0).
+  - Verify tam-atom's src/loop/ replacement on a local proof branch
+    (tam-loop-proof) in a temporary worktree without touching tam-atom's dev
+    checkout.
+
+
+DONE
+
+  - Public API and implementation:
+    - include/tam_loop.h: standalone C17+C23-clean header (<stdbool.h>,
+      <stdint.h> only) declaring tam_loop_t, TAM_FD_READ/WRITE/ERROR,
+      tam_loop_new/free, watch/unwatch, timer/timer_cancel, defer/defer_cancel,
+      iterate/run/quit, quitting/exit_code/reset_quit, and tam_loop_now_ms.
+    - include/tam.h: bumped to 0.18.0 and included tam_loop.h.
+    - src/tam_loop.c: zero-allocation dispatch (scratch pollfd, generation,
+      due-timer order, and job-run buffers grow alongside owning tables using
+      tam_chk.h checked math and allocate-new-then-swap for strong OOM safety),
+      EINTR retry with remaining-deadline accounting, POLLERR/POLLHUP/POLLNVAL
+      mapped to TAM_FD_ERROR, (due_ms, seq) due-order timer sort, 8-round
+      deferred job bound, fd generation guard against same-iteration fd reuse,
+      and post-dispatch dead-entry sweep.
+    - Makefile: added src/tam_loop.c, build/test_loop (in CORE_TEST_BINS and
+      test), and include/tam_loop.h in install-core/uninstall-core.
+  - Tests and verification:
+    - tests/test_loop.c: lifecycle, EINVAL checks, read/write/modify/POLLHUP/
+      POLLNVAL/unwatch, due-order and tie-broken timers, 0ms non-repeat guard,
+      cached tam_loop_now_ms stability, job dedup/cancel/8-round bound,
+      self- and cross-removal + fd-reuse generation guard + growth during
+      dispatch, >32 entries growth, SIGALRM EINTR retry, run/quit/outer-loop
+      accessors, and zero idle CPU check.
+    - tests/oom.c: added case_loop_growth covering tam_loop_new and table
+      growth across watch/timer/defer (53 total OOM failure points verified).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, C17+C23 headers,
+      libc-only deps.sh), make test-display test-session, make test-musl
+      (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and make install
+      to ~/.local.
+    - tam-atom proof: created local branch tam-loop-proof (commit a0ca217) in
+      a temporary worktree, deleted src/loop/loop.c, wired include/atom/loop.h
+      and src/ui/app.c onto libtam 0.18.0's tam_loop, verified make test and
+      make sanitize (all 9 test binaries + deps.sh, 0 warnings), and removed
+      the temporary worktree (tam-atom dev untouched).
+  - Records:
+    - Updated VERSION (0.18.0), README, plans/P05-event-loop.md, ROADMAP.md,
+      work/WHATNOW, and work/W26-0.18.0.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.18.0 (PH05 / P05
+    0.18.0 done; tam-atom proof branch tam-loop-proof at a0ca217 ready for
+    inspection).
+  - Next slice in libtam is PH05 / P05 0.18.1: signal watchers (signalfd),
+    child watchers (pidfd), tam_tty coexistence, and non-blocking
+    tam_exec_start / tam_exec_finish.

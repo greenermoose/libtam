@@ -391,6 +391,74 @@ static int case_parse_f64_long(void *ctx) {
     return 1;
 }
 
+/* --- tam_loop growth (0.18.0) ------------------------------------------- */
+
+static void oom_fd_cb(int fd, unsigned ev, void *data) {
+    (void)fd;
+    (void)ev;
+    (*(int *)data)++;
+}
+
+static bool oom_timer_cb(void *data) {
+    (*(int *)data)++;
+    return false;
+}
+
+static void oom_job_cb(void *data) {
+    (*(int *)data)++;
+}
+
+static int case_loop_growth(void *ctx) {
+    (void)ctx;
+    tam_loop_t *l = tam_loop_new();
+    if (!l) {
+        assert(errno == ENOMEM);
+        return 0;
+    }
+
+    int fd_hits = 0;
+    /* Grow fd table from 0 -> 8 -> 16. */
+    for (int i = 0; i < 12; i++) {
+        if (tam_loop_watch(l, i, TAM_FD_READ, oom_fd_cb, &fd_hits) != 0) {
+            assert(errno == ENOMEM);
+            /* Existing watches must still be cleanly unwatchable. */
+            for (int j = 0; j < i; j++) tam_loop_unwatch(l, j);
+            tam_loop_free(l);
+            return 0;
+        }
+    }
+
+    int timer_hits = 0;
+    /* Grow timer table from 0 -> 8 -> 16. */
+    for (int i = 0; i < 12; i++) {
+        if (tam_loop_timer(l, 0, oom_timer_cb, &timer_hits) < 0) {
+            assert(errno == ENOMEM);
+            tam_loop_free(l);
+            return 0;
+        }
+    }
+
+    int job_hits[12];
+    memset(job_hits, 0, sizeof(job_hits));
+    /* Grow job table from 0 -> 8 -> 16. */
+    for (int i = 0; i < 12; i++) {
+        if (tam_loop_defer(l, oom_job_cb, &job_hits[i]) != 0) {
+            assert(errno == ENOMEM);
+            tam_loop_free(l);
+            return 0;
+        }
+    }
+
+    /* Cleanly remove watches and run one zero-allocation dispatch pass. */
+    for (int i = 0; i < 12; i++) tam_loop_unwatch(l, i);
+    assert(tam_loop_iterate(l, 0) == 0);
+    assert(timer_hits == 12);
+    for (int i = 0; i < 12; i++) assert(job_hits[i] == 1);
+
+    tam_loop_free(l);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -437,6 +505,7 @@ int main(void) {
     run_oom_case("tam_uri_resolve_local", case_uri_resolve, NULL);
     run_oom_case("tam_reallocarray", case_reallocarray, NULL);
     run_oom_case("tam_parse_f64_long", case_parse_f64_long, NULL);
+    run_oom_case("tam_loop_growth", case_loop_growth, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

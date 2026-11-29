@@ -83,6 +83,13 @@ CAPABILITIES & MODULES
   Description: Writing a whole buffer, reading one trimmed line of a sysfs or
   /proc attribute without cutting it short, and the monotonic clock.
 
+  Module: tam_loop
+  Header / Symbol: tam_loop_* in <tam_loop.h>
+  Description: Zero-idle-CPU, libc-only poll() event loop with an opaque
+  handle, growable fd-watch, monotonic-timer, and deferred-job tables,
+  due-order timer dispatch, job deduplication/cancellation, and safe removal
+  during dispatch.
+
   Module: tam_sock
   Header / Symbol: tam_sock_* in <tam_sock.h>
   Description: A program's local control socket: a listener that replaces

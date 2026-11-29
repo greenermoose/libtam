@@ -1,0 +1,16 @@
+#!/bin/sh
+# Generate or verify src/tam_uni_tables.h from pinned UCD files.
+# Compiles tools/gen-unicode.c into a temporary binary so the source tree
+# stays clean and no extra build tool is required.
+#
+#   tools/gen-unicode <ucd-dir> [src/tam_uni_tables.h]
+#   tools/gen-unicode --check <ucd-dir> [src/tam_uni_tables.h]
+set -eu
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+src="$here/tools/gen-unicode.c"
+tmp=$(mktemp "${TMPDIR:-/tmp}/libtam-gen-unicode.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM
+
+"${CC:-cc}" -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror "$src" -o "$tmp"
+"$tmp" "$@"

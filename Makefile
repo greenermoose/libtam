@@ -71,6 +71,7 @@ TERMINAL_TEST_BIN = build/test_tam_terminal
 PRIMITIVES_TEST_BIN = build/test_tam_primitives
 CHK_TEST_BIN = build/test_chk
 PARSE_TEST_BIN = build/test_parse
+UNI_TEST_BIN = build/test_uni
 OOM_TEST_BIN = build/test_oom
 FUZZ_TEST_BIN = build/test_fuzz
 OOM_WRAPS = malloc calloc realloc strdup strndup
@@ -154,6 +155,8 @@ build:
 build/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.flags | build
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) -c $< -o $@
 
+build/tam_uni.o: src/tam_uni_tables.h
+
 build/tam_portal.o: src/tam_portal.c include/tam.h include/tam_portal.h build/.flags | build
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -c $< -o $@
 
@@ -195,7 +198,7 @@ $(PORTAL_TEST_BIN): tests/test_tam_portal.c include/tam_portal.h $(PORTAL_LIB) $
 $(CULTIVAR_TEST_BIN): tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c include/tam.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c -o $@
 
-$(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c | build
+$(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) src/tam_uni.c src/tam_uni_tables.h src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c src/tam_version.c -o $@
 
 test-terminal: $(TERMINAL_TEST_BIN)
@@ -213,6 +216,10 @@ $(CHK_TEST_BIN): tests/test_chk.c src/tam_chk.c include/tam_chk.h | build
 $(PARSE_TEST_BIN): tests/test_parse.c src/tam_parse.c include/tam_parse.h include/tam_chk.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_parse.c src/tam_parse.c -o $@
 
+# Locale- and libc-independent Unicode width tests.
+$(UNI_TEST_BIN): tests/test_uni.c src/tam_uni.c src/tam_uni_tables.h include/tam_uni.h | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_uni.c src/tam_uni.c -o $@
+
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
 $(OOM_TEST_BIN): tests/oom.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SRCS) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -222,8 +229,8 @@ $(FUZZ_TEST_BIN): tests/fuzz.c $(SRCS) $(wildcard include/*.h) src/tam_internal.
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SRCS) -o $@
 
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
-                 $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(RENDER_TEST_BIN) \
-                 $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
+                 $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) \
+                 $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(TEST_BIN)
@@ -234,6 +241,7 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(PRIMITIVES_TEST_BIN)
 	./$(CHK_TEST_BIN)
 	./$(PARSE_TEST_BIN)
+	./$(UNI_TEST_BIN)
 	./$(RENDER_LAYOUT_TEST_BIN)
 	./$(RENDER_TEST_BIN)
 	./$(OOM_TEST_BIN)

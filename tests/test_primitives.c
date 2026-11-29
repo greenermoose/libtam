@@ -543,7 +543,7 @@ static void test_utf8_and_locale(void)
 
     setenv("LC_ALL", "C", 1);
     assert(tam_locale_init());
-    assert(tam_uni_width(0x4E2D) == 2); /* 中: wide only under a UTF-8 locale */
+    assert(tam_uni_width(0x4E2D) == 2); /* 中: table-driven, independent of locale */
     unsetenv("LC_ALL");
     printf("  [PASS] test_utf8_and_locale\n");
 }

@@ -773,7 +773,6 @@ static void test_tty_job_stop_and_restore(void)
 
 int main(void)
 {
-    /* tam_uni_width depends on the locale's character tables. */
     setlocale(LC_CTYPE, "");
 
     printf("libtam terminal tests (%s)\n", tam_version());

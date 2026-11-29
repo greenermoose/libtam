@@ -7,10 +7,12 @@
 extern "C" {
 #endif
 
-/* UTF-8 and terminal display width. Programs that use tam_uni_width should
- * call setlocale(LC_CTYPE, "") during startup so the C library supplies
- * Unicode character data. The decode and encode functions do not need a
+/* UTF-8 and terminal display width. All functions in this header, including
+ * tam_uni_width, tam_uni_str_width, and tam_uni_fit, use libtam's own built-in
+ * Unicode width table and do not depend on the C library or the process
  * locale. */
+
+#define TAM_UNICODE_VERSION "17.0.0"
 
 /* Expected length of a UTF-8 sequence from its first byte, or 0 if the byte
  * cannot begin a sequence. */
@@ -24,9 +26,15 @@ size_t tam_utf8_decode(const char *s, size_t len, uint32_t *cp);
  * values above U+10FFFF are encoded as U+FFFD. out must have room for 4. */
 size_t tam_utf8_encode(uint32_t cp, char out[4]);
 
-/* Display width in terminal cells: 0 for combining and zero-width code
- * points, 2 for wide East Asian characters, 1 otherwise. C0, C1 and DEL
- * return 0; the caller decides how to draw them. */
+/* Display width in terminal cells from libtam's pinned Unicode width table
+ * (TAM_UNICODE_VERSION), independent of libc and locale:
+ *   0  C0, DEL and C1 control characters (Cc), combining marks (Mn, Me), and
+ *      format characters (Cf, including ZWJ, ZWNJ, ZWSP, tags and soft hyphen)
+ *      plus variation selectors (Mn).
+ *   2  East Asian Wide (W) and Fullwidth (F), and Extended_Pictographic code
+ *      points with default Emoji_Presentation (unless zero-width above).
+ *   1  All other code points (including East Asian Ambiguous, Regional
+ *      Indicators, surrogates and values above U+10FFFF). */
 int tam_uni_width(uint32_t cp);
 
 /* Width of a UTF-8 string. Control bytes count as zero cells and invalid
@@ -48,8 +56,9 @@ size_t tam_utf8_prev(const char *s, size_t pos);
 bool tam_utf8_valid(const char *s, size_t len);
 
 /* Set LC_CTYPE from the environment, falling back to C.UTF-8 when that
- * locale is not UTF-8, so tam_uni_width and the C library agree on UTF-8.
- * True when the resulting locale is UTF-8. Call it once at startup. */
+ * locale is not UTF-8, for callers that still use libc wide-character APIs
+ * (such as mbrtowc). Does not affect tam_uni_width. True when the resulting
+ * locale is UTF-8. Call it once at startup. */
 bool tam_locale_init(void);
 
 #ifdef __cplusplus

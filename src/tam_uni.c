@@ -1,9 +1,9 @@
 #include "tam_uni.h"
+#include "tam_uni_tables.h"
 
 #include <langinfo.h>
 #include <locale.h>
 #include <string.h>
-#include <wchar.h>
 
 size_t tam_utf8_seq_len(unsigned char first)
 {
@@ -91,12 +91,13 @@ size_t tam_utf8_encode(uint32_t cp, char out[4])
 
 int tam_uni_width(uint32_t cp)
 {
-    if (cp == 0) return 0;
-    if (cp < 0x20 || (cp >= 0x7F && cp < 0xA0)) return 0;
-
-    int width = wcwidth((wchar_t)cp);
-    if (width < 0) return 1;
-    return width;
+    if (cp >= 0x20u && cp < 0x7Fu)
+        return 1;
+    if (cp >= TAM_UNI_WIDTH_LIMIT)
+        return 1;
+    uint32_t blk = tam_uni_width_stage1[cp >> 8];
+    uint32_t idx = cp & 0xFFu;
+    return (int)((tam_uni_width_stage2[blk][idx >> 2] >> ((idx & 3u) * 2u)) & 3u);
 }
 
 int tam_uni_str_width(const char *s, size_t len)

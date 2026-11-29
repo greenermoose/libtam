@@ -1,6 +1,6 @@
 # P08: Unicode text (0.17.x)
 
-- **Status:** not started (planned; awaits Fred's word)
+- **Status:** in progress (`0.17.0` done on 2026-11-28; `0.17.1` next)
 - **Versions:** 0.17.0 to 0.17.1
 - **Roadmap phase:** PH04 (added by the W20 review; Fred accepted it on
   2026-11-28)
@@ -99,7 +99,8 @@ inputs to a committed generator, not build or runtime dependencies.
 
 ## Open points
 
-- Which Unicode version to pin first: the newest published at the time
-  0.17.0 starts (libgrapheme 3.0.0 uses 17.0.0).
+- Decided (Fred, 2026-11-28): pin Unicode `17.0.0` (matching `libgrapheme 3.0.0`).
+  Generated two-level 2-bit table in `src/tam_uni_tables.h` is 10,498 bytes
+  (`build/tam_uni.o`: 2,414 -> 12,944 bytes, +10,530 bytes).
 - Whether tam-last should show a cluster that its font cannot draw as
   one glyph at its cluster width or fall back to per-code-point cells.

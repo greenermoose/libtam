@@ -1,0 +1,82 @@
+W24 0.17.0: OWN UNICODE 17.0.0 WIDTH TABLE + TAM-LAST ALIGNMENT
+
+Date: 2026-11-28
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W23
+
+
+GUIDANCE
+
+  Fred approved the PH04 / P08 0.17.0 implementation plan on 2026-11-28:
+  - Pin Unicode 17.0.0 (matching ~/Code/libgrapheme/data/ and libgrapheme
+    3.0.0), compiling the generated width table directly into libtam.a
+    with zero new build or runtime dependencies on Tamlinux hosts.
+  - Pure UCD rules: 0 for Cc/Mn/Me/Cf (including U+00AD soft hyphen),
+    2 for EastAsianWidth W/F and (Extended_Pictographic &&
+    Emoji_Presentation), 1 otherwise (including East Asian Ambiguous A
+    and Regional Indicators).
+  - Land tam-last 0.3.3 in the same slice so terminal rendering and
+    emulator state both use libtam 0.17.0's width table.
+
+
+DONE
+
+  - Generator and checked-in table:
+    - tools/gen-unicode.c + tools/gen-unicode (POSIX sh wrapper): C17
+      generator reading EastAsianWidth.txt, emoji-data.txt, and
+      DerivedGeneralCategory.txt (falling back to UnicodeData.txt).
+      Supports --check for byte-for-byte reproducibility verification.
+    - src/tam_uni_tables.h: checked-in two-level 2-bit table for Unicode
+      17.0.0 (3,586 stage1 uint8_t entries, 108 unique 64-byte stage2
+      blocks, 10,498 bytes total; TAM_UNI_WIDTH_LIMIT=0xE0200u,
+      TAM_UNI_WIDTH_FNV64=0xE362034EF190096F).
+    - build/tam_uni.o size delta: 2,414 -> 12,944 bytes (+10,530 bytes).
+  - Locale- and libc-independent tam_uni_width:
+    - include/tam_uni.h: added TAM_UNICODE_VERSION ("17.0.0") and
+      documented the exact UCD 17.0.0 width rules; updated tam_locale_init
+      documentation.
+    - src/tam_uni.c: removed <wchar.h> and wcwidth(); implemented O(1)
+      table lookup with ASCII fast path.
+    - Width changes vs. glibc 2.44 C.UTF-8 wcwidth:
+      - 56,166 unassigned Cn with EAW=W (Planes 2-3 CJK reservations): 1 -> 2
+      - 232 Hangul Jamo medial/trailing (Lo, U+1160..U+11FF, U+D7B0..U+D7FF):
+        0 -> 1 (clusters combine in 0.17.1)
+      - 33 Cf format characters (Arabic/Syriac/Kaithi signs + U+00AD): 1 -> 0
+      - 8 East Asian Ambiguous circled numbers (U+3248..U+324F): 2 -> 1
+      - Hangul fillers U+3164 (W) 0 -> 2 and U+FFA0 (H) 0 -> 1
+      - All Unicode 13-17 emoji (e.g. U+1FA77, U+1F6DC, U+1FAE8): 1 -> 2 on
+        musl; 2 everywhere regardless of LC_ALL.
+  - Tests and verification:
+    - tests/test_uni.c: verifies all 1,114,112 code points, the ideas
+      measurement table, Unicode 16/17 emoji, Mn/Me/Cf/variation selectors,
+      East Asian A/F/H, and full-range FNV-1a digest under both LC_ALL=C
+      and C.UTF-8, plus direct UCD verification against
+      ~/Code/libgrapheme/data.
+    - Verified: tools/gen-unicode --check (byte-for-byte match),
+      make clean all test (Arch glibc, ASan/UBSan, -D_FORTIFY_SOURCE=3,
+      -Wframe-larger-than=4096, C17+C23 headers, libc-only deps.sh),
+      make test-display test-session, make test-musl (Alpine 3.23.8,
+      GCC 15.2.0, fortify-headers, UBSan), and make install to ~/.local.
+  - Coordinated tam-last 0.3.3 update:
+    - Replaced all 4 remaining wcwidth() calls in tam-last/src/render.c
+      with tam_uni_width(), added a compile-time libtam >= 0.17.0 check
+      in tam-last/src/term.c, added Unicode 15 emoji / Regional Indicator
+      width checks in tam-last/tests/test_vt.c, and verified make test +
+      make sanitize + readelf -d (libc.so.6 and libm.so.6 only).
+  - Licensing and records:
+    - Recorded Unicode Character Database 17.0.0 (Unicode License V3) in
+      UPSTREAM.md and COPYRIGHT.
+    - Updated VERSION (0.17.0), include/tam.h, plans/P08-unicode-text.md,
+      ROADMAP.md, work/WHATNOW, and work/W24-0.17.0.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.17.0 + tam-last 0.3.3.
+  - Next slice is PH04 / P08 0.17.1 (UAX #29 grapheme clusters).

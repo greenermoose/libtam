@@ -1,0 +1,91 @@
+W30 0.19.1: DYNAMIC ARRAY (TAM_VEC) AND SIPHASH-1-3 HASH MAP (TAM_MAP)
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W29
+
+
+GUIDANCE
+
+  Fred approved the PH06 / P06 0.19.1 implementation plan on 2026-11-29:
+  - Add overflow-checked dynamic array (include/tam_vec.h, src/tam_vec.c)
+    with explicit non-aborting ENOMEM returns leaving caller state intact
+    and a clean C17 API with thin typed helpers (no giant token-pasting
+    macros).
+  - Add SipHash-1-3 keyed open-addressing hash map (include/tam_map.h,
+    src/tam_map.c) with power-of-two capacity, linear probing, backward-
+    shift deletion (no tombstones), OS randomness seeding via
+    tam_random_bytes() plus explicit-seed constructor for deterministic
+    tests, and binary-safe tam_sv_t keys copied on insert with _cstr
+    convenience wrappers.
+
+
+DONE
+
+  - Public headers and core integration:
+    - include/tam_vec.h: declared tam_vec_t, TAM_VEC_INIT, tam_vec_init,
+      tam_vec_free, tam_vec_clear, tam_vec_reserve, tam_vec_shrink,
+      tam_vec_resize, tam_vec_push, tam_vec_push_sized, tam_vec_push_uninit,
+      tam_vec_extend, tam_vec_insert, tam_vec_pop, tam_vec_remove,
+      tam_vec_swap_remove, tam_vec_at, tam_vec_back, and typed helpers
+      TAM_VEC_DATA, TAM_VEC_GET, TAM_VEC_PUSH; C17+C23 clean with no
+      feature macros.
+    - include/tam_map.h: declared opaque tam_map_t, tam_map_iter_t,
+      TAM_MAP_ITER_INIT, tam_siphash13, tam_map_new, tam_map_new_seeded,
+      tam_map_free, tam_map_clear, tam_map_len, tam_map_cap,
+      tam_map_reserve, tam_map_put, tam_map_get, tam_map_del,
+      tam_map_put_cstr, tam_map_get_cstr, tam_map_del_cstr, and
+      tam_map_next; C17+C23 clean.
+    - include/tam.h: included tam_vec.h and tam_map.h and bumped version
+      macros to 0.19.1.
+    - Makefile: added src/tam_vec.c and src/tam_map.c to SRCS,
+      VEC_TEST_BIN (build/test_vec) and MAP_TEST_BIN (build/test_map) to
+      CORE_TEST_BINS and test, and include/tam_vec.h + include/tam_map.h
+      to install-core and uninstall-core.
+  - Implementation:
+    - src/tam_vec.c: geometric-growth dynamic array backed by
+      tam_reallocarray and tam_chk.h, preserving state on overflow/OOM,
+      handling self-aliasing pointers across realloc in push/extend/insert,
+      zero-filling on resize growth, and freeing on shrink-to-zero.
+    - src/tam_map.c: strict-aliasing-safe SipHash-1-3 implementation,
+      power-of-two open-addressing table (<= 75% load, lazy allocation when
+      initial_cap == 0), linear probing, circular-distance backward-shift
+      deletion (zero tombstones), NUL-terminated owned key copies, and
+      strong OOM safety (key copy allocated before rehash so failures leave
+      the map untouched).
+  - Tests and verification:
+    - tests/test_vec.c: covered NULL/invalid args, push/pop/macros,
+      push_sized mismatch, push_uninit, insert/remove/swap_remove/extend,
+      self-aliasing push/extend/insert across realloc, resize/shrink,
+      aligned structs, and overflow checks.
+    - tests/test_map.c: covered official SipHash-1-3 test vectors (lens
+      0..15), NULL/invalid args, OS-seeded and deterministic maps, put
+      insert/update + out_prev, NULL values vs missing keys, empty and
+      embedded-NUL keys, fixed-seed wraparound collision chains with
+      head/middle/tail backward-shift deletion, 600-entry resize/delete/
+      reinsert churn, iteration, clear/reuse, reserve, and overflow checks.
+    - tests/oom.c: added case_vec_growth and case_map_growth (139 total OOM
+      injection points verified on both Arch glibc and Alpine musl, zero
+      leaks under ASan/UBSan).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, 0 warnings, C17+C23
+      headers, libc-only deps.sh), make test-display test-session, make
+      test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and
+      make install to ~/.local.
+  - Records:
+    - Updated VERSION (0.19.1), README, plans/P06-containers-and-data.md,
+      ROADMAP.md, work/WHATNOW, and work/W30-0.19.1.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.19.1 (PH06 / P06
+    tam_vec and tam_map).
+  - Next slice in libtam is PH06 / P06 0.19.2: bounded JSON pull reader
+    (tam_json) with depth cap, opt-in JSONC, and JSONTestSuite acceptance.

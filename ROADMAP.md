@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.19.0` (branch `dev`)
-- **Progress:** 5 of 8 phases done (PH06 in progress: `0.19.0` done, `0.19.1` next)
+- **Current version:** `0.19.1` (branch `dev`)
+- **Progress:** 5 of 8 phases done (PH06 in progress: `0.19.0`–`0.19.1` done, `0.19.2` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -110,7 +110,7 @@ Linux.
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.19.0** | Region bump allocator (`tam_arena`) and zero-copy string slices (`tam_sv`, `tam_parse_sv_*`) | Done (2026-11-29) |
-| **0.19.1** | Typed dynamic array (`tam_vec`) and SipHash-seeded open-addressing hash map (`tam_map`) | Planned |
+| **0.19.1** | Typed dynamic array (`tam_vec`) and SipHash-seeded open-addressing hash map (`tam_map`) | Done (2026-11-29) |
 | **0.19.2** | Bounded JSON pull reader (`tam_json`) with depth cap, opt-in JSONC, and JSONTestSuite acceptance | Planned |
 | **0.19.3** | Time and calendar helpers (`tam_time`: civil-date math, strict RFC 3339) | Planned |
 

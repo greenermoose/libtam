@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-29, with W29
+Updated: 2026-11-29, with W30
 
 
 STATE
 
-  Version 0.19.0 on branch dev (the VERSION file is the version's source
+  Version 0.19.1 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -17,8 +17,24 @@ STATE
 
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), and PH05 (P05, 0.18.0-0.18.2)
-  are done; PH06 (P06, 0.19.x) is in progress with 0.19.0 done and 0.19.1
-  next:
+  are done; PH06 (P06, 0.19.x) is in progress with 0.19.0-0.19.1 done and
+  0.19.2 next:
+  - 0.19.1 (W30) landed the overflow-checked dynamic array
+    (include/tam_vec.h, src/tam_vec.c) and SipHash-1-3 keyed open-addressing
+    hash map (include/tam_map.h, src/tam_map.c), both as separate .o files
+    in libtam.a and included by tam.h: tam_vec_t backed by tam_reallocarray
+    and tam_chk.h with explicit non-aborting ENOMEM returns leaving caller
+    state intact, self-aliasing safety across realloc, and thin typed
+    helpers (TAM_VEC_INIT, TAM_VEC_DATA, TAM_VEC_GET, TAM_VEC_PUSH); opaque
+    tam_map_t with power-of-two capacity, linear probing, backward-shift
+    deletion (no tombstones), tam_siphash13 seeded from tam_random_bytes()
+    or explicit seed, binary-safe tam_sv_t keys copied on insert plus _cstr
+    wrappers, and stack-allocated tam_map_next iteration. Verified with
+    tests/test_vec.c, tests/test_map.c (official SipHash-1-3 vectors,
+    fixed-seed wraparound collision chains, resizes, churn), tests/oom.c
+    (139 OOM injection points on Arch glibc and Alpine musl), display/
+    session suites, C17+C23 headers, libc-only deps.sh, Alpine 3.23.8 musl
+    (UBSan), and make install to ~/.local.
   - 0.19.0 (W29) landed the region bump allocator (include/tam_arena.h,
     src/tam_arena.c) and zero-copy string slices (include/tam_sv.h,
     src/tam_sv.c), plus tam_parse_sv_{i64,u64,f64,bool} in tam_parse.h /
@@ -121,8 +137,8 @@ STATE
 
 NEXT
 
-  1. PH06 / P06 0.19.1: compact containers — typed dynamic array (tam_vec)
-     and SipHash-seeded open-addressing hash map (tam_map).
+  1. PH06 / P06 0.19.2: bounded JSON pull reader (tam_json) with depth cap,
+     opt-in JSONC, and JSONTestSuite acceptance.
   2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
@@ -130,13 +146,13 @@ NEXT
      tam-atom migration onto tam_loop (proof branch tam-loop-proof ready).
   4. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
      repository).
-  5. Remaining PH06 / P06 (0.19.2-0.19.3), then PH07 / P07, as planned.
+  5. Remaining PH06 / P06 (0.19.3), then PH07 / P07, as planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.19.0 (tam_arena and tam_sv), then word to
-    start PH06 / P06 0.19.1 (tam_vec and tam_map).
+  - Review and acceptance of 0.19.1 (tam_vec and tam_map), then word to
+    start PH06 / P06 0.19.2 (tam_json).
 
 
 WATCH OUT

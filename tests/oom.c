@@ -695,6 +695,111 @@ static int case_arena_growth(void *ctx) {
     return 1;
 }
 
+/* --- tam_vec ------------------------------------------------------------ */
+
+static int case_vec_growth(void *ctx) {
+    (void)ctx;
+    tam_vec_t v = TAM_VEC_INIT(int);
+
+    for (int i = 0; i < 20; i++) {
+        if (TAM_VEC_PUSH(&v, int, i) < 0) {
+            assert(errno == ENOMEM);
+            assert(v.len == (size_t)i);
+            for (int j = 0; j < i; j++) {
+                assert(*TAM_VEC_GET(&v, int, (size_t)j) == j);
+            }
+            oom_disarm();
+            tam_vec_free(&v);
+            return 0;
+        }
+    }
+
+    int extra[12] = { 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111 };
+    if (tam_vec_extend(&v, extra, 12) < 0) {
+        assert(errno == ENOMEM);
+        assert(v.len == 20);
+        assert(*TAM_VEC_GET(&v, int, 19) == 19);
+        oom_disarm();
+        tam_vec_free(&v);
+        return 0;
+    }
+
+    int ins = -1;
+    if (tam_vec_insert(&v, 0, &ins) < 0) {
+        assert(errno == ENOMEM);
+        assert(v.len == 32);
+        oom_disarm();
+        tam_vec_free(&v);
+        return 0;
+    }
+
+    if (tam_vec_resize(&v, 80) < 0) {
+        assert(errno == ENOMEM);
+        assert(v.len == 33);
+        oom_disarm();
+        tam_vec_free(&v);
+        return 0;
+    }
+
+    assert(tam_vec_resize(&v, 10) == 0);
+    if (tam_vec_shrink(&v) < 0) {
+        assert(errno == ENOMEM);
+        assert(v.len == 10);
+        assert(*TAM_VEC_GET(&v, int, 0) == -1);
+        oom_disarm();
+        tam_vec_free(&v);
+        return 0;
+    }
+
+    oom_disarm();
+    tam_vec_free(&v);
+    return 1;
+}
+
+/* --- tam_map ------------------------------------------------------------ */
+
+static int case_map_growth(void *ctx) {
+    (void)ctx;
+    tam_map_t *m = tam_map_new_seeded(0, 0x0102030405060708ULL, 0x1112131415161718ULL);
+    if (!m) {
+        assert(errno == ENOMEM);
+        return 0;
+    }
+
+    for (uintptr_t i = 0; i < 20; i++) {
+        char key[32];
+        snprintf(key, sizeof(key), "key-%zu", (size_t)i);
+        if (tam_map_put_cstr(m, key, (void *)(i + 1u), NULL) < 0) {
+            assert(errno == ENOMEM);
+            assert(tam_map_len(m) == (size_t)i);
+            for (uintptr_t j = 0; j < i; j++) {
+                char prev_key[32];
+                snprintf(prev_key, sizeof(prev_key), "key-%zu", (size_t)j);
+                void *v = NULL;
+                assert(tam_map_get_cstr(m, prev_key, &v) == true);
+                assert(v == (void *)(j + 1u));
+            }
+            oom_disarm();
+            tam_map_free(m);
+            return 0;
+        }
+    }
+
+    if (tam_map_reserve(m, 100) < 0) {
+        assert(errno == ENOMEM);
+        assert(tam_map_len(m) == 20);
+        void *v = NULL;
+        assert(tam_map_get_cstr(m, "key-0", &v) == true && v == (void *)1u);
+        oom_disarm();
+        tam_map_free(m);
+        return 0;
+    }
+
+    oom_disarm();
+    tam_map_free(m);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -752,6 +857,8 @@ int main(void) {
     run_oom_case("tam_exec_async", case_exec_async, NULL);
     run_oom_case("tam_watch_growth", case_watch_growth, tmpdir);
     run_oom_case("tam_arena_growth", case_arena_growth, NULL);
+    run_oom_case("tam_vec_growth", case_vec_growth, NULL);
+    run_oom_case("tam_map_growth", case_map_growth, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

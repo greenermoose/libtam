@@ -1,6 +1,6 @@
 # P06: Containers, arenas, and structured data (0.19.x)
 
-- **Status:** in progress (0.19.0 landed 2026-11-29; 0.19.1 next)
+- **Status:** in progress (0.19.0–0.19.1 landed 2026-11-29; 0.19.2 next)
 - **Versions:** 0.19.0 to 0.19.3
 - **Roadmap phase:** PH06 (was PH05 / 0.18.x until Fred accepted the
   W20 order on 2026-11-28)
@@ -38,17 +38,35 @@ and calendar/time helpers without pulling in GLib or external parsers
     - Added `tam_parse_sv_i64`, `tam_parse_sv_u64`, `tam_parse_sv_f64`, and
       `tam_parse_sv_bool` in `include/tam_parse.h` / `src/tam_parse.c`,
       verified by `tests/test_sv.c`.
-- **0.19.1: Compact containers (`tam_vec.h`, `tam_map.h`)**
-  - Add `tam_vec`: overflow-checked dynamic array with explicit OOM
-    returns, which leave the vector unchanged, and a clean C17 API (no
-    giant token-pasting macros).
-  - Add `tam_map`, an open-addressing hash map:
-    - Power-of-two capacity, linear probing, backward-shift deletion, so
-      there are no tombstones.
-    - Keyed with SipHash-1-3 from `tam_random_bytes`, or an explicit seed
-      for deterministic tests, so hostile keys (JSON from the network)
-      cannot flood it.
-    - For the string keys of themes, configs and `fred.*` apps.
+- **0.19.1: Compact containers (`tam_vec.h`, `tam_map.h`)** — **Done (2026-11-29, W30)**
+  - Added `include/tam_vec.h` and `src/tam_vec.c`:
+    - Overflow-checked dynamic array (`tam_vec_t`) with `TAM_VEC_INIT`,
+      `tam_vec_init`, `tam_vec_free`, `tam_vec_clear`, `tam_vec_reserve`,
+      `tam_vec_shrink`, `tam_vec_resize`, `tam_vec_push`,
+      `tam_vec_push_sized`, `tam_vec_push_uninit`, `tam_vec_extend`,
+      `tam_vec_insert`, `tam_vec_pop`, `tam_vec_remove`,
+      `tam_vec_swap_remove`, `tam_vec_at`, `tam_vec_back`, and thin
+      typed helpers (`TAM_VEC_DATA`, `TAM_VEC_GET`, `TAM_VEC_PUSH`).
+    - All capacity and byte-size math uses `tam_chk.h` and
+      `tam_reallocarray()`; OOM or overflow returns `-1`/`NULL` with
+      `ENOMEM` leaving the vector unchanged; self-aliasing across
+      `realloc` is handled in `push`/`extend`/`insert`.
+    - Verified by `tests/test_vec.c` and `tests/oom.c`.
+  - Added `include/tam_map.h` and `src/tam_map.c`:
+    - Opaque open-addressing hash map (`tam_map_t`) with power-of-two
+      capacity (`<= 75%` load), linear probing, and backward-shift
+      deletion (no tombstones).
+    - Keyed with SipHash-1-3 (`tam_siphash13`) seeded from
+      `tam_random_bytes()` via `tam_map_new`, or an explicit 128-bit
+      seed via `tam_map_new_seeded` for deterministic tests.
+    - Binary-safe `tam_sv_t` keys copied (NUL-terminated) on insert with
+      `_cstr` convenience wrappers, `void *` values, `tam_map_put`
+      returning `1` (insert), `0` (update + optional `out_prev`), or
+      `-1` with `errno` leaving the map unchanged, plus `tam_map_next`
+      stack-allocated iteration.
+    - Verified by `tests/test_map.c` (official SipHash-1-3 test vectors,
+      fixed-seed collision chains across wraparound, resizes, churn) and
+      `tests/oom.c`.
 - **0.19.2: Bounded JSON pull reader (`tam_json.h`)**
   - The shape is decided: a pull reader (pdjson's model) first, and a DOM
     only if callers later show they want one, built on `tam_arena`.

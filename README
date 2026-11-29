@@ -42,6 +42,20 @@ CAPABILITIES & MODULES
   locale-independent ASCII trimming, byte search/splitting, line
   iteration, and tam_parse_sv_* entry points in <tam_parse.h>.
 
+  Module: tam_vec
+  Header / Symbol: tam_vec_*, TAM_VEC_* in <tam_vec.h>
+  Description: Overflow-checked dynamic array backed by tam_reallocarray
+  and tam_chk.h with explicit non-aborting ENOMEM returns that leave caller
+  state intact, self-aliasing safety across realloc, push/extend/insert/
+  pop/remove/swap_remove/resize/shrink, and thin typed access helpers.
+
+  Module: tam_map
+  Header / Symbol: tam_map_*, tam_siphash13, TAM_MAP_ITER_INIT in <tam_map.h>
+  Description: SipHash-1-3 keyed open-addressing hash map with power-of-two
+  capacity, linear probing, and backward-shift deletion (no tombstones),
+  seeded from tam_random_bytes() (or explicit seed for deterministic tests),
+  using binary-safe tam_sv_t keys copied on insert plus _cstr wrappers.
+
   Module: tam_exec
   Header / Symbol: tam_exec, tam_exec_opts, tam_exec_start, tam_exec_finish
   Description: Subprocess execution without a shell: a wall-clock deadline,

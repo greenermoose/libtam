@@ -79,9 +79,10 @@ int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms);
 
 /* Watch for window resizes: SIGWINCH writes to a pipe, so tam_tty_read
  * wakes with TAM_TTY_RESIZED instead of waiting out its timeout. Returns the
- * pipe's read end for a program that runs its own poll loop (then call
- * tam_tty_resized when it is readable), or -1 with errno. One terminal per
- * process; tam_tty_close puts the old SIGWINCH action back. */
+ * pipe's read end for a program that runs its own poll loop or tam_loop_watch
+ * (then call tam_tty_resized when it is readable), or -1 with errno (EBUSY if
+ * SIGWINCH is currently blocked, e.g. for tam_loop_add_signal). One terminal
+ * per process; tam_tty_close puts the old SIGWINCH action back. */
 int tam_tty_watch_resize(tam_tty_t *t);
 
 /* Drain the resize pipe. True, with rows and cols refreshed, when the window

@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +35,14 @@ typedef bool (*tam_loop_timer_fn)(void *data);
 /* A deferred job callback runs once after ready fds and due timers, before
  * the loop sleeps again. */
 typedef void (*tam_loop_job_fn)(void *data);
+
+/* A signal callback receives the signal number delivered through signalfd. */
+typedef void (*tam_loop_signal_fn)(int signo, void *data);
+
+/* A child callback runs once after the watched child exits and has been reaped
+ * by waitpid(WNOHANG). `status` is the raw waitpid(2) status word (inspect
+ * with WIFEXITED / WEXITSTATUS / WIFSIGNALED / WTERMSIG). */
+typedef void (*tam_loop_child_fn)(pid_t pid, int status, void *data);
 
 /* Allocate and free an event loop. tam_loop_new returns NULL with errno=ENOMEM
  * on allocation failure. tam_loop_free(NULL) is a no-op; watched descriptors
@@ -70,6 +79,45 @@ int  tam_loop_defer(tam_loop_t *loop, tam_loop_job_fn fn, void *data);
 /* Cancel a pending deferred job matching (fn, data), including one in the
  * current dispatch batch that has not yet run. */
 void tam_loop_defer_cancel(tam_loop_t *loop, tam_loop_job_fn fn, void *data);
+
+/* Watch `signo` through a loop-owned signalfd(2). Watching an already-watched
+ * signal updates its callback and data in place.
+ *
+ * Signal rules:
+ *  - Block `signo` with sigprocmask(2) or pthread_sigmask(3) BEFORE starting
+ *    any thread and before calling tam_loop_add_signal(); if a thread was
+ *    started first, that thread may intercept the signal instead of signalfd.
+ *    If `signo` is not blocked in the calling thread, this returns -1 with
+ *    errno=EINVAL.
+ *  - Child processes started through tam_exec(), tam_exec_start(), or
+ *    tam_proc() receive a clean signal mask automatically.
+ *  - Standard signals coalesce in the kernel before delivery.
+ *  - Fatal crash signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGSYS,
+ *    SIGTRAP) and uncatchable signals (SIGKILL, SIGSTOP) are refused (EINVAL)
+ *    so sigaction handlers such as tam_tty_install_restore() keep working.
+ *  - Do not combine SIGWINCH here with tam_tty_watch_resize(): watch
+ *    tam_tty_watch_resize()'s returned pipe fd with tam_loop_watch() instead.
+ *    Adding SIGWINCH while a SIGWINCH handler is installed fails with EBUSY.
+ *
+ * Returns 0, or -1 with errno (EINVAL, EBUSY, ENOMEM, or signalfd error). */
+int  tam_loop_add_signal(tam_loop_t *loop, int signo,
+                         tam_loop_signal_fn fn, void *data);
+
+/* Stop watching `signo` (does not alter the process signal mask). Safe to call
+ * for an unwatched signal or from inside any callback. */
+void tam_loop_remove_signal(tam_loop_t *loop, int signo);
+
+/* Watch a child process started by the caller until it exits, backed by
+ * pidfd_open(2) via syscall(SYS_pidfd_open). Watching an already-watched pid
+ * updates its callback and data in place. When the child exits, the loop reaps
+ * it with waitpid(WNOHANG), removes the watch, and invokes `fn` once.
+ * Returns 0, or -1 with errno (EINVAL, ESRCH, ENOMEM, ENOSYS, etc.). */
+int  tam_loop_add_child(tam_loop_t *loop, pid_t pid,
+                        tam_loop_child_fn fn, void *data);
+
+/* Stop watching `pid` without killing or reaping it. Safe to call for an
+ * unwatched pid or from inside any callback. */
+void tam_loop_remove_child(tam_loop_t *loop, pid_t pid);
 
 /* Run one iteration: wait up to timeout_ms (-1 for no limit, shortened by the
  * earliest timer or 0 when jobs are queued), sample CLOCK_MONOTONIC once,

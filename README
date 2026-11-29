@@ -29,10 +29,11 @@ CAPABILITIES & MODULES
   (tam_str_cat_json).
 
   Module: tam_exec
-  Header / Symbol: tam_exec, tam_exec_opts
+  Header / Symbol: tam_exec, tam_exec_opts, tam_exec_start, tam_exec_finish
   Description: Subprocess execution without a shell: a wall-clock deadline,
   standard input from /dev/null or supplied bytes, an output cap,
-  stdout/stderr capture, and the whole process group killed on timeout.
+  stdout/stderr capture, the whole process group killed on timeout, and a
+  non-blocking tam_loop form (tam_exec_start / tam_exec_finish).
 
   Module: tam_fs
   Header / Symbol: tam_fs_*
@@ -86,9 +87,10 @@ CAPABILITIES & MODULES
   Module: tam_loop
   Header / Symbol: tam_loop_* in <tam_loop.h>
   Description: Zero-idle-CPU, libc-only poll() event loop with an opaque
-  handle, growable fd-watch, monotonic-timer, and deferred-job tables,
-  due-order timer dispatch, job deduplication/cancellation, and safe removal
-  during dispatch.
+  handle, growable fd-watch, monotonic-timer, deferred-job, signalfd signal,
+  and pidfd child tables, due-order timer dispatch, job
+  deduplication/cancellation, safe removal during dispatch, and tam_tty
+  coexistence.
 
   Module: tam_sock
   Header / Symbol: tam_sock_* in <tam_sock.h>

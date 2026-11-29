@@ -1,6 +1,6 @@
 # P05: Event loop and async system primitives (0.18.x)
 
-- **Status:** in progress (0.18.0 done 2026-11-28, 0.18.1 next)
+- **Status:** in progress (0.18.0–0.18.1 done 2026-11-28/29, 0.18.2 next)
 - **Versions:** 0.18.0 to 0.18.2
 - **Roadmap phase:** PH05 (was PH04 / 0.17.x until Fred accepted the
   W20 order on 2026-11-28, which put Unicode text ahead of it)
@@ -58,28 +58,29 @@ These settle what the first draft left open (2026-11-28 review):
     Alpine 3.23 musl (`make test-musl`), and a `tam-atom` proof branch
     (`tam-loop-proof`, commit `a0ca217`) with `src/loop/` removed passing both
     `make test` and `make sanitize`.
-- **0.18.1: Signals, children, and non-blocking process runs**
-  - `tam_loop_add_signal` backed by `signalfd`. Document the rules:
-    - Block the signal with `sigprocmask` (or `pthread_sigmask`) before
-      starting any thread.
-    - Children get a clean mask (`tam_exec` and `tam_proc` already reset
-      it; keep a test for each).
-    - Standard signals coalesce.
-  - Coexistence with `tam_tty`, which owns two signal paths:
-    - `tam_tty_install_restore` keeps `sigaction` handlers for fatal
-      signals, which `signalfd` must never take.
-    - `tam_tty_watch_resize` turns SIGWINCH into a pipe; the loop watches
-      that pipe's fd (`winch_fd`) like any other.
-    A program must not also take SIGWINCH through `tam_loop_add_signal`;
-    the header says so and a debug check refuses it.
-  - `tam_loop_add_child` backed by `pidfd_open` through
-    `syscall(SYS_pidfd_open)` (musl has no wrapper), for children the
-    caller started.
-  - `tam_exec_start` / `tam_exec_finish`: the non-blocking form of
-    `tam_exec_opts`. It starts the child, and the loop collects stdout and
-    stderr with the same output cap and deadline and calls back once with
-    a `tam_exec_result_t`. GUI apps (fred.weather fetching data, tam-atom
-    running helpers) need this so a slow child never freezes the window.
+- **0.18.1: Signals, children, and non-blocking process runs** — **Done (2026-11-29, W27)**
+  - Added `tam_loop_add_signal` / `tam_loop_remove_signal` backed by a lazy
+    loop-owned `signalfd(SFD_NONBLOCK | SFD_CLOEXEC)`, requiring the caller to
+    block `signo` beforehand (`EINVAL` if unblocked), refusing fatal/uncatchable
+    signals (`SIGKILL`, `SIGSTOP`, `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`,
+    `SIGABRT`, `SIGSYS`, `SIGTRAP`) with `EINVAL`, and refusing `SIGWINCH` with
+    `EBUSY` when a custom handler such as `tam_tty_watch_resize` is installed.
+  - Added bidirectional `tam_tty` coexistence: `tam_tty_watch_resize` also
+    refuses with `EBUSY` when `SIGWINCH` is blocked in the thread signal mask;
+    its `winch_fd` pipe works directly with `tam_loop_watch`.
+  - Added `tam_loop_add_child` / `tam_loop_remove_child` backed by
+    `syscall(SYS_pidfd_open)` (shared `tam__open_pidfd` in `tam_internal.h`),
+    reaping on readability with `waitpid(WNOHANG)` and delivering the raw
+    status word once.
+  - Added non-blocking `tam_exec_start` / `tam_exec_finish` in
+    `src/tam_exec_async.c` (separate `.o` in `libtam.a`): copies `opts->input`,
+    guards async stdin writes against `SIGPIPE`, captures stdout/stderr with
+    overflow-checked growth under `max_output` and deadline timer, delivers
+    `tam_exec_result_t` once with automatic post-callback cleanup, and supports
+    early cancellation or in-callback `tam_exec_finish`.
+  - Verified under Arch glibc (ASan/UBSan, C17+C23 headers, libc-only
+    `deps.sh`), display/session suites, `tests/oom.c` (74–75 OOM injection
+    points), and Alpine 3.23.8 musl (`make test-musl`, UBSan).
 - **0.18.2: Filesystem change watcher (`tam_watch.h`)**
   - Bounded `inotify` file and directory watches integrated with
     `tam_loop`:

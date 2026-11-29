@@ -10,10 +10,12 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 void *__real_malloc(size_t size);
@@ -459,6 +461,127 @@ static int case_loop_growth(void *ctx) {
     return 1;
 }
 
+/* --- tam_loop signals, children, and tam_exec_start (0.18.1) ------------ */
+
+static void oom_sig_cb(int signo, void *data) {
+    (void)signo;
+    (*(int *)data)++;
+}
+
+static void oom_child_cb(pid_t pid, int status, void *data) {
+    (void)pid;
+    (void)status;
+    (*(int *)data)++;
+}
+
+static int case_loop_sig_child(void *ctx) {
+    (void)ctx;
+    oom_disarm();
+    sigset_t set, old;
+    sigemptyset(&set);
+    sigaddset(&set, SIGUSR1);
+    sigaddset(&set, SIGUSR2);
+    assert(sigprocmask(SIG_BLOCK, &set, &old) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) _exit(0);
+    oom_armed = 1;
+
+    tam_loop_t *l = tam_loop_new();
+    if (!l) {
+        oom_disarm();
+        int st = 0;
+        waitpid(pid, &st, 0);
+        sigprocmask(SIG_SETMASK, &old, NULL);
+        return 0;
+    }
+
+    int sig_hits = 0;
+    if (tam_loop_add_signal(l, SIGUSR1, oom_sig_cb, &sig_hits) < 0 ||
+        tam_loop_add_signal(l, SIGUSR2, oom_sig_cb, &sig_hits) < 0) {
+        assert(errno == ENOMEM);
+        oom_disarm();
+        tam_loop_free(l);
+        int st = 0;
+        waitpid(pid, &st, 0);
+        sigprocmask(SIG_SETMASK, &old, NULL);
+        return 0;
+    }
+
+    int ch_hits = 0;
+    if (tam_loop_add_child(l, pid, oom_child_cb, &ch_hits) < 0) {
+        assert(errno == ENOMEM);
+        oom_disarm();
+        tam_loop_free(l);
+        int st = 0;
+        waitpid(pid, &st, 0);
+        sigprocmask(SIG_SETMASK, &old, NULL);
+        return 0;
+    }
+
+    oom_disarm();
+    for (int i = 0; i < 20 && ch_hits == 0; i++)
+        assert(tam_loop_iterate(l, 100) == 0);
+    assert(ch_hits == 1);
+    tam_loop_free(l);
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    return 1;
+}
+
+typedef struct {
+    int        done;
+    int        error;
+    int        exit_code;
+    size_t     out_len;
+    tam_loop_t *loop;
+} oom_exec_ctx_t;
+
+static void oom_exec_done(tam_exec_result_t *res, void *data) {
+    oom_exec_ctx_t *c = data;
+    c->done = 1;
+    c->error = res->error;
+    c->exit_code = res->exit_code;
+    c->out_len = res->stdout_len;
+    tam_loop_quit(c->loop, 0);
+}
+
+static int case_exec_async(void *ctx) {
+    (void)ctx;
+    oom_disarm();
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+    oom_armed = 1;
+
+    const char *argv[] = {
+        "/bin/sh", "-c",
+        "i=0; while [ $i -lt 200 ]; do printf '0123456789abcdef0123456789abcdef\\n'; i=$((i+1)); done",
+        NULL
+    };
+    const char in_data[] = "hello";
+    tam_exec_opts_t opts = { .timeout_ms = 5000, .input = in_data, .input_len = 5 };
+    oom_exec_ctx_t c = { .loop = l };
+    tam_exec_proc_t *p = tam_exec_start(l, argv, &opts, oom_exec_done, &c);
+    if (!p) {
+        assert(errno == ENOMEM);
+        oom_disarm();
+        tam_loop_free(l);
+        return 0;
+    }
+
+    assert(tam_loop_run(l) == 0);
+    oom_disarm();
+    tam_exec_finish(p);
+    tam_loop_free(l);
+
+    if (c.error != 0) {
+        assert(c.error == ENOMEM);
+        assert(c.exit_code == -1);
+        return 0;
+    }
+    assert(c.done == 1 && c.exit_code == 0 && c.out_len == 200 * 33);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -506,6 +629,8 @@ int main(void) {
     run_oom_case("tam_reallocarray", case_reallocarray, NULL);
     run_oom_case("tam_parse_f64_long", case_parse_f64_long, NULL);
     run_oom_case("tam_loop_growth", case_loop_growth, NULL);
+    run_oom_case("tam_loop_sig_child", case_loop_sig_child, NULL);
+    run_oom_case("tam_exec_async", case_exec_async, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

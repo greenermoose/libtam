@@ -366,6 +366,11 @@ int tam_tty_watch_resize(tam_tty_t *t)
         return -1;
     }
     if (t->winch_fd >= 0) return t->winch_fd;
+    sigset_t cur;
+    if (sigprocmask(SIG_SETMASK, NULL, &cur) == 0 && sigismember(&cur, SIGWINCH) == 1) {
+        errno = EBUSY;
+        return -1;
+    }
     if (g_winch_pipe[0] < 0 && pipe2(g_winch_pipe, O_CLOEXEC | O_NONBLOCK) < 0) return -1;
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));

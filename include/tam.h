@@ -22,8 +22,8 @@ extern "C" {
 
 #define TAM_VERSION_MAJOR 0
 #define TAM_VERSION_MINOR 18
-#define TAM_VERSION_PATCH 0
-#define TAM_VERSION_STRING "0.18.0"
+#define TAM_VERSION_PATCH 1
+#define TAM_VERSION_STRING "0.18.1"
 
 const char *tam_version(void);
 
@@ -141,6 +141,34 @@ typedef struct {
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms);
 tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t *opts);
 void tam_exec_result_free(tam_exec_result_t *res);
+
+/* Non-blocking form of tam_exec_opts() driven by a tam_loop_t.
+ *
+ * tam_exec_start() starts argv[0] in its own process group with a clean signal
+ * mask, copies opts->input (if any), and registers pipes, pidfd, and the
+ * deadline timer on `loop`. Returns an opaque handle, or NULL with errno set
+ * on setup failure (in which case no child is left running).
+ *
+ * When the child finishes, times out, hits max_output, or hits OOM capturing,
+ * the loop calls `on_done` once with the populated tam_exec_result_t. After
+ * `on_done` returns, tam_exec_result_free(res) is called automatically (the
+ * callback may steal res->stdout_buf / res->stderr_buf by setting the pointer
+ * to NULL, or call tam_exec_result_free(res) itself).
+ *
+ * Every non-NULL handle must be released with tam_exec_finish():
+ *  - if the child is still running, kills its process group, reaps it,
+ *    detaches from the loop, and suppresses `on_done`;
+ *  - if `on_done` already ran (or is currently running), frees the handle
+ *    safely (safe to call from inside `on_done` or during teardown). */
+struct tam_loop;
+typedef struct tam_exec_proc tam_exec_proc_t;
+typedef void (*tam_exec_done_fn)(tam_exec_result_t *res, void *data);
+
+tam_exec_proc_t *tam_exec_start(struct tam_loop *loop,
+                                const char *const argv[],
+                                const tam_exec_opts_t *opts,
+                                tam_exec_done_fn on_done, void *data);
+void tam_exec_finish(tam_exec_proc_t *proc);
 
 /* ========================================================================= */
 /* File System Primitives (tam_fs)                                           */

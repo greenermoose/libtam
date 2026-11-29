@@ -4,9 +4,11 @@
 /* Helpers shared by libtam's own sources. Not installed. */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -78,6 +80,45 @@ static inline void tam__child_fail(int report, int err) {
         n = write(report, &err, sizeof(err));
     } while (n < 0 && errno == EINTR);
     _exit(127);
+}
+
+/* Open a pidfd that becomes readable when `pid` exits (Linux 5.3+), using
+ * syscall(SYS_pidfd_open) because musl has no libc wrapper. Returns the
+ * close-on-exec descriptor, or -1 with errno (ENOSYS on older kernels). */
+static inline int tam__open_pidfd(pid_t pid) {
+#ifdef SYS_pidfd_open
+    return (int)syscall(SYS_pidfd_open, pid, 0u);
+#else
+    (void)pid;
+    errno = ENOSYS;
+    return -1;
+#endif
+}
+
+/* In a forked child for tam_exec / tam_exec_start: clean signal state, own
+ * process group, stdio redirection, execvp, and errno report on failure. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noreturn))
+#endif
+static inline void tam__exec_child(const char *const argv[], int in_fd,
+                                   int out_fd, int err_fd, int report) {
+    tam__child_default_signals();
+
+    (void)setpgid(0, 0);
+    if (in_fd < 0) in_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (in_fd >= 0) (void)dup2(in_fd, STDIN_FILENO);
+    (void)dup2(out_fd, STDOUT_FILENO);
+    (void)dup2(err_fd, STDERR_FILENO);
+    execvp(argv[0], (char *const *)argv);
+    tam__child_fail(report, errno);
+}
+
+/* Kill the child's process group, so helpers it started go too, and reap it. */
+static inline void tam__exec_kill_and_reap(pid_t pid, int *status) {
+    (void)kill(-pid, SIGKILL);
+    (void)kill(pid, SIGKILL);
+    while (waitpid(pid, status, 0) < 0 && errno == EINTR) {
+    }
 }
 
 #endif

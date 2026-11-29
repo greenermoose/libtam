@@ -59,7 +59,8 @@ SRCS = src/tam_version.c \
        src/tam_b64.c \
        src/tam_chk.c \
        src/tam_parse.c \
-       src/tam_loop.c
+       src/tam_loop.c \
+       src/tam_exec_async.c
 
 OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
 SAN_OBJS = $(patsubst src/%.c,build/san/%.o,$(SRCS))

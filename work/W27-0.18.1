@@ -1,0 +1,82 @@
+W27 0.18.1: SIGNALFD, PIDFD, TAM_TTY COEXISTENCE, AND ASYNC TAM_EXEC
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W26
+
+
+GUIDANCE
+
+  Fred approved the PH05 / P05 0.18.1 implementation plan on 2026-11-28:
+  - Add signalfd signal watchers (tam_loop_add_signal / tam_loop_remove_signal)
+    requiring callers to block the signal beforehand (EINVAL if unblocked),
+    refusing fatal/uncatchable signals (EINVAL), and refusing SIGWINCH when a
+    custom handler such as tam_tty_watch_resize is installed (EBUSY).
+  - Add bidirectional tam_tty coexistence: tam_tty_watch_resize refuses EBUSY
+    when SIGWINCH is blocked; its winch_fd pipe works with tam_loop_watch.
+  - Add pidfd child watchers (tam_loop_add_child / tam_loop_remove_child) using
+    syscall(SYS_pidfd_open) for musl portability.
+  - Add non-blocking tam_exec_start / tam_exec_finish returning an opaque
+    tam_exec_proc_t handle, delivering tam_exec_result_t once with automatic
+    post-callback cleanup, and releasing/cancelling via tam_exec_finish.
+
+
+DONE
+
+  - Internal helpers:
+    - src/tam_internal.h: added shared tam__open_pidfd (syscall(SYS_pidfd_open)
+      with ENOSYS fallback), tam__exec_child, and tam__exec_kill_and_reap.
+    - src/tam_exec.c: reused shared helpers from tam_internal.h.
+  - Event loop signal and child watchers:
+    - include/tam_loop.h: included <sys/types.h> (C17+C23 clean) and declared
+      tam_loop_signal_fn, tam_loop_child_fn, tam_loop_add_signal,
+      tam_loop_remove_signal, tam_loop_add_child, and tam_loop_remove_child
+      with documented signal-mask and tam_tty rules.
+    - src/tam_loop.c: added growable signal and child tables (tam_reallocarray
+      OOM-safe growth), lazy loop-owned signalfd(SFD_NONBLOCK | SFD_CLOEXEC),
+      forbidden fatal/uncatchable signal checks, SIGWINCH handler EBUSY check,
+      blocked-mask EINVAL precondition check, pidfd child watch with
+      waitpid(WNOHANG) reaping, and safe removal/cleanup during dispatch and
+      tam_loop_free.
+  - Terminal coexistence:
+    - include/tam_tty.h, src/tam_tty.c: documented tam_loop coexistence and
+      refused tam_tty_watch_resize with EBUSY when SIGWINCH is blocked.
+  - Non-blocking subprocess execution:
+    - include/tam.h: bumped to 0.18.1 and declared tam_exec_proc_t,
+      tam_exec_done_fn, tam_exec_start, and tam_exec_finish.
+    - src/tam_exec_async.c (added to Makefile SRCS as a separate .o in
+      libtam.a): non-blocking tam_exec_opts on tam_loop with owned input copy,
+      scoped SIGPIPE guard on async stdin writes, overflow-checked stdout/stderr
+      capture under max_output, deadline timer, pidfd child exit, automatic
+      post-callback tam_exec_result_free, early cancellation, and safe
+      in-callback tam_exec_finish.
+  - Tests and verification:
+    - tests/test_loop.c: added test_signals, test_signal_thread_rule (proving
+      both block-before-thread success and thread-before-block interception),
+      test_tty_coexistence, test_children, test_exec_async, and
+      test_child_clean_sigmask (tam_exec_start, tam_run_foreground,
+      tam_spawn_detached).
+    - tests/oom.c: added case_loop_sig_child and case_exec_async (75 OOM
+      allocation failure points verified under ASan/UBSan).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, 0 warnings, C17+C23
+      headers, libc-only deps.sh), make test-display test-session, make
+      test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and
+      make install to ~/.local.
+  - Records:
+    - Updated VERSION (0.18.1), README, plans/P05-event-loop.md, ROADMAP.md,
+      work/WHATNOW, and work/W27-0.18.1.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.18.1 (PH05 / P05
+    0.18.1 done).
+  - Next slice in libtam is PH05 / P05 0.18.2: bounded inotify filesystem
+    watcher (tam_watch.h).

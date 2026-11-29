@@ -66,42 +66,6 @@ static int capture_read(int fd, capture_t *c, size_t max) {
     return capped ? -1 : 1;
 }
 
-/* In the forked child: give the program a clean signal state and its
- * streams, then exec it. An exec failure is reported through `report`
- * (close-on-exec, so a successful exec closes it). */
-static void child_exec(const char *const argv[], int in_fd, int out_fd, int err_fd,
-                       int report) {
-    tam__child_default_signals();
-
-    setpgid(0, 0);
-    if (in_fd < 0) in_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    if (in_fd >= 0) dup2(in_fd, STDIN_FILENO);
-    dup2(out_fd, STDOUT_FILENO);
-    dup2(err_fd, STDERR_FILENO);
-    execvp(argv[0], (char *const *)argv);
-    tam__child_fail(report, errno);
-}
-
-/* A descriptor that becomes readable when `pid` exits (Linux 5.3), or -1
- * where the kernel has none. */
-static int open_pidfd(pid_t pid) {
-#ifdef SYS_pidfd_open
-    return (int)syscall(SYS_pidfd_open, pid, 0);
-#else
-    (void)pid;
-    errno = ENOSYS;
-    return -1;
-#endif
-}
-
-/* Kill the child's process group, so helpers it started go too, and reap it. */
-static void kill_and_reap(pid_t pid, int *status) {
-    kill(-pid, SIGKILL);
-    kill(pid, SIGKILL);
-    while (waitpid(pid, status, 0) < 0 && errno == EINTR) {
-    }
-}
-
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms) {
     tam_exec_opts_t opts = { .timeout_ms = timeout_ms };
     return tam_exec_opts(argv, &opts);
@@ -139,7 +103,7 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
 
     pid_t pid = fork();
     if (pid == 0) {
-        child_exec(argv, in_pipe[0], out_pipe[1], err_pipe[1], report[1]);
+        tam__exec_child(argv, in_pipe[0], out_pipe[1], err_pipe[1], report[1]);
     }
     int fork_errno = errno;
     close_fd(&in_pipe[0]);
@@ -231,7 +195,7 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
     /* The output is closed; the child still has until the deadline to exit.
      * Sleep on its pidfd until it exits or the deadline passes; only a
      * kernel without pidfds falls back to checking every 5 ms. */
-    int pidfd = (res.timed_out || res.truncated || oom) ? -1 : open_pidfd(pid);
+    int pidfd = (res.timed_out || res.truncated || oom) ? -1 : tam__open_pidfd(pid);
     while (!res.timed_out && !res.truncated && !oom) {
         pid_t w = waitpid(pid, &status, WNOHANG);
         if (w == pid) {
@@ -254,7 +218,7 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
         }
     }
     close_fd(&pidfd);
-    if (!reaped) kill_and_reap(pid, &status);
+    if (!reaped) tam__exec_kill_and_reap(pid, &status);
 
     if (!sigismember(&old_mask, SIGPIPE)) {
         struct timespec zero = { 0, 0 };

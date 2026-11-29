@@ -1,12 +1,17 @@
 #include "tam_loop.h"
 #include "tam_chk.h"
+#include "tam_internal.h"
 
 #include <errno.h>
 #include <limits.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/signalfd.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #define TAM_LOOP_INIT_CAP   8u
 #define TAM_LOOP_JOB_ROUNDS 8
@@ -42,6 +47,21 @@ typedef struct {
     bool            dead;
 } tam_job_t;
 
+typedef struct {
+    int                signo;
+    tam_loop_signal_fn fn;
+    void              *data;
+    bool               dead;
+} tam_sig_watch_t;
+
+typedef struct {
+    pid_t             pid;
+    int               pidfd;
+    tam_loop_child_fn fn;
+    void             *data;
+    bool              dead;
+} tam_child_watch_t;
+
 struct tam_loop {
     tam_fd_watch_t *fds;
     struct pollfd  *pfds;
@@ -64,6 +84,15 @@ struct tam_loop {
     size_t     njobs;
     size_t     njobs_run;
     size_t     jobs_cap;
+
+    tam_sig_watch_t *sigs;
+    size_t           nsigs;
+    size_t           sigs_cap;
+    int              sig_fd;
+
+    tam_child_watch_t *children;
+    size_t             nchildren;
+    size_t             children_cap;
 
     uint64_t now_ms;
     bool     dispatching;
@@ -218,6 +247,44 @@ fail:
     return -1;
 }
 
+static int grow_sigs(tam_loop_t *loop)
+{
+    size_t cap;
+    if (next_cap(loop->sigs_cap, &cap) < 0)
+        return -1;
+
+    tam_sig_watch_t *new_sigs = tam_reallocarray(NULL, cap, sizeof(*new_sigs));
+    if (new_sigs == NULL) {
+        errno = ENOMEM;
+        return -1;
+    }
+    if (loop->nsigs > 0)
+        memcpy(new_sigs, loop->sigs, loop->nsigs * sizeof(*new_sigs));
+    free(loop->sigs);
+    loop->sigs = new_sigs;
+    loop->sigs_cap = cap;
+    return 0;
+}
+
+static int grow_children(tam_loop_t *loop)
+{
+    size_t cap;
+    if (next_cap(loop->children_cap, &cap) < 0)
+        return -1;
+
+    tam_child_watch_t *new_ch = tam_reallocarray(NULL, cap, sizeof(*new_ch));
+    if (new_ch == NULL) {
+        errno = ENOMEM;
+        return -1;
+    }
+    if (loop->nchildren > 0)
+        memcpy(new_ch, loop->children, loop->nchildren * sizeof(*new_ch));
+    free(loop->children);
+    loop->children = new_ch;
+    loop->children_cap = cap;
+    return 0;
+}
+
 tam_loop_t *tam_loop_new(void)
 {
     tam_loop_t *loop = calloc(1, sizeof(*loop));
@@ -225,6 +292,7 @@ tam_loop_t *tam_loop_new(void)
         errno = ENOMEM;
         return NULL;
     }
+    loop->sig_fd = -1;
     loop->next_timer_id = 1;
     loop->now_ms = monotonic_ms();
     return loop;
@@ -234,6 +302,18 @@ void tam_loop_free(tam_loop_t *loop)
 {
     if (loop == NULL)
         return;
+    if (loop->sig_fd >= 0) {
+        close(loop->sig_fd);
+        loop->sig_fd = -1;
+    }
+    for (size_t i = 0; i < loop->nchildren; i++) {
+        if (loop->children[i].pidfd >= 0) {
+            close(loop->children[i].pidfd);
+            loop->children[i].pidfd = -1;
+        }
+    }
+    free(loop->sigs);
+    free(loop->children);
     free(loop->fds);
     free(loop->pfds);
     free(loop->pfd_gens);
@@ -407,6 +487,272 @@ void tam_loop_defer_cancel(tam_loop_t *loop, tam_loop_job_fn fn, void *data)
         if (!loop->jobs_run[i].dead && loop->jobs_run[i].fn == fn &&
             loop->jobs_run[i].data == data)
             loop->jobs_run[i].dead = true;
+    }
+}
+
+static bool is_forbidden_signal(int signo)
+{
+    switch (signo) {
+    case SIGKILL:
+    case SIGSTOP:
+    case SIGSEGV:
+    case SIGBUS:
+    case SIGFPE:
+    case SIGILL:
+    case SIGABRT:
+    case SIGSYS:
+    case SIGTRAP:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static size_t build_sigmask(const tam_loop_t *loop, sigset_t *mask,
+                            int extra_signo)
+{
+    sigemptyset(mask);
+    size_t count = 0;
+    for (size_t i = 0; i < loop->nsigs; i++) {
+        if (!loop->sigs[i].dead) {
+            sigaddset(mask, loop->sigs[i].signo);
+            count++;
+        }
+    }
+    if (extra_signo > 0) {
+        sigaddset(mask, extra_signo);
+        count++;
+    }
+    return count;
+}
+
+static void on_signal_fd(int fd, unsigned events, void *data)
+{
+    tam_loop_t *loop = data;
+    (void)events;
+
+    for (;;) {
+        if (loop->sig_fd != fd)
+            break;
+        struct signalfd_siginfo info[8];
+        ssize_t n = read(fd, info, sizeof(info));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        if (n == 0)
+            break;
+        size_t count = (size_t)n / sizeof(info[0]);
+        for (size_t i = 0; i < count; i++) {
+            int sig = (int)info[i].ssi_signo;
+            for (size_t j = 0; j < loop->nsigs; j++) {
+                if (!loop->sigs[j].dead && loop->sigs[j].signo == sig) {
+                    tam_loop_signal_fn fn = loop->sigs[j].fn;
+                    void *ud = loop->sigs[j].data;
+                    fn(sig, ud);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+int tam_loop_add_signal(tam_loop_t *loop, int signo,
+                        tam_loop_signal_fn fn, void *data)
+{
+    if (loop == NULL || fn == NULL || signo <= 0 || signo >= NSIG ||
+        is_forbidden_signal(signo)) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    if (signo == SIGWINCH) {
+        struct sigaction sa;
+        if (sigaction(SIGWINCH, NULL, &sa) == 0 &&
+            ((sa.sa_flags & SA_SIGINFO) ||
+             (sa.sa_handler != SIG_DFL && sa.sa_handler != SIG_IGN))) {
+            errno = EBUSY;
+            return -1;
+        }
+    }
+
+    sigset_t cur;
+    if (sigprocmask(SIG_SETMASK, NULL, &cur) < 0 ||
+        sigismember(&cur, signo) != 1) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    size_t dead_slot = SIZE_MAX;
+    for (size_t i = 0; i < loop->nsigs; i++) {
+        if (!loop->sigs[i].dead && loop->sigs[i].signo == signo) {
+            loop->sigs[i].fn = fn;
+            loop->sigs[i].data = data;
+            return 0;
+        }
+        if (loop->sigs[i].dead && dead_slot == SIZE_MAX)
+            dead_slot = i;
+    }
+
+    if (dead_slot == SIZE_MAX && loop->nsigs == loop->sigs_cap) {
+        if (grow_sigs(loop) < 0)
+            return -1;
+    }
+
+    sigset_t mask;
+    build_sigmask(loop, &mask, signo);
+
+    if (loop->sig_fd < 0) {
+        int sfd = signalfd(-1, &mask, SFD_NONBLOCK | SFD_CLOEXEC);
+        if (sfd < 0)
+            return -1;
+        if (tam_loop_watch(loop, sfd, TAM_FD_READ, on_signal_fd, loop) < 0) {
+            int err = errno;
+            close(sfd);
+            errno = err;
+            return -1;
+        }
+        loop->sig_fd = sfd;
+    } else {
+        if (tam_loop_watch(loop, loop->sig_fd, TAM_FD_READ,
+                           on_signal_fd, loop) < 0)
+            return -1;
+        if (signalfd(loop->sig_fd, &mask, SFD_NONBLOCK | SFD_CLOEXEC) < 0)
+            return -1;
+    }
+
+    size_t idx = (dead_slot != SIZE_MAX) ? dead_slot : loop->nsigs++;
+    loop->sigs[idx].signo = signo;
+    loop->sigs[idx].fn = fn;
+    loop->sigs[idx].data = data;
+    loop->sigs[idx].dead = false;
+    return 0;
+}
+
+void tam_loop_remove_signal(tam_loop_t *loop, int signo)
+{
+    if (loop == NULL || signo <= 0)
+        return;
+
+    bool found = false;
+    for (size_t i = 0; i < loop->nsigs; i++) {
+        if (!loop->sigs[i].dead && loop->sigs[i].signo == signo) {
+            loop->sigs[i].dead = true;
+            found = true;
+            break;
+        }
+    }
+    if (!found || loop->sig_fd < 0)
+        return;
+
+    sigset_t mask;
+    size_t live = build_sigmask(loop, &mask, 0);
+    (void)signalfd(loop->sig_fd, &mask, SFD_NONBLOCK | SFD_CLOEXEC);
+    if (live == 0) {
+        tam_loop_unwatch(loop, loop->sig_fd);
+        if (!loop->dispatching) {
+            close(loop->sig_fd);
+            loop->sig_fd = -1;
+        }
+    }
+}
+
+static void on_child_fd(int fd, unsigned events, void *data)
+{
+    tam_loop_t *loop = data;
+    (void)events;
+
+    size_t slot = SIZE_MAX;
+    for (size_t i = 0; i < loop->nchildren; i++) {
+        if (!loop->children[i].dead && loop->children[i].pidfd == fd) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot == SIZE_MAX)
+        return;
+
+    pid_t pid = loop->children[slot].pid;
+    int status = 0;
+    pid_t w;
+    do {
+        w = waitpid(pid, &status, WNOHANG);
+    } while (w < 0 && errno == EINTR);
+    if (w == 0)
+        return;
+
+    tam_loop_child_fn fn = loop->children[slot].fn;
+    void *ud = loop->children[slot].data;
+    loop->children[slot].dead = true;
+    loop->children[slot].pidfd = -1;
+    tam_loop_unwatch(loop, fd);
+    close(fd);
+
+    if (w == pid)
+        fn(pid, status, ud);
+}
+
+int tam_loop_add_child(tam_loop_t *loop, pid_t pid,
+                       tam_loop_child_fn fn, void *data)
+{
+    if (loop == NULL || pid <= 0 || fn == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    size_t dead_slot = SIZE_MAX;
+    for (size_t i = 0; i < loop->nchildren; i++) {
+        if (!loop->children[i].dead && loop->children[i].pid == pid) {
+            loop->children[i].fn = fn;
+            loop->children[i].data = data;
+            return 0;
+        }
+        if (loop->children[i].dead && dead_slot == SIZE_MAX)
+            dead_slot = i;
+    }
+
+    if (dead_slot == SIZE_MAX && loop->nchildren == loop->children_cap) {
+        if (grow_children(loop) < 0)
+            return -1;
+    }
+
+    int pidfd = tam__open_pidfd(pid);
+    if (pidfd < 0)
+        return -1;
+
+    if (tam_loop_watch(loop, pidfd, TAM_FD_READ, on_child_fd, loop) < 0) {
+        int err = errno;
+        close(pidfd);
+        errno = err;
+        return -1;
+    }
+
+    size_t idx = (dead_slot != SIZE_MAX) ? dead_slot : loop->nchildren++;
+    loop->children[idx].pid = pid;
+    loop->children[idx].pidfd = pidfd;
+    loop->children[idx].fn = fn;
+    loop->children[idx].data = data;
+    loop->children[idx].dead = false;
+    return 0;
+}
+
+void tam_loop_remove_child(tam_loop_t *loop, pid_t pid)
+{
+    if (loop == NULL || pid <= 0)
+        return;
+
+    for (size_t i = 0; i < loop->nchildren; i++) {
+        if (!loop->children[i].dead && loop->children[i].pid == pid) {
+            int pidfd = loop->children[i].pidfd;
+            loop->children[i].dead = true;
+            loop->children[i].pidfd = -1;
+            if (pidfd >= 0) {
+                tam_loop_unwatch(loop, pidfd);
+                close(pidfd);
+            }
+            return;
+        }
     }
 }
 
@@ -603,6 +949,30 @@ static void sweep_dead(tam_loop_t *loop)
         }
     }
     loop->njobs = w;
+
+    w = 0;
+    for (size_t i = 0; i < loop->nsigs; i++) {
+        if (!loop->sigs[i].dead) {
+            if (w != i)
+                loop->sigs[w] = loop->sigs[i];
+            w++;
+        }
+    }
+    loop->nsigs = w;
+    if (loop->nsigs == 0 && loop->sig_fd >= 0) {
+        close(loop->sig_fd);
+        loop->sig_fd = -1;
+    }
+
+    w = 0;
+    for (size_t i = 0; i < loop->nchildren; i++) {
+        if (!loop->children[i].dead) {
+            if (w != i)
+                loop->children[w] = loop->children[i];
+            w++;
+        }
+    }
+    loop->nchildren = w;
 }
 
 int tam_loop_iterate(tam_loop_t *loop, int timeout_ms)

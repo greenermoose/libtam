@@ -1,12 +1,17 @@
-#include "tam_loop.h"
+#include "tam.h"
+#include "tam_tty.h"
 
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -690,6 +695,607 @@ static void test_idle_cpu(void)
     tam_loop_free(l);
 }
 
+/* --- Signal watchers (signalfd) & tam_tty coexistence ------------------- */
+
+typedef struct {
+    int         hits;
+    int         last_sig;
+    tam_loop_t *remove_on_hit;
+} sig_ctx_t;
+
+static void on_sig_record(int signo, void *data)
+{
+    sig_ctx_t *c = data;
+    c->hits++;
+    c->last_sig = signo;
+    if (c->remove_on_hit != NULL)
+        tam_loop_remove_signal(c->remove_on_hit, signo);
+}
+
+static void on_sig_dummy(int signo, void *data)
+{
+    (void)signo;
+    (void)data;
+}
+
+static void test_signals(void)
+{
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+
+    /* Invalid args & forbidden fatal/uncatchable signals. */
+    errno = 0;
+    assert(tam_loop_add_signal(NULL, SIGUSR1, on_sig_dummy, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_loop_add_signal(l, 0, on_sig_dummy, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_loop_add_signal(l, SIGUSR1, NULL, NULL) == -1 && errno == EINVAL);
+    static const int forbidden[] = {
+        SIGKILL, SIGSTOP, SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGSYS, SIGTRAP
+    };
+    for (size_t i = 0; i < TAM_ARRAY_LEN(forbidden); i++) {
+        errno = 0;
+        assert(tam_loop_add_signal(l, forbidden[i], on_sig_dummy, NULL) == -1);
+        assert(errno == EINVAL);
+    }
+
+    /* Unblocked signal is refused with EINVAL. */
+    sigset_t set, old;
+    sigemptyset(&set);
+    sigaddset(&set, SIGUSR1);
+    sigaddset(&set, SIGUSR2);
+    assert(sigprocmask(SIG_UNBLOCK, &set, &old) == 0);
+    errno = 0;
+    assert(tam_loop_add_signal(l, SIGUSR1, on_sig_dummy, NULL) == -1 && errno == EINVAL);
+
+    /* Block SIGUSR1 and SIGUSR2, then watch both. */
+    assert(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+
+    sig_ctx_t c1 = {0}, c2 = {0};
+    assert(tam_loop_add_signal(l, SIGUSR1, on_sig_record, &c1) == 0);
+    assert(tam_loop_add_signal(l, SIGUSR2, on_sig_record, &c2) == 0);
+
+    /* Update callback in place. */
+    sig_ctx_t c1b = {0};
+    assert(tam_loop_add_signal(l, SIGUSR1, on_sig_record, &c1b) == 0);
+
+    /* Standard signals coalesce: raising SIGUSR1 twice before poll delivers once. */
+    assert(kill(getpid(), SIGUSR1) == 0);
+    assert(kill(getpid(), SIGUSR1) == 0);
+    assert(kill(getpid(), SIGUSR2) == 0);
+
+    assert(tam_loop_iterate(l, 200) == 0);
+    assert(c1.hits == 0);
+    assert(c1b.hits == 1 && c1b.last_sig == SIGUSR1);
+    assert(c2.hits == 1 && c2.last_sig == SIGUSR2);
+
+    /* Self-removal during dispatch, then re-adding after all signals removed. */
+    c1b.remove_on_hit = l;
+    assert(kill(getpid(), SIGUSR1) == 0);
+    assert(tam_loop_iterate(l, 200) == 0);
+    assert(c1b.hits == 2);
+
+    tam_loop_remove_signal(l, SIGUSR2);
+    tam_loop_remove_signal(l, SIGUSR2); /* idempotent */
+    tam_loop_remove_signal(NULL, SIGUSR1);
+
+    /* Re-add after sig_fd was closed. */
+    c2.hits = 0;
+    assert(tam_loop_add_signal(l, SIGUSR2, on_sig_record, &c2) == 0);
+    assert(kill(getpid(), SIGUSR2) == 0);
+    assert(tam_loop_iterate(l, 200) == 0);
+    assert(c2.hits == 1);
+
+    tam_loop_free(l);
+    assert(sigprocmask(SIG_SETMASK, &old, NULL) == 0);
+}
+
+static volatile sig_atomic_t g_thread_caught_usr1 = 0;
+static void thread_usr1_handler(int sig)
+{
+    (void)sig;
+    g_thread_caught_usr1 = 1;
+}
+
+typedef struct {
+    int ready_fd;
+    int stop_fd;
+} thread_sync_t;
+
+static void *idle_worker(void *arg)
+{
+    thread_sync_t *s = arg;
+    char b = '1';
+    ssize_t w = write(s->ready_fd, &b, 1);
+    (void)w;
+    while (read(s->stop_fd, &b, 1) < 0 && errno == EINTR) {
+    }
+    return NULL;
+}
+
+static void test_signal_thread_rule(void)
+{
+    /* Run in forked children so the main test process stays single-threaded. */
+    /* Case 1: block BEFORE pthread_create -> signalfd receives SIGUSR1. */
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        sigset_t set;
+        sigemptyset(&set);
+        sigaddset(&set, SIGUSR1);
+        assert(pthread_sigmask(SIG_BLOCK, &set, NULL) == 0);
+
+        int p_ready[2], p_stop[2];
+        assert(pipe(p_ready) == 0 && pipe(p_stop) == 0);
+        thread_sync_t sync = { .ready_fd = p_ready[1], .stop_fd = p_stop[0] };
+        pthread_t th;
+        assert(pthread_create(&th, NULL, idle_worker, &sync) == 0);
+        char b;
+        assert(read(p_ready[0], &b, 1) == 1);
+
+        tam_loop_t *l = tam_loop_new();
+        assert(l != NULL);
+        sig_ctx_t ctx = {0};
+        assert(tam_loop_add_signal(l, SIGUSR1, on_sig_record, &ctx) == 0);
+        assert(kill(getpid(), SIGUSR1) == 0);
+        assert(tam_loop_iterate(l, 200) == 0);
+
+        assert(write(p_stop[1], "x", 1) == 1);
+        pthread_join(th, NULL);
+        tam_loop_free(l);
+        _exit(ctx.hits == 1 ? 0 : 1);
+    }
+    int st = 0;
+    assert(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+
+    /* Case 2: thread started BEFORE blocking -> unblocked thread intercepts
+     * the signal instead of signalfd (demonstrating the documented pitfall). */
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        g_thread_caught_usr1 = 0;
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = thread_usr1_handler;
+        sigemptyset(&sa.sa_mask);
+        assert(sigaction(SIGUSR1, &sa, NULL) == 0);
+
+        int p_ready[2], p_stop[2];
+        assert(pipe(p_ready) == 0 && pipe(p_stop) == 0);
+        thread_sync_t sync = { .ready_fd = p_ready[1], .stop_fd = p_stop[0] };
+        pthread_t th;
+        assert(pthread_create(&th, NULL, idle_worker, &sync) == 0);
+        char b;
+        assert(read(p_ready[0], &b, 1) == 1);
+
+        /* Too late: worker thread already inherited an unblocked mask. */
+        sigset_t set;
+        sigemptyset(&set);
+        sigaddset(&set, SIGUSR1);
+        assert(pthread_sigmask(SIG_BLOCK, &set, NULL) == 0);
+
+        tam_loop_t *l = tam_loop_new();
+        assert(l != NULL);
+        sig_ctx_t ctx = {0};
+        assert(tam_loop_add_signal(l, SIGUSR1, on_sig_record, &ctx) == 0);
+        assert(kill(getpid(), SIGUSR1) == 0);
+        /* Give the unblocked worker thread time to dequeue SIGUSR1 first. */
+        sleep_ms(20);
+        assert(tam_loop_iterate(l, 50) == 0);
+
+        assert(write(p_stop[1], "x", 1) == 1);
+        pthread_join(th, NULL);
+        tam_loop_free(l);
+        /* The unblocked worker thread stole the signal from signalfd. */
+        _exit((g_thread_caught_usr1 == 1 && ctx.hits == 0) ? 0 : 1);
+    }
+    assert(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+}
+
+typedef struct {
+    tam_tty_t *tty;
+    int        resizes;
+} tty_resize_ctx_t;
+
+static void on_winch_fd(int fd, unsigned ev, void *data)
+{
+    tty_resize_ctx_t *c = data;
+    (void)fd;
+    if ((ev & TAM_FD_READ) && tam_tty_resized(c->tty))
+        c->resizes++;
+}
+
+static void test_tty_coexistence(void)
+{
+    int p[2];
+    assert(pipe(p) == 0);
+
+    tam_tty_t tty;
+    assert(tam_tty_open(&tty, p[0], p[1]) == 0);
+    int wfd = tam_tty_watch_resize(&tty);
+    assert(wfd >= 0);
+
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+
+    /* Watch tam_tty_watch_resize()'s pipe fd in tam_loop. */
+    tty_resize_ctx_t rctx = { .tty = &tty, .resizes = 0 };
+    assert(tam_loop_watch(l, wfd, TAM_FD_READ, on_winch_fd, &rctx) == 0);
+    assert(raise(SIGWINCH) == 0);
+    assert(tam_loop_iterate(l, 200) == 0);
+    assert(rctx.resizes == 1);
+
+    /* Adding SIGWINCH to tam_loop while tam_tty_watch_resize is active fails with EBUSY. */
+    sigset_t wset, old;
+    sigemptyset(&wset);
+    sigaddset(&wset, SIGWINCH);
+    assert(sigprocmask(SIG_BLOCK, &wset, &old) == 0);
+    errno = 0;
+    assert(tam_loop_add_signal(l, SIGWINCH, on_sig_dummy, NULL) == -1 && errno == EBUSY);
+    assert(sigprocmask(SIG_SETMASK, &old, NULL) == 0);
+
+    tam_loop_unwatch(l, wfd);
+    tam_tty_close(&tty);
+
+    /* Reverse order: blocking SIGWINCH for tam_loop makes tam_tty_watch_resize fail with EBUSY. */
+    assert(sigprocmask(SIG_BLOCK, &wset, &old) == 0);
+    assert(tam_loop_add_signal(l, SIGWINCH, on_sig_dummy, NULL) == 0);
+    tam_tty_t tty2;
+    assert(tam_tty_open(&tty2, p[0], p[1]) == 0);
+    errno = 0;
+    assert(tam_tty_watch_resize(&tty2) == -1 && errno == EBUSY);
+    tam_tty_close(&tty2);
+
+    tam_loop_free(l);
+    assert(sigprocmask(SIG_SETMASK, &old, NULL) == 0);
+    close(p[0]);
+    close(p[1]);
+}
+
+/* --- Child watchers (pidfd) --------------------------------------------- */
+
+typedef struct {
+    int   hits;
+    pid_t pid;
+    int   status;
+} child_ctx_t;
+
+static void on_child_record(pid_t pid, int status, void *data)
+{
+    child_ctx_t *c = data;
+    c->hits++;
+    c->pid = pid;
+    c->status = status;
+}
+
+static void on_child_dummy(pid_t pid, int status, void *data)
+{
+    (void)pid;
+    (void)status;
+    (void)data;
+}
+
+static void test_children(void)
+{
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+
+    /* Invalid args. */
+    errno = 0;
+    assert(tam_loop_add_child(NULL, 1, on_child_dummy, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_loop_add_child(l, 0, on_child_dummy, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_loop_add_child(l, -1, on_child_dummy, NULL) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_loop_add_child(l, 1, NULL, NULL) == -1 && errno == EINVAL);
+    tam_loop_remove_child(NULL, 1);
+    tam_loop_remove_child(l, 0);
+    tam_loop_remove_child(l, 999999);
+
+    /* Normal child exit. */
+    pid_t p1 = fork();
+    assert(p1 >= 0);
+    if (p1 == 0)
+        _exit(42);
+
+    child_ctx_t c1 = {0};
+    assert(tam_loop_add_child(l, p1, on_child_record, &c1) == 0);
+    /* Update in place. */
+    child_ctx_t c1b = {0};
+    assert(tam_loop_add_child(l, p1, on_child_record, &c1b) == 0);
+    for (int i = 0; i < 20 && c1b.hits == 0; i++)
+        assert(tam_loop_iterate(l, 100) == 0);
+    assert(c1.hits == 0);
+    assert(c1b.hits == 1 && c1b.pid == p1);
+    assert(WIFEXITED(c1b.status) && WEXITSTATUS(c1b.status) == 42);
+
+    /* Signal-terminated child. */
+    pid_t p2 = fork();
+    assert(p2 >= 0);
+    if (p2 == 0) {
+        for (;;)
+            pause();
+    }
+    child_ctx_t c2 = {0};
+    assert(tam_loop_add_child(l, p2, on_child_record, &c2) == 0);
+    assert(kill(p2, SIGKILL) == 0);
+    for (int i = 0; i < 20 && c2.hits == 0; i++)
+        assert(tam_loop_iterate(l, 100) == 0);
+    assert(c2.hits == 1 && c2.pid == p2);
+    assert(WIFSIGNALED(c2.status) && WTERMSIG(c2.status) == SIGKILL);
+
+    /* Already-exited (zombie) child watched after exit. */
+    pid_t p3 = fork();
+    assert(p3 >= 0);
+    if (p3 == 0)
+        _exit(7);
+    sleep_ms(20);
+    child_ctx_t c3 = {0};
+    assert(tam_loop_add_child(l, p3, on_child_record, &c3) == 0);
+    assert(tam_loop_iterate(l, 200) == 0);
+    assert(c3.hits == 1 && c3.pid == p3);
+    assert(WIFEXITED(c3.status) && WEXITSTATUS(c3.status) == 7);
+
+    /* Remove before exit: callback does not fire, caller reaps. */
+    pid_t p4 = fork();
+    assert(p4 >= 0);
+    if (p4 == 0) {
+        sleep_ms(30);
+        _exit(3);
+    }
+    child_ctx_t c4 = {0};
+    assert(tam_loop_add_child(l, p4, on_child_record, &c4) == 0);
+    tam_loop_remove_child(l, p4);
+    assert(tam_loop_iterate(l, 60) == 0);
+    assert(c4.hits == 0);
+    int st = 0;
+    assert(waitpid(p4, &st, 0) == p4 && WIFEXITED(st) && WEXITSTATUS(st) == 3);
+
+    tam_loop_free(l);
+}
+
+/* --- Non-blocking tam_exec_start / tam_exec_finish ---------------------- */
+
+typedef struct {
+    int               done;
+    int               exit_code;
+    int               error;
+    bool              timed_out;
+    bool              truncated;
+    char             *out;
+    size_t            out_len;
+    char             *err;
+    size_t            err_len;
+    tam_exec_proc_t **finish_in_cb;
+    tam_loop_t       *quit_loop;
+} exec_ctx_t;
+
+static void on_exec_done(tam_exec_result_t *res, void *data)
+{
+    exec_ctx_t *c = data;
+    c->done++;
+    c->exit_code = res->exit_code;
+    c->error = res->error;
+    c->timed_out = res->timed_out;
+    c->truncated = res->truncated;
+    /* Steal buffers to test ownership transfer + auto-free of untouched fields. */
+    c->out = res->stdout_buf;
+    c->out_len = res->stdout_len;
+    res->stdout_buf = NULL;
+    c->err = res->stderr_buf;
+    c->err_len = res->stderr_len;
+    res->stderr_buf = NULL;
+    if (c->finish_in_cb != NULL && *c->finish_in_cb != NULL) {
+        tam_exec_finish(*c->finish_in_cb);
+        *c->finish_in_cb = NULL;
+    }
+    if (c->quit_loop != NULL)
+        tam_loop_quit(c->quit_loop, 0);
+}
+
+static void exec_ctx_free(exec_ctx_t *c)
+{
+    free(c->out);
+    free(c->err);
+    memset(c, 0, sizeof(*c));
+}
+
+static bool count_ticks_timer(void *data)
+{
+    int *ticks = data;
+    (*ticks)++;
+    return true;
+}
+
+static void test_exec_async(void)
+{
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+
+    /* Invalid args. */
+    const char *ok_argv[] = { "/bin/true", NULL };
+    errno = 0;
+    assert(tam_exec_start(NULL, ok_argv, NULL, on_exec_done, NULL) == NULL && errno == EINVAL);
+    errno = 0;
+    assert(tam_exec_start(l, NULL, NULL, on_exec_done, NULL) == NULL && errno == EINVAL);
+    errno = 0;
+    assert(tam_exec_start(l, ok_argv, NULL, NULL, NULL) == NULL && errno == EINVAL);
+    tam_exec_opts_t bad_opts = { .input = NULL, .input_len = 5 };
+    errno = 0;
+    assert(tam_exec_start(l, ok_argv, &bad_opts, on_exec_done, NULL) == NULL && errno == EINVAL);
+    tam_exec_finish(NULL);
+
+    /* 1. Stdout + stderr capture while a timer keeps ticking (non-blocking!). */
+    const char *slow_argv[] = {
+        "/bin/sh", "-c", "sleep 0.06; printf 'out-ok'; printf 'err-ok' >&2; exit 5", NULL
+    };
+    exec_ctx_t c1 = { .quit_loop = l };
+    int ticks = 0;
+    int tid = tam_loop_timer(l, 15, count_ticks_timer, &ticks);
+    assert(tid > 0);
+    tam_exec_proc_t *p1 = tam_exec_start(l, slow_argv, NULL, on_exec_done, &c1);
+    assert(p1 != NULL);
+    assert(tam_loop_run(l) == 0);
+    tam_loop_timer_cancel(l, tid);
+    assert(c1.done == 1 && c1.exit_code == 5 && c1.error == 0);
+    assert(!c1.timed_out && !c1.truncated);
+    assert(c1.out_len == 6 && strcmp(c1.out, "out-ok") == 0);
+    assert(c1.err_len == 6 && strcmp(c1.err, "err-ok") == 0);
+    assert(ticks >= 2);
+    tam_exec_finish(p1);
+    exec_ctx_free(&c1);
+
+    /* 2. Large stdin (> pipe buffer) + caller frees input immediately after start. */
+    size_t big_len = 131072;
+    char *big_in = malloc(big_len);
+    assert(big_in != NULL);
+    memset(big_in, 'Z', big_len);
+    const char *cat_argv[] = { "/bin/cat", NULL };
+    tam_exec_opts_t o2 = { .timeout_ms = 5000, .input = big_in, .input_len = big_len };
+    exec_ctx_t c2 = { .quit_loop = l };
+    tam_exec_proc_t *p2 = tam_exec_start(l, cat_argv, &o2, on_exec_done, &c2);
+    assert(p2 != NULL);
+    /* Overwrite and free caller buffer immediately: tam_exec_start copied it. */
+    memset(big_in, 'X', big_len);
+    free(big_in);
+    assert(tam_loop_run(l) == 0);
+    assert(c2.done == 1 && c2.exit_code == 0 && c2.out_len == big_len);
+    assert(c2.out[0] == 'Z' && c2.out[big_len - 1] == 'Z');
+    tam_exec_finish(p2);
+    exec_ctx_free(&c2);
+
+    /* 3. Early child exit with large stdin (must not kill caller with SIGPIPE). */
+    char *pipe_in = malloc(big_len);
+    assert(pipe_in != NULL);
+    memset(pipe_in, 'Q', big_len);
+    tam_exec_opts_t o3 = { .timeout_ms = 5000, .input = pipe_in, .input_len = big_len };
+    exec_ctx_t c3 = { .quit_loop = l };
+    tam_exec_proc_t *p3 = tam_exec_start(l, ok_argv, &o3, on_exec_done, &c3);
+    free(pipe_in);
+    assert(p3 != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(c3.done == 1 && c3.exit_code == 0);
+    tam_exec_finish(p3);
+    exec_ctx_free(&c3);
+
+    /* 4. Missing binary -> ENOENT, exit_code 127. */
+    const char *miss_argv[] = { "/nonexistent/tam-exec-async-missing", NULL };
+    exec_ctx_t c4 = { .quit_loop = l };
+    tam_exec_proc_t *p4 = tam_exec_start(l, miss_argv, NULL, on_exec_done, &c4);
+    assert(p4 != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(c4.done == 1 && c4.exit_code == 127 && c4.error == ENOENT);
+    tam_exec_finish(p4);
+    exec_ctx_free(&c4);
+
+    /* 5. Deadline timeout kills process group, sets timed_out and exit_code -1. */
+    const char *hang_argv[] = { "/bin/sh", "-c", "sleep 10 & sleep 10", NULL };
+    tam_exec_opts_t o5 = { .timeout_ms = 80 };
+    exec_ctx_t c5 = { .quit_loop = l };
+    tam_exec_proc_t *p5 = tam_exec_start(l, hang_argv, &o5, on_exec_done, &c5);
+    assert(p5 != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(c5.done == 1 && c5.timed_out && c5.exit_code == -1);
+    tam_exec_finish(p5);
+    exec_ctx_free(&c5);
+
+    /* 6. Output cap -> truncated, exit_code -1, partial output kept. */
+    const char *yes_argv[] = {
+        "/bin/sh", "-c",
+        "while printf '0123456789abcdef0123456789abcdef\\n'; do :; done", NULL
+    };
+    tam_exec_opts_t o6 = { .timeout_ms = 5000, .max_output = 4096 };
+    exec_ctx_t c6 = { .quit_loop = l };
+    tam_exec_proc_t *p6 = tam_exec_start(l, yes_argv, &o6, on_exec_done, &c6);
+    assert(p6 != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(c6.done == 1 && c6.truncated && c6.exit_code == -1 && c6.out_len == 4096);
+    tam_exec_finish(p6);
+    exec_ctx_free(&c6);
+
+    /* 7. Early cancellation via tam_exec_finish() suppresses callback. */
+    const char *sleep_argv[] = { "/bin/sleep", "10", NULL };
+    exec_ctx_t c7 = {0};
+    tam_exec_proc_t *p7 = tam_exec_start(l, sleep_argv, NULL, on_exec_done, &c7);
+    assert(p7 != NULL);
+    assert(tam_loop_iterate(l, 15) == 0);
+    tam_exec_finish(p7);
+    assert(tam_loop_iterate(l, 15) == 0);
+    assert(c7.done == 0);
+
+    /* 8. Calling tam_exec_finish() from inside on_done is safe. */
+    tam_exec_proc_t *p8 = NULL;
+    exec_ctx_t c8 = { .finish_in_cb = &p8, .quit_loop = l };
+    p8 = tam_exec_start(l, ok_argv, NULL, on_exec_done, &c8);
+    assert(p8 != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(c8.done == 1 && p8 == NULL);
+    exec_ctx_free(&c8);
+
+    tam_loop_free(l);
+}
+
+/* --- Clean child signal masks (tam_exec_start, tam_proc) ---------------- */
+
+static void test_child_clean_sigmask(void)
+{
+    sigset_t blk, old;
+    sigemptyset(&blk);
+    sigaddset(&blk, SIGUSR1);
+    sigaddset(&blk, SIGUSR2);
+    assert(sigprocmask(SIG_BLOCK, &blk, &old) == 0);
+
+    /* 1. tam_exec_start child sees SigBlk == 0. */
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+    const char *chk_argv[] = {
+        "/bin/sh", "-c", "grep '^SigBlk:' /proc/self/status", NULL
+    };
+    exec_ctx_t c = { .quit_loop = l };
+    tam_exec_proc_t *p = tam_exec_start(l, chk_argv, NULL, on_exec_done, &c);
+    assert(p != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(c.done == 1 && c.exit_code == 0);
+    assert(c.out != NULL && strncmp(c.out, "SigBlk:\t0000000000000000", 24) == 0);
+    tam_exec_finish(p);
+    exec_ctx_free(&c);
+    tam_loop_free(l);
+
+    /* 2. tam_run_foreground child sees SigBlk == 0. */
+    const char *fg_argv[] = {
+        "/bin/sh", "-c",
+        "grep -q '^SigBlk:[[:space:]]*0000000000000000$' /proc/self/status", NULL
+    };
+    int rc = -1;
+    assert(tam_run_foreground(fg_argv, &rc) == 0 && rc == 0);
+
+    /* 3. tam_spawn_detached child sees SigBlk == 0. */
+    char tmp[] = "/tmp/libtam-sigmask-XXXXXX";
+    int fd = mkstemp(tmp);
+    assert(fd >= 0);
+    close(fd);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd),
+             "grep '^SigBlk:' /proc/self/status > '%s'", tmp);
+    const char *det_argv[] = { "/bin/sh", "-c", cmd, NULL };
+    assert(tam_spawn_detached(det_argv) == 0);
+    char *got = NULL;
+    size_t glen = 0;
+    for (int i = 0; i < 40; i++) {
+        free(got);
+        got = tam_fs_read(tmp, 4096, &glen);
+        if (got != NULL && glen >= 24)
+            break;
+        sleep_ms(10);
+    }
+    unlink(tmp);
+    assert(got != NULL && strncmp(got, "SigBlk:\t0000000000000000", 24) == 0);
+    free(got);
+
+    assert(sigprocmask(SIG_SETMASK, &old, NULL) == 0);
+}
+
 int main(void)
 {
     test_invalid_args();
@@ -702,6 +1308,12 @@ int main(void)
     test_eintr_retry();
     test_run_and_quit();
     test_idle_cpu();
+    test_signals();
+    test_signal_thread_rule();
+    test_tty_coexistence();
+    test_children();
+    test_exec_async();
+    test_child_clean_sigmask();
 
     printf("test_loop: passed\n");
     return 0;

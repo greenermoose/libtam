@@ -1,0 +1,80 @@
+W32 0.19.3: TIME AND CALENDAR HELPERS (TAM_TIME)
+
+Date: 2026-11-29
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W31
+
+
+GUIDANCE
+
+  Fred approved the PH06 / P06 0.19.3 implementation plan on 2026-11-29:
+  - Add time and calendar helpers (include/tam_time.h, src/tam_time.c) as a
+    separate .o in libtam.a, included by tam.h: overflow-checked integer
+    civil-date math on int64_t day counts (Hinnant's days_from_civil /
+    civil_from_days), strict locale-independent RFC 3339 parse and format
+    (no strptime, no timegm, leap second 60 rejected), and process-zone
+    local time via localtime_r and mktime (including DST-aware local day
+    boundaries).
+  - Leave tam_monotonic_ms / tam_monotonic_ns in tam_io.h until the P07
+    API audit.
+
+
+DONE
+
+  - Public header and core integration:
+    - include/tam_time.h: declared tam_wday_t, tam_date_t, tam_instant_t,
+      tam_datetime_t, TAM_RFC3339_MAX_LEN (36), TAM_RFC3339_FRAC_AUTO (-1),
+      civil-date helpers (tam_is_leap_year, tam_days_in_month, tam_date_valid,
+      tam_date_cmp, tam_date_to_days, tam_days_to_date, tam_weekday_from_days,
+      tam_date_weekday, tam_date_day_of_year, tam_date_add_days,
+      tam_date_diff_days, tam_date_add_months), instant/offset conversions
+      (tam_datetime_valid, tam_datetime_to_instant, tam_instant_to_utc,
+      tam_instant_to_offset), strict RFC 3339 (tam_rfc3339_parse,
+      tam_rfc3339_parse_sv, tam_rfc3339_format, tam_rfc3339_format_utc), and
+      process-zone local time (tam_instant_now, tam_instant_to_local,
+      tam_local_to_instant, tam_local_day_bounds). C17+C23 clean with no
+      feature macros and no <time.h> dependency in the public header.
+    - include/tam.h: included tam_time.h and bumped version macros to 0.19.3.
+    - Makefile: added src/tam_time.c to SRCS, TIME_TEST_BIN (build/test_time)
+      to CORE_TEST_BINS and test, and include/tam_time.h to install-core and
+      uninstall-core.
+  - Implementation:
+    - src/tam_time.c: zero heap allocations, all int64_t arithmetic checked
+      with tam_chk.h (no UBSan signed overflow on extreme values), Euclidean
+      floor division by 86400 for pre-1970 negative epoch seconds, hand-written
+      RFC 3339 digit scanner and formatter, localtime_r with tm_gmtoff, and
+      mktime with tm_wday = -1 disambiguation for 1969-12-31T23:59:59Z.
+  - Tests, fuzzing, and verification:
+    - tests/test_time.c: leap-year rules (including century, 400-year, year 0,
+      and negative years), exhaustive 73,414-day round-trip (1900-01-01 to
+      2100-12-31), pre-1970 and post-2038 landmarks, INT64_MIN round-trip and
+      INT64_MAX ERANGE, date arithmetic and month-end clamping, instant/offset
+      conversions, strict RFC 3339 valid/format/ENOBUFS and reject matrix,
+      and portable POSIX TZ local-time tests (UTC0 + EST5EDT,M3.2.0,M11.1.0
+      covering 23h spring-forward and 25h fall-back days).
+    - tests/fuzz.c and tests/fuzz-corpus/time/: added fuzz_time (parse +
+      canonical format + round-trip invariant) and 4 seed files (2000 rounds
+      x 8 targets).
+    - Verified: make clean && make -j8 all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, 0 warnings, C17+C23
+      headers, libc-only deps.sh), make test-display test-session, make
+      test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan), and
+      make install to ~/.local.
+  - Records:
+    - Updated VERSION (0.19.3), README, plans/P06-containers-and-data.md
+      (PH06 marked done), ROADMAP.md, work/WHATNOW, and work/W32-0.19.3.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.19.3 (PH06 / P06
+    tam_time, completing PH06).
+  - Next slice in libtam is PH07 / P07 0.20.0: API audit (error-convention
+    outliers, clocks), Arch/Void/Alpine verification, coverage report, and
+    C23 decision for libtam's sources.

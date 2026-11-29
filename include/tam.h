@@ -22,8 +22,8 @@ extern "C" {
 
 #define TAM_VERSION_MAJOR 0
 #define TAM_VERSION_MINOR 19
-#define TAM_VERSION_PATCH 2
-#define TAM_VERSION_STRING "0.19.2"
+#define TAM_VERSION_PATCH 3
+#define TAM_VERSION_STRING "0.19.3"
 
 const char *tam_version(void);
 
@@ -416,6 +416,7 @@ int tam_ini_parse_string(const char *string, tam_ini_handler_t handler, void *us
 #include "tam_vec.h"
 #include "tam_map.h"
 #include "tam_json.h"
+#include "tam_time.h"
 #include "tam_parse.h"
 #include "tam_io.h"
 #include "tam_loop.h"

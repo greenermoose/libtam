@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.19.2` (branch `dev`)
-- **Progress:** 5 of 8 phases done (PH06 in progress: `0.19.0`–`0.19.2` done, `0.19.3` next)
+- **Current version:** `0.19.3` (branch `dev`)
+- **Progress:** 6 of 8 phases done (PH06 complete; PH07 `0.20.0` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -21,7 +21,7 @@ Linux.
 | **PH03** | 0.16.x | Arch/Void/Alpine glibc+musl build matrix, fault-injection and fuzz harness, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | Done (2026-11-28) |
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Done (2026-11-29) |
-| **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | In progress |
+| **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Done (2026-11-29) |
 | **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | Planned |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
@@ -112,7 +112,7 @@ Linux.
 | **0.19.0** | Region bump allocator (`tam_arena`) and zero-copy string slices (`tam_sv`, `tam_parse_sv_*`) | Done (2026-11-29) |
 | **0.19.1** | Typed dynamic array (`tam_vec`) and SipHash-seeded open-addressing hash map (`tam_map`) | Done (2026-11-29) |
 | **0.19.2** | Bounded JSON pull reader (`tam_json`) with depth cap, opt-in JSONC, and JSONTestSuite acceptance | Done (2026-11-29) |
-| **0.19.3** | Time and calendar helpers (`tam_time`: civil-date math, strict RFC 3339) | Planned |
+| **0.19.3** | Time and calendar helpers (`tam_time`: civil-date math, strict RFC 3339, process-zone local time) | Done (2026-11-29) |
 
 ### Phase PH07: API review and 1.0 freeze (0.20.x–1.0.0) — [P07-api-freeze.md](plans/P07-api-freeze.md)
 

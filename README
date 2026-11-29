@@ -65,6 +65,16 @@ CAPABILITIES & MODULES
   tam_parse_sv_* helpers, stack-allocated error reporting, and string
   unescaping into caller buffers, arenas, or heap copies.
 
+  Module: tam_time
+  Header / Symbol: tam_date_*, tam_datetime_*, tam_instant_*, tam_rfc3339_*,
+  tam_local_*, tam_is_leap_year, tam_days_in_month, tam_weekday_from_days in
+  <tam_time.h>
+  Description: Overflow-checked integer civil-date math on int64_t day counts
+  (Hinnant's proleptic Gregorian algorithms, no struct tm or time zone),
+  strict locale-independent RFC 3339 parsing and formatting (no strptime or
+  timegm), and process-zone local time helpers via localtime_r and mktime
+  including DST-aware local day boundaries.
+
   Module: tam_exec
   Header / Symbol: tam_exec, tam_exec_opts, tam_exec_start, tam_exec_finish
   Description: Subprocess execution without a shell: a wall-clock deadline,

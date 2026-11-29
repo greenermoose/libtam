@@ -1,6 +1,6 @@
 # P06: Containers, arenas, and structured data (0.19.x)
 
-- **Status:** in progress (0.19.0–0.19.2 landed 2026-11-29; 0.19.3 next)
+- **Status:** done (0.19.0–0.19.3 landed 2026-11-29)
 - **Versions:** 0.19.0 to 0.19.3
 - **Roadmap phase:** PH06 (was PH05 / 0.18.x until Fred accepted the
   W20 order on 2026-11-28)
@@ -93,19 +93,34 @@ and calendar/time helpers without pulling in GLib or external parsers
       and `tests/fuzz.c` (`fuzz_json` + `tests/fuzz-corpus/json/`).
   - Consumer follow-ups: replace tam-keys' `src/json.c` (251 lines) and
     tam-edit's JSON5 pair parser (`src/config.c`), one slice each.
-- **0.19.3: Time and calendar helpers (`tam_time.h`)**
-  - **Civil dates.** Integer civil-date math on `int64_t` day counts
-    (Hinnant's `days_from_civil` and `civil_from_days`): days in month,
-    weekday, leap years and date arithmetic, with no time zone and no
-    `struct tm`.
-  - **RFC 3339.** Strict parse and format:
-    `YYYY-MM-DDTHH:MM:SS[.frac](Z|+HH:MM)`, exact field ranges, UTC
-    seconds computed from civil dates. No `strptime` and no `timegm`
-    (C23 has `timegm`; POSIX.1-2024 does not).
-  - **Local time.** Only the process's zone, through `localtime_r` and
-    `mktime`.
-  - For `fred.clock`'s month grid, `fred.tides`' day boundaries, and
-    `tam-atom`'s calendar widget.
+- **0.19.3: Time and calendar helpers (`tam_time.h`)** — **Done (2026-11-29, W32)**
+  - Added `include/tam_time.h` and `src/tam_time.c` (separate `.o` in
+    `libtam.a`, included by `tam.h`; zero heap allocations, C17+C23 clean
+    without `<time.h>` in the public header):
+    - **Civil dates:** overflow-checked Hinnant `days_from_civil` /
+      `civil_from_days` on `int64_t` day counts (`tam_is_leap_year`,
+      `tam_days_in_month`, `tam_date_valid`, `tam_date_cmp`,
+      `tam_date_to_days`, `tam_days_to_date`, `tam_weekday_from_days`,
+      `tam_date_weekday`, `tam_date_day_of_year`, `tam_date_add_days`,
+      `tam_date_diff_days`, `tam_date_add_months`), with no time zone and no
+      `struct tm`.
+    - **Instants & strict RFC 3339:** pure integer UTC/fixed-offset
+      conversions (`tam_datetime_valid`, `tam_datetime_to_instant`,
+      `tam_instant_to_utc`, `tam_instant_to_offset` using Euclidean floor
+      division for pre-1970 negative `sec`) plus strict `tam_rfc3339_parse`,
+      `tam_rfc3339_parse_sv`, `tam_rfc3339_format`, and
+      `tam_rfc3339_format_utc` (`0..9` or `TAM_RFC3339_FRAC_AUTO`; rejects
+      space separator, naive timestamps, and leap second `60`). No `strptime`
+      and no `timegm`.
+    - **Local time (process zone only):** `tam_instant_now` (`CLOCK_REALTIME`),
+      `tam_instant_to_local` (`localtime_r` + `tm_gmtoff`),
+      `tam_local_to_instant` (`mktime` with `tm_wday = -1` disambiguation
+      for `1969-12-31T23:59:59Z`), and `tam_local_day_bounds` (handles 23h/25h
+      DST transition days for `fred.tides` and `fred.clock`).
+    - Verified by `tests/test_time.c` (73,414-day exhaustive `1900..2100`
+      walk, pre-1970/post-2038 landmarks, RFC 3339 valid/reject matrix,
+      portable POSIX `TZ` DST transition tests) and `tests/fuzz.c`
+      (`fuzz_time` + `tests/fuzz-corpus/time/`).
   - `tam_monotonic_ms` / `tam_monotonic_ns` stay in `tam_io.h`; the P07
     audit decides whether clocks move here before 1.0.
 

@@ -5,7 +5,7 @@
  * a bounded number of rounds with a fixed seed.
  *
  * Single-file mode (for manual AFL++ runs):
- *   ./build/test_fuzz --target=ini|rec|key|b64|parse|uni|json <input-file>
+ *   ./build/test_fuzz --target=ini|rec|key|b64|parse|uni|json|time <input-file>
  */
 #include "tam.h"
 #include "tam_key.h"
@@ -251,6 +251,34 @@ static void fuzz_json(const uint8_t *data, size_t len) {
     fuzz_json_one(data, len, TAM_JSON_JSONC, true);
 }
 
+static void fuzz_time(const uint8_t *data, size_t len) {
+    tam_datetime_t dt = { .year = -7777 };
+    tam_instant_t inst = { .sec = -7777, .nsec = -1 };
+    int rc = tam_rfc3339_parse((const char *)data, len, &dt, &inst);
+    if (rc == 0) {
+        assert(tam_datetime_valid(dt));
+        assert(dt.year >= 0 && dt.year <= 9999);
+        assert(inst.nsec == dt.nsec);
+
+        /* Canonical format must succeed and parse back to the exact same value. */
+        char buf[TAM_RFC3339_MAX_LEN];
+        size_t flen = 0;
+        assert(tam_rfc3339_format(dt, TAM_RFC3339_FRAC_AUTO, buf, sizeof buf, &flen) == 0);
+        assert(flen < sizeof buf);
+
+        tam_datetime_t dt2 = {0};
+        tam_instant_t inst2 = {0};
+        assert(tam_rfc3339_parse(buf, flen, &dt2, &inst2) == 0);
+        assert(inst2.sec == inst.sec && inst2.nsec == inst.nsec);
+        assert(dt2.year == dt.year && dt2.month == dt.month && dt2.day == dt.day);
+        assert(dt2.hour == dt.hour && dt2.minute == dt.minute && dt2.second == dt.second);
+        assert(dt2.nsec == dt.nsec && dt2.offset_sec == dt.offset_sec);
+    } else {
+        assert(errno == EINVAL || errno == ERANGE);
+        assert(dt.year == -7777 && inst.sec == -7777 && inst.nsec == -1);
+    }
+}
+
 typedef void (*target_fn)(const uint8_t *data, size_t len);
 
 /* --- Corpus & Mutation -------------------------------------------------- */
@@ -379,6 +407,7 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "parse") == 0) fuzz_parse((const uint8_t *)buf, len);
         else if (strcmp(t, "uni") == 0) fuzz_uni((const uint8_t *)buf, len);
         else if (strcmp(t, "json") == 0) fuzz_json((const uint8_t *)buf, len);
+        else if (strcmp(t, "time") == 0) fuzz_time((const uint8_t *)buf, len);
         else {
             fprintf(stderr, "fuzz: unknown target %s\n", t);
             free(buf);
@@ -396,7 +425,8 @@ int main(int argc, char **argv) {
     run_target("parse", fuzz_parse, rounds);
     run_target("uni", fuzz_uni, rounds);
     run_target("json", fuzz_json, rounds);
-    printf("fuzz: passed (%zu rounds x 7 targets, seed=0x%llx)\n",
+    run_target("time", fuzz_time, rounds);
+    printf("fuzz: passed (%zu rounds x 8 targets, seed=0x%llx)\n",
            rounds, (unsigned long long)DEFAULT_SEED);
     return 0;
 }

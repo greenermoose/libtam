@@ -63,6 +63,7 @@ SRCS = src/tam_version.c \
        src/tam_vec.c \
        src/tam_map.c \
        src/tam_json.c \
+       src/tam_time.c \
        src/tam_parse.c \
        src/tam_loop.c \
        src/tam_watch.c \
@@ -89,6 +90,7 @@ SV_TEST_BIN = build/test_sv
 VEC_TEST_BIN = build/test_vec
 MAP_TEST_BIN = build/test_map
 JSON_TEST_BIN = build/test_json
+TIME_TEST_BIN = build/test_time
 OOM_TEST_BIN = build/test_oom
 FUZZ_TEST_BIN = build/test_fuzz
 OOM_WRAPS = malloc calloc realloc strdup strndup
@@ -290,6 +292,10 @@ $(MAP_TEST_BIN): tests/test_map.c $(SAN_LIB) include/tam_map.h include/tam_sv.h 
 $(JSON_TEST_BIN): tests/test_json.c $(SAN_LIB) include/tam_json.h include/tam_arena.h include/tam_sv.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_json.c $(SAN_LIB) -o $@
 
+# Time and calendar helpers (civil dates, strict RFC 3339, local time) tests.
+$(TIME_TEST_BIN): tests/test_time.c $(SAN_LIB) include/tam_time.h include/tam_sv.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_time.c $(SAN_LIB) -o $@
+
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
 $(OOM_TEST_BIN): tests/oom.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SAN_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -301,7 +307,7 @@ $(FUZZ_TEST_BIN): tests/fuzz.c $(SAN_LIB) $(wildcard include/*.h) src/tam_intern
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
                  $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) \
                  $(LOOP_TEST_BIN) $(WATCH_TEST_BIN) $(ARENA_TEST_BIN) $(SV_TEST_BIN) \
-                 $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) \
+                 $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
@@ -321,6 +327,7 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(VEC_TEST_BIN)
 	./$(MAP_TEST_BIN)
 	./$(JSON_TEST_BIN)
+	./$(TIME_TEST_BIN)
 	./$(RENDER_LAYOUT_TEST_BIN)
 	./$(RENDER_TEST_BIN)
 	./$(OOM_TEST_BIN)
@@ -353,7 +360,7 @@ install: install-core install-portal install-render
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
 	install -m 644 include/tam.h include/tam_chk.h include/tam_arena.h include/tam_sv.h \
-		include/tam_vec.h include/tam_map.h include/tam_json.h include/tam_parse.h include/tam_uni.h \
+		include/tam_vec.h include/tam_map.h include/tam_json.h include/tam_time.h include/tam_parse.h include/tam_uni.h \
 		include/tam_key.h include/tam_tty.h include/tam_pager.h include/tam_io.h \
 		include/tam_loop.h include/tam_watch.h include/tam_proc.h include/tam_sock.h include/tam_b64.h \
 		$(DESTDIR)$(PREFIX)/include/
@@ -410,7 +417,7 @@ uninstall-core:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam.h $(DESTDIR)$(PREFIX)/include/tam_chk.h \
 		$(DESTDIR)$(PREFIX)/include/tam_arena.h $(DESTDIR)$(PREFIX)/include/tam_sv.h \
 		$(DESTDIR)$(PREFIX)/include/tam_vec.h $(DESTDIR)$(PREFIX)/include/tam_map.h \
-		$(DESTDIR)$(PREFIX)/include/tam_json.h $(DESTDIR)$(PREFIX)/include/tam_parse.h $(DESTDIR)$(PREFIX)/include/tam_uni.h \
+		$(DESTDIR)$(PREFIX)/include/tam_json.h $(DESTDIR)$(PREFIX)/include/tam_time.h $(DESTDIR)$(PREFIX)/include/tam_parse.h $(DESTDIR)$(PREFIX)/include/tam_uni.h \
 		$(DESTDIR)$(PREFIX)/include/tam_key.h $(DESTDIR)$(PREFIX)/include/tam_tty.h \
 		$(DESTDIR)$(PREFIX)/include/tam_pager.h $(DESTDIR)$(PREFIX)/include/tam_io.h \
 		$(DESTDIR)$(PREFIX)/include/tam_loop.h $(DESTDIR)$(PREFIX)/include/tam_watch.h $(DESTDIR)$(PREFIX)/include/tam_proc.h \

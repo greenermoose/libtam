@@ -5,7 +5,7 @@
  * a bounded number of rounds with a fixed seed.
  *
  * Single-file mode (for manual AFL++ runs):
- *   ./build/test_fuzz --target=ini|rec|key|b64 <input-file>
+ *   ./build/test_fuzz --target=ini|rec|key|b64|parse <input-file>
  */
 #include "tam.h"
 #include "tam_key.h"
@@ -109,6 +109,38 @@ static void fuzz_b64(const uint8_t *data, size_t len) {
         free(rt);
         free(enc);
         free(dec);
+    }
+}
+
+static void fuzz_parse(const uint8_t *data, size_t len) {
+    const char *s = (const char *)data;
+    static const int bases[] = { 2, 8, 10, 16, 36 };
+    static const unsigned flag_sets[] = { TAM_PARSE_NONE, TAM_PARSE_NEWLINE };
+
+    for (size_t fi = 0; fi < TAM_ARRAY_LEN(flag_sets); fi++) {
+        unsigned flags = flag_sets[fi];
+        for (size_t bi = 0; bi < TAM_ARRAY_LEN(bases); bi++) {
+            int64_t iv = -12345;
+            if (tam_parse_i64(s, len, bases[bi], flags, &iv) == -1) {
+                assert(errno == EINVAL || errno == ERANGE);
+                assert(iv == -12345);
+            }
+            uint64_t uv = 12345;
+            if (tam_parse_u64(s, len, bases[bi], flags, &uv) == -1) {
+                assert(errno == EINVAL || errno == ERANGE);
+                assert(uv == 12345);
+            }
+        }
+        double dv = -42.5;
+        if (tam_parse_f64(s, len, flags, &dv) == -1) {
+            assert(errno == EINVAL || errno == ERANGE || errno == ENOMEM);
+            assert(dv == -42.5);
+        }
+        bool bv = true;
+        if (tam_parse_bool(s, len, flags, &bv) == -1) {
+            assert(errno == EINVAL);
+            assert(bv == true);
+        }
     }
 }
 
@@ -237,6 +269,7 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "rec") == 0) fuzz_rec((const uint8_t *)buf, len);
         else if (strcmp(t, "key") == 0) fuzz_key((const uint8_t *)buf, len);
         else if (strcmp(t, "b64") == 0) fuzz_b64((const uint8_t *)buf, len);
+        else if (strcmp(t, "parse") == 0) fuzz_parse((const uint8_t *)buf, len);
         else {
             fprintf(stderr, "fuzz: unknown target %s\n", t);
             free(buf);
@@ -251,7 +284,8 @@ int main(int argc, char **argv) {
     run_target("rec", fuzz_rec, rounds);
     run_target("key", fuzz_key, rounds);
     run_target("b64", fuzz_b64, rounds);
-    printf("fuzz: passed (%zu rounds x 4 targets, seed=0x%llx)\n",
+    run_target("parse", fuzz_parse, rounds);
+    printf("fuzz: passed (%zu rounds x 5 targets, seed=0x%llx)\n",
            rounds, (unsigned long long)DEFAULT_SEED);
     return 0;
 }

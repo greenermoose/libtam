@@ -1,0 +1,68 @@
+W23 0.16.2: STRICT, LOCALE-INDEPENDENT PARSING (CLOSES PH03)
+
+Date: 2026-11-28
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W22
+
+
+GUIDANCE
+
+  Fred approved the PH03 / P04 0.16.2 implementation plan on 2026-11-28:
+  - tam_parse_bool accepts "1"/"0", "true"/"false", "yes"/"no", "on"/"off"
+    (ASCII case-insensitive).
+  - tam_parse_i64 (and tam_parse_f64) accept optional leading '+' or '-';
+    tam_parse_u64 rejects both signs.
+  - libtam-display.pc adds Requires: libtam = $(VERSION) because
+    tam_vt.c and tam_display_fbcon.c now call tam_parse_u64.
+
+
+DONE
+
+  - Public header include/tam_parse.h (included by include/tam.h,
+    installed and uninstalled by install-core / uninstall-core):
+    - Flags enum: TAM_PARSE_NONE, TAM_PARSE_NEWLINE (accepts at most one
+      trailing '\n' for sysfs and /proc values).
+    - tam_parse_i64, tam_parse_u64, tam_parse_f64, tam_parse_bool with
+      explicit (ptr, len), POSIX -1 + errno (EINVAL vs ERANGE, ENOMEM),
+      and untouched *out on error.
+  - Core implementation src/tam_parse.c (in libc-only libtam.a):
+    - Integer parsers use an ASCII digit loop over tam_chk_mul_u64 /
+      tam_chk_add_u64 (bases 2..36; rejects base 0, "0x" prefixes,
+      whitespace, embedded NULs, and trailing garbage; distinguishes
+      overflow vs overflow-followed-by-garbage).
+    - tam_parse_f64 validates strict finite decimal syntax first (rejects
+      whitespace, hex floats, NaN, Inf/Infinity), uses a 128-byte stack
+      buffer with malloc fallback for long inputs, and parses under a
+      lazily cached mutex-guarded POSIX newlocale(LC_NUMERIC_MASK, "C", 0)
+      selected and restored with uselocale.
+    - tam_parse_bool uses ASCII-only case-insensitive matching.
+  - Migrated all four internal strtol/strtoul call sites:
+    - src/tam_key.c (F1..F12 and U+<hex> key name parsing).
+    - src/tam_vt.c (sysfs consoleblank read with TAM_PARSE_NEWLINE).
+    - src/tam_display_fbcon.c (parse_u32 for sysfs vtcon/fb indices).
+  - Build, tests, and verification:
+    - tests/test_parse.c: full unit coverage of i64, u64, f64 (including
+      >128-byte heap path and comma-decimal locale independence), and bool.
+    - tests/oom.c: added tam_parse_f64_long (38 allocation failure points
+      verified, zero leaks under ASan/LSan).
+    - tests/fuzz.c + tests/fuzz-corpus/parse/: added 5th fuzz target
+      (--target=parse; 2000 rounds x 5 targets).
+    - Verified: make clean all test (Arch glibc, ASan/UBSan,
+      -D_FORTIFY_SOURCE=3, -Wframe-larger-than=4096, C17+C23 headers,
+      libc-only deps.sh), make test-display test-session, and
+      make test-musl (Alpine 3.23.8, GCC 15.2.0, fortify-headers, UBSan).
+  - Records: VERSION 0.16.2, include/tam.h, arch/dependencies.md,
+    plans/P04-portability-and-safety.md (including per-repo consumer
+    migration slices), ROADMAP.md, work/WHATNOW, work/W23-0.16.2.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of 0.16.2 (closes PH03 / P04).
+  - Next slice is PH04 / P08 0.17.0 (Unicode width table + tam-last).

@@ -57,7 +57,8 @@ SRCS = src/tam_version.c \
        src/tam_proc.c \
        src/tam_sock.c \
        src/tam_b64.c \
-       src/tam_chk.c
+       src/tam_chk.c \
+       src/tam_parse.c
 
 OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
 CORE_LIB = build/libtam.a
@@ -69,6 +70,7 @@ CULTIVAR_TEST_BIN = build/test_tam_cultivar
 TERMINAL_TEST_BIN = build/test_tam_terminal
 PRIMITIVES_TEST_BIN = build/test_tam_primitives
 CHK_TEST_BIN = build/test_chk
+PARSE_TEST_BIN = build/test_parse
 OOM_TEST_BIN = build/test_oom
 FUZZ_TEST_BIN = build/test_fuzz
 OOM_WRAPS = malloc calloc realloc strdup strndup
@@ -136,8 +138,8 @@ build/display-asan/%.o: src/%.c build/.display-flags | build/display-asan
 $(DISPLAY_LIB): $(DISPLAY_OBJS)
 	$(AR) rcs $@ $^
 
-build/test_display: tests/test_display.c $(DISPLAY_SAN_OBJS) build/.display-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) -o $@
+build/test_display: tests/test_display.c $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.display-flags
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -o $@
 
 test-display: build/test_display build/test_display_owned build/test_vt
 	./build/test_display
@@ -193,8 +195,8 @@ $(PORTAL_TEST_BIN): tests/test_tam_portal.c include/tam_portal.h $(PORTAL_LIB) $
 $(CULTIVAR_TEST_BIN): tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c include/tam.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_cultivar.c src/tam_cultivar.c src/tam_io.c -o $@
 
-$(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_version.c -o $@
+$(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c src/tam_uni.c src/tam_key.c src/tam_tty.c src/tam_pager.c src/tam_io.c src/tam_b64.c src/tam_proc.c src/tam_parse.c src/tam_version.c -o $@
 
 test-terminal: $(TERMINAL_TEST_BIN)
 	./$(TERMINAL_TEST_BIN)
@@ -207,6 +209,10 @@ $(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SRCS) $(wildcard include/*.h) 
 $(CHK_TEST_BIN): tests/test_chk.c src/tam_chk.c include/tam_chk.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_chk.c src/tam_chk.c -o $@
 
+# Strict, locale-independent parsing tests.
+$(PARSE_TEST_BIN): tests/test_parse.c src/tam_parse.c include/tam_parse.h include/tam_chk.h | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_parse.c src/tam_parse.c -o $@
+
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
 $(OOM_TEST_BIN): tests/oom.c $(SRCS) $(wildcard include/*.h) src/tam_internal.h | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SRCS) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -216,8 +222,8 @@ $(FUZZ_TEST_BIN): tests/fuzz.c $(SRCS) $(wildcard include/*.h) src/tam_internal.
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SRCS) -o $@
 
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
-                 $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) \
-                 $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
+                 $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(RENDER_TEST_BIN) \
+                 $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(TEST_BIN)
@@ -227,6 +233,7 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(TERMINAL_TEST_BIN)
 	./$(PRIMITIVES_TEST_BIN)
 	./$(CHK_TEST_BIN)
+	./$(PARSE_TEST_BIN)
 	./$(RENDER_LAYOUT_TEST_BIN)
 	./$(RENDER_TEST_BIN)
 	./$(OOM_TEST_BIN)
@@ -254,8 +261,8 @@ install: install-core install-portal install-render
 
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
-	install -m 644 include/tam.h include/tam_chk.h include/tam_uni.h include/tam_key.h \
-		include/tam_tty.h include/tam_pager.h include/tam_io.h \
+	install -m 644 include/tam.h include/tam_chk.h include/tam_parse.h include/tam_uni.h \
+		include/tam_key.h include/tam_tty.h include/tam_pager.h include/tam_io.h \
 		include/tam_proc.h include/tam_sock.h include/tam_b64.h \
 		$(DESTDIR)$(PREFIX)/include/
 	install -d $(DESTDIR)$(PREFIX)/lib
@@ -290,14 +297,14 @@ install-render: install-core $(RENDER_LIB)
 		'Libs: -L$${libdir} -ltam-render' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-render.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-render.pc
 
-install-display: $(DISPLAY_LIB)
+install-display: install-core $(DISPLAY_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_display.h include/tam_vt.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(DISPLAY_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-display' \
 		'Description: Tamlinux experimental owned DRM display operations' 'Version: $(DISPLAY_VERSION)' \
-		'Cflags: -I$${includedir}' \
+		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-display' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 
@@ -309,7 +316,7 @@ uninstall-render:
 
 uninstall-core:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam.h $(DESTDIR)$(PREFIX)/include/tam_chk.h \
-		$(DESTDIR)$(PREFIX)/include/tam_uni.h \
+		$(DESTDIR)$(PREFIX)/include/tam_parse.h $(DESTDIR)$(PREFIX)/include/tam_uni.h \
 		$(DESTDIR)$(PREFIX)/include/tam_key.h $(DESTDIR)$(PREFIX)/include/tam_tty.h \
 		$(DESTDIR)$(PREFIX)/include/tam_pager.h $(DESTDIR)$(PREFIX)/include/tam_io.h \
 		$(DESTDIR)$(PREFIX)/include/tam_proc.h $(DESTDIR)$(PREFIX)/include/tam_sock.h \
@@ -340,20 +347,20 @@ uninstall-session:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_display_session.h $(DESTDIR)$(PREFIX)/lib/libtam-display-session.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-display-session.pc
 
-build/test_display_owned: tests/test_display_owned.c $(DISPLAY_SAN_OBJS) build/.display-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) -Wl,--wrap=tam_display_inspect_with -o $@
+build/test_display_owned: tests/test_display_owned.c $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.display-flags
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -Wl,--wrap=tam_display_inspect_with -o $@
 
 
 VT_WRAPS = open close fstat ioctl tcgetpgrp
-build/test_vt: tests/test_vt.c $(DISPLAY_SAN_OBJS) build/.display-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) $(foreach s,$(VT_WRAPS),-Wl,--wrap=$(s)) -o $@
+build/test_vt: tests/test_vt.c $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.display-flags
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o $(foreach s,$(VT_WRAPS),-Wl,--wrap=$(s)) -o $@
 
 SESSION_WRAPS = tam_vt_check tam_vt_check_restore sd_pid_get_session sd_session_get_uid sd_session_get_vt sd_session_get_type sd_session_get_seat sd_session_is_active sd_session_is_remote sd_device_new_from_devnum sd_device_get_property_value sd_device_has_tag sd_device_unref lstat fstat open close ioctl sd_bus_open_system sd_bus_set_method_call_timeout sd_bus_call_method sd_bus_message_read sd_bus_message_unref sd_bus_match_signal sd_bus_slot_unref sd_bus_flush_close_unref sd_bus_process sd_bus_get_fd sd_bus_get_events
 build/display-asan/tam_display_session.o: src/tam_display_session.c build/.session-flags | build/display-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 -include build/display-asan/tam_display_session.d
-build/test_display_session: tests/test_display_session.c build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) build/.session-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) $(foreach s,$(SESSION_WRAPS),-Wl,--wrap=$(s)) -o $@ $(SESSION_LIBS)
+build/test_display_session: tests/test_display_session.c build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.session-flags
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o $(foreach s,$(SESSION_WRAPS),-Wl,--wrap=$(s)) -o $@ $(SESSION_LIBS)
 
 .PHONY: test-session
 test-session: build/test_display_session

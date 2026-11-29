@@ -1,4 +1,5 @@
 #include "tam_display_internal.h"
+#include "tam_parse.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -36,11 +37,9 @@ static bool read_attr(const char *path, char *buf, size_t capacity)
 
 static bool parse_u32(const char *s, uint32_t *out)
 {
-    if (!s || !*s || *s < '0' || *s > '9') return false;
-    char *end = NULL;
-    errno = 0;
-    unsigned long v = strtoul(s, &end, 10);
-    if (errno || !end || *end || v > UINT32_MAX) return false;
+    uint64_t v = 0;
+    if (!s || tam_parse_u64(s, strlen(s), 10, TAM_PARSE_NONE, &v) != 0 || v > UINT32_MAX)
+        return false;
     *out = (uint32_t)v;
     return true;
 }

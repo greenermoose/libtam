@@ -1,6 +1,6 @@
 # P04: Portability, safety, and test harness (0.16.x)
 
-- **Status:** in progress (`0.16.0` and `0.16.1` done; `0.16.2` next)
+- **Status:** done (`0.16.0`, `0.16.1`, and `0.16.2` done on 2026-11-28)
 - **Versions:** 0.16.0 to 0.16.2
 - **Roadmap phase:** PH03
 
@@ -107,6 +107,26 @@ memory hygiene, and strict parsing primitives that standard C lacks
     2026-11-28 count of about 116 `strto*`/`ato*` calls: tam (32),
     tam-hide (14), tam-edit (13), tam-clam, tam-data, tam-keys and
     tam-pane (11 each), tam-knox (9), and the rest.
+
+## Consumer migration slices (0.16.2 follow-ups)
+
+Recorded from the 2026-11-28 scan of `strto*`/`ato*` call sites outside
+`tests/` (one follow-up slice per repository, executed in each owning repo):
+
+| Repository | `strto*`/`ato*` sites | Notes |
+| --- | ---: | --- |
+| `tamlinux` | 42 | Core `tam-*` commands |
+| `tam` | 32 | CLI and knowledge query tools |
+| `tam-pane` | 20 | Compositor config, IPC, and CLI |
+| `tam-hide` | 14 | Lock screen and session timeouts |
+| `tam-edit` | 13 | Editor options and line/column parsing |
+| `tam-data` | 12 | Data CLI and table formatting |
+| `tam-keys` | 11 | Keybinding / Ta GUI app |
+| `tam-clam` | 11 | Shell arithmetic, jobs, and builtins |
+| `tam-knox` | 9 | Secret store and key/timeout parsing |
+| `tam-last` | 5 | Terminal emulator options and CSI params |
+| `tam-atom` | 4 | Toolkit config and geometry parsing |
+| `tam-view` | 1 | Viewer CLI option |
 
 ## Acceptance
 

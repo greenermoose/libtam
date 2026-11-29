@@ -1,5 +1,6 @@
 #include "tam_vt.h"
 #include "tam_display_internal.h"
+#include "tam_parse.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/kd.h>
@@ -139,11 +140,8 @@ enum tam_display_result tam_vt_idle_seconds_path(const char *param_path, int *se
     ssize_t n = read(fd, buf, sizeof(buf) - 1);
     close(fd);
     if (n <= 0) return TAM_DISPLAY_UNSUPPORTED;
-    buf[n] = 0;
-    char *end = NULL;
-    errno = 0;
-    long v = strtol(buf, &end, 10);
-    if (errno || end == buf || (*end && *end != '\n' && *end != '\r' && *end != ' ') || v < 0 || v > 86400)
+    uint64_t v = 0;
+    if (tam_parse_u64(buf, (size_t)n, 10, TAM_PARSE_NEWLINE, &v) != 0 || v > 86400)
         return TAM_DISPLAY_UNSUPPORTED;
     *seconds_out = (int)v;
     return TAM_DISPLAY_OK;

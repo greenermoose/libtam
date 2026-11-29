@@ -376,6 +376,21 @@ static int case_reallocarray(void *ctx) {
     return 1;
 }
 
+static int case_parse_f64_long(void *ctx) {
+    (void)ctx;
+    char buf[160];
+    memcpy(buf, "3.25", 4);
+    memset(buf + 4, '0', 150);
+    double val = -99.5;
+    if (tam_parse_f64(buf, 154, TAM_PARSE_NONE, &val) != 0) {
+        assert(errno == ENOMEM);
+        assert(val == -99.5);
+        return 0;
+    }
+    assert(val == 3.25);
+    return 1;
+}
+
 int main(void) {
     char tmpdir[] = "/tmp/libtam-oom-XXXXXX";
     assert(mkdtemp(tmpdir) != NULL);
@@ -421,6 +436,7 @@ int main(void) {
     run_oom_case("tam_sha256_file", case_sha256_file, bigpath);
     run_oom_case("tam_uri_resolve_local", case_uri_resolve, NULL);
     run_oom_case("tam_reallocarray", case_reallocarray, NULL);
+    run_oom_case("tam_parse_f64_long", case_parse_f64_long, NULL);
 
     /* Clean up temp tree. */
     int parent = open("/tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC);

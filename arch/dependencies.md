@@ -10,7 +10,7 @@ only the archives and object files they use.
 | `libtam.a` | Default (freezes at 1.0) | `libc` only (glibc or musl) | C17 compiler, Linux UAPI headers (`linux/fs.h`, `sys/syscall.h`) |
 | `libtam-render.a` | Default (freezes at 1.0) | `libtam.a` (`libc` only) | Same as `libtam.a` |
 | `libtam-portal.a` | Default (freezes at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
-| `libtam-display.a` | Experimental (optional) | `libc` (`libdrm` ioctl structs only) | `pkg-config`, `libdrm` headers |
+| `libtam-display.a` | Experimental (optional) | `libtam.a` (`libc`), `libdrm` ioctl structs only | `pkg-config`, `libdrm` headers |
 | `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` | `pkg-config`, `libdrm`, `libsystemd` headers |
 
 Core and render dependency discipline is enforced automatically by
@@ -34,5 +34,5 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
   - Inside the Alpine container: `build-base`, `linux-headers`,
     `fortify-headers`, `dbus-dev`, `pkgconf`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against
-  `tests/fuzz.c --target=<ini|rec|key|b64> @@` using `tests/fuzz-corpus/`.
+  `tests/fuzz.c --target=<ini|rec|key|b64|parse> @@` using `tests/fuzz-corpus/`.
   Not required for `make test`.

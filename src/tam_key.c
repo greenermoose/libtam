@@ -1,4 +1,5 @@
 #include "tam_key.h"
+#include "tam_parse.h"
 #include "tam_uni.h"
 
 #include <ctype.h>
@@ -463,10 +464,11 @@ bool tam_key_name_parse(const char *name, tam_key_event_t *ev)
             return true;
         }
     }
-    if ((p[0] == 'F' || p[0] == 'f') && isdigit((unsigned char)p[1])) {
-        char *end = NULL;
-        long n = strtol(p + 1, &end, 10);
-        if (*end != '\0' || n < 1 || n > 12) return false;
+    if ((p[0] == 'F' || p[0] == 'f') && p[1] >= '0' && p[1] <= '9') {
+        uint64_t n = 0;
+        if (tam_parse_u64(p + 1, strlen(p + 1), 10, TAM_PARSE_NONE, &n) != 0 ||
+            n < 1 || n > 12)
+            return false;
         ev->type = (tam_key_type_t)(TAM_KEY_F1 + (n - 1));
         ev->mods = mods;
         return true;
@@ -474,9 +476,10 @@ bool tam_key_name_parse(const char *name, tam_key_event_t *ev)
 
     uint32_t cp;
     if ((p[0] == 'U' || p[0] == 'u') && p[1] == '+' && isxdigit((unsigned char)p[2])) {
-        char *end = NULL;
-        unsigned long v = strtoul(p + 2, &end, 16);
-        if (*end != '\0' || v > 0x10FFFF) return false;
+        uint64_t v = 0;
+        if (tam_parse_u64(p + 2, strlen(p + 2), 16, TAM_PARSE_NONE, &v) != 0 ||
+            v > 0x10FFFF)
+            return false;
         cp = (uint32_t)v;
     } else {
         size_t plen = strlen(p);

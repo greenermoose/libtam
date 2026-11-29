@@ -5,6 +5,8 @@
  *   - emoji-data.txt (or emoji/emoji-data.txt)
  *   - DerivedGeneralCategory.txt (or extracted/DerivedGeneralCategory.txt),
  *     falling back to UnicodeData.txt
+ *   - GraphemeBreakProperty.txt (or auxiliary/GraphemeBreakProperty.txt)
+ *   - DerivedCoreProperties.txt (for InCB; Consonant / Extend / Linker)
  *
  * Usage:
  *   gen-unicode [--version V] <ucd-dir> [output-path]
@@ -33,10 +35,39 @@
 #define FLAG_EMOJI_PRES    (1u << 2)
 #define FLAG_EXT_PICT      (1u << 3)
 
+enum gb_prop {
+    GB_OTHER = 0,
+    GB_BOTH_EXTEND_ICB_EXTEND,
+    GB_BOTH_EXTEND_ICB_LINKER,
+    GB_BOTH_ZWJ_ICB_EXTEND,
+    GB_CONTROL,
+    GB_CR,
+    GB_EXTEND,
+    GB_EXTENDED_PICTOGRAPHIC,
+    GB_HANGUL_L,
+    GB_HANGUL_V,
+    GB_HANGUL_T,
+    GB_HANGUL_LV,
+    GB_HANGUL_LVT,
+    GB_ICB_CONSONANT,
+    GB_ICB_EXTEND,
+    GB_ICB_LINKER,
+    GB_LF,
+    GB_PREPEND,
+    GB_REGIONAL_INDICATOR,
+    GB_SPACINGMARK,
+    GB_ZWJ,
+    GB_COUNT
+};
+
 static uint8_t cp_flags[UNICODE_MAX];
 static uint8_t cp_width[UNICODE_MAX];
 static uint16_t stage1[MAX_BLOCKS];
 static uint8_t stage2[MAX_BLOCKS][BLOCK_BYTES];
+
+static uint8_t cp_gb[UNICODE_MAX];
+static uint16_t gb_stage1[MAX_BLOCKS];
+static uint8_t gb_stage2[MAX_BLOCKS][BLOCK_SIZE];
 
 static void die(const char *msg)
 {
@@ -310,6 +341,191 @@ static void parse_general_category(const char *dir)
     fclose(fp);
 }
 
+static void assign_gb_prop(uint32_t cp, uint8_t prop)
+{
+    uint8_t cur = cp_gb[cp];
+    if (cur == GB_OTHER || cur == prop) {
+        cp_gb[cp] = prop;
+        return;
+    }
+    if ((cur == GB_EXTEND && prop == GB_ICB_EXTEND) ||
+        (cur == GB_ICB_EXTEND && prop == GB_EXTEND)) {
+        cp_gb[cp] = GB_BOTH_EXTEND_ICB_EXTEND;
+        return;
+    }
+    if ((cur == GB_EXTEND && prop == GB_ICB_LINKER) ||
+        (cur == GB_ICB_LINKER && prop == GB_EXTEND)) {
+        cp_gb[cp] = GB_BOTH_EXTEND_ICB_LINKER;
+        return;
+    }
+    if ((cur == GB_ZWJ && prop == GB_ICB_EXTEND) ||
+        (cur == GB_ICB_EXTEND && prop == GB_ZWJ)) {
+        cp_gb[cp] = GB_BOTH_ZWJ_ICB_EXTEND;
+        return;
+    }
+    fprintf(stderr, "gen-unicode: unexpected grapheme property conflict at U+%04X (%u vs %u)\n",
+            cp, (unsigned)cur, (unsigned)prop);
+    exit(1);
+}
+
+static void parse_grapheme_break_property(const char *dir, const char *expected_ver)
+{
+    char path[4096];
+    FILE *fp = open_first(dir, "GraphemeBreakProperty.txt",
+                          "auxiliary/GraphemeBreakProperty.txt", path, sizeof path);
+    if (fp == NULL)
+        die_path("cannot open", path);
+
+    char line[1024];
+    bool first_line = true;
+    while (fgets(line, sizeof line, fp) != NULL) {
+        if (first_line) {
+            first_line = false;
+            if (expected_ver != NULL && expected_ver[0] != '\0') {
+                char prefix[128];
+                snprintf(prefix, sizeof prefix, "# GraphemeBreakProperty-%s.txt", expected_ver);
+                if (strncmp(line, prefix, strlen(prefix)) != 0) {
+                    fprintf(stderr, "gen-unicode: %s: expected header '%s', got '%s'\n",
+                            path, prefix, trim_ws(line));
+                    fclose(fp);
+                    exit(1);
+                }
+            }
+        }
+        char *hash = strchr(line, '#');
+        if (hash != NULL)
+            *hash = '\0';
+        char *s = trim_ws(line);
+        if (*s == '\0')
+            continue;
+        char *semi = strchr(s, ';');
+        if (semi == NULL)
+            continue;
+        *semi = '\0';
+        uint32_t lo, hi;
+        if (!parse_range(s, &lo, &hi)) {
+            fprintf(stderr, "gen-unicode: %s: bad range '%s'\n", path, s);
+            fclose(fp);
+            exit(1);
+        }
+        char *prop = trim_ws(semi + 1);
+        uint8_t val = GB_OTHER;
+        if (strcmp(prop, "Control") == 0) val = GB_CONTROL;
+        else if (strcmp(prop, "CR") == 0) val = GB_CR;
+        else if (strcmp(prop, "LF") == 0) val = GB_LF;
+        else if (strcmp(prop, "Extend") == 0) val = GB_EXTEND;
+        else if (strcmp(prop, "ZWJ") == 0) val = GB_ZWJ;
+        else if (strcmp(prop, "Prepend") == 0) val = GB_PREPEND;
+        else if (strcmp(prop, "SpacingMark") == 0) val = GB_SPACINGMARK;
+        else if (strcmp(prop, "Regional_Indicator") == 0) val = GB_REGIONAL_INDICATOR;
+        else if (strcmp(prop, "L") == 0) val = GB_HANGUL_L;
+        else if (strcmp(prop, "V") == 0) val = GB_HANGUL_V;
+        else if (strcmp(prop, "T") == 0) val = GB_HANGUL_T;
+        else if (strcmp(prop, "LV") == 0) val = GB_HANGUL_LV;
+        else if (strcmp(prop, "LVT") == 0) val = GB_HANGUL_LVT;
+
+        if (val != GB_OTHER) {
+            for (uint32_t cp = lo; cp <= hi; cp++)
+                assign_gb_prop(cp, val);
+        }
+    }
+    if (ferror(fp))
+        die_path("read error", path);
+    fclose(fp);
+}
+
+static void parse_derived_core_properties(const char *dir)
+{
+    char path[4096];
+    FILE *fp = open_first(dir, "DerivedCoreProperties.txt", NULL, path, sizeof path);
+    if (fp == NULL)
+        die_path("cannot open", path);
+
+    char line[1024];
+    while (fgets(line, sizeof line, fp) != NULL) {
+        char *hash = strchr(line, '#');
+        if (hash != NULL)
+            *hash = '\0';
+        char *s = trim_ws(line);
+        if (*s == '\0')
+            continue;
+        char *s1 = strchr(s, ';');
+        if (s1 == NULL)
+            continue;
+        *s1++ = '\0';
+        char *s2 = strchr(s1, ';');
+        if (s2 == NULL)
+            continue;
+        *s2++ = '\0';
+        if (strcmp(trim_ws(s1), "InCB") != 0)
+            continue;
+        uint32_t lo, hi;
+        if (!parse_range(s, &lo, &hi)) {
+            fprintf(stderr, "gen-unicode: %s: bad range '%s'\n", path, s);
+            fclose(fp);
+            exit(1);
+        }
+        char *sub = trim_ws(s2);
+        uint8_t val = GB_OTHER;
+        if (strcmp(sub, "Consonant") == 0) val = GB_ICB_CONSONANT;
+        else if (strcmp(sub, "Extend") == 0) val = GB_ICB_EXTEND;
+        else if (strcmp(sub, "Linker") == 0) val = GB_ICB_LINKER;
+
+        if (val != GB_OTHER) {
+            for (uint32_t cp = lo; cp <= hi; cp++)
+                assign_gb_prop(cp, val);
+        }
+    }
+    if (ferror(fp))
+        die_path("read error", path);
+    fclose(fp);
+}
+
+static uint64_t finalize_grapheme_props(void)
+{
+    for (uint32_t cp = 0; cp < UNICODE_MAX; cp++) {
+        if ((cp_flags[cp] & FLAG_EXT_PICT) != 0)
+            assign_gb_prop(cp, GB_EXTENDED_PICTOGRAPHIC);
+    }
+
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (uint32_t cp = 0; cp < UNICODE_MAX; cp++) {
+        hash ^= (uint64_t)cp_gb[cp];
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+static void build_gb_tables(uint32_t *out_num_blocks, uint32_t *out_unique)
+{
+    uint32_t last_non0 = 0;
+    for (uint32_t cp = 0; cp < UNICODE_MAX; cp++) {
+        if (cp_gb[cp] != GB_OTHER)
+            last_non0 = cp >> BLOCK_SHIFT;
+    }
+    uint32_t num_blocks = last_non0 + 1u;
+    uint32_t unique = 0;
+
+    for (uint32_t b = 0; b < num_blocks; b++) {
+        const uint8_t *blk = cp_gb + (b << BLOCK_SHIFT);
+        uint32_t found = unique;
+        for (uint32_t u = 0; u < unique; u++) {
+            if (memcmp(gb_stage2[u], blk, BLOCK_SIZE) == 0) {
+                found = u;
+                break;
+            }
+        }
+        if (found == unique) {
+            memcpy(gb_stage2[unique], blk, BLOCK_SIZE);
+            unique++;
+        }
+        gb_stage1[b] = (uint16_t)found;
+    }
+
+    *out_num_blocks = num_blocks;
+    *out_unique = unique;
+}
+
 static uint64_t compute_widths(void)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
@@ -368,25 +584,33 @@ static void build_tables(uint32_t *out_num_blocks, uint32_t *out_unique)
     *out_unique = unique;
 }
 
-static void emit_header(FILE *out, const char *version, uint64_t fnv64,
-                        uint32_t num_blocks, uint32_t unique)
+static void emit_header(FILE *out, const char *version,
+                        uint64_t width_fnv64, uint32_t w_blocks, uint32_t w_unique,
+                        uint64_t gb_fnv64, uint32_t gb_blocks, uint32_t gb_unique)
 {
-    const char *s1_type = unique <= 256u ? "uint8_t" : "uint16_t";
-    size_t s1_bytes = (size_t)num_blocks * (unique <= 256u ? 1u : 2u);
-    size_t s2_bytes = (size_t)unique * BLOCK_BYTES;
+    const char *ws1_type = w_unique <= 256u ? "uint8_t" : "uint16_t";
+    size_t ws1_bytes = (size_t)w_blocks * (w_unique <= 256u ? 1u : 2u);
+    size_t ws2_bytes = (size_t)w_unique * BLOCK_BYTES;
+
+    const char *gs1_type = gb_unique <= 256u ? "uint8_t" : "uint16_t";
+    size_t gs1_bytes = (size_t)gb_blocks * (gb_unique <= 256u ? 1u : 2u);
+    size_t gs2_bytes = (size_t)gb_unique * BLOCK_SIZE;
 
     fprintf(out,
         "/* Generated by tools/gen-unicode from Unicode %s UCD data.\n"
         " * Do not edit by hand; regenerate with:\n"
         " *   tools/gen-unicode <ucd-dir> src/tam_uni_tables.h\n"
         " *\n"
-        " * Derived from EastAsianWidth.txt, emoji-data.txt, and\n"
-        " * DerivedGeneralCategory.txt / UnicodeData.txt.\n"
+        " * Derived from EastAsianWidth.txt, emoji-data.txt,\n"
+        " * DerivedGeneralCategory.txt / UnicodeData.txt,\n"
+        " * GraphemeBreakProperty.txt, and DerivedCoreProperties.txt.\n"
         " * Unicode data: Copyright (c) 1991-2025 Unicode, Inc.\n"
         " * Distributed under the Unicode License V3 (see UPSTREAM.md, COPYRIGHT).\n"
         " *\n"
-        " * Table layout: 2-bit widths packed into %u-codepoint blocks\n"
-        " * (%u stage1 entries, %u unique stage2 blocks, %zu bytes total).\n"
+        " * Width table: 2-bit widths packed into %u-codepoint blocks\n"
+        " *   (%u stage1 entries, %u unique stage2 blocks, %zu bytes).\n"
+        " * Grapheme table: 8-bit UAX #29 properties in %u-codepoint blocks\n"
+        " *   (%u stage1 entries, %u unique stage2 blocks, %zu bytes).\n"
         " */\n"
         "\n"
         "#ifndef TAM_UNI_TABLES_H\n"
@@ -397,18 +621,50 @@ static void emit_header(FILE *out, const char *version, uint64_t fnv64,
         "#define TAM_UNI_TABLES_VERSION \"%s\"\n"
         "#define TAM_UNI_WIDTH_LIMIT 0x%Xu\n"
         "#define TAM_UNI_WIDTH_FNV64 UINT64_C(0x%016" PRIX64 ")\n"
+        "#define TAM_UNI_GB_LIMIT 0x%Xu\n"
+        "#define TAM_UNI_GB_FNV64 UINT64_C(0x%016" PRIX64 ")\n"
+        "\n"
+        "enum tam_uni_gb_prop {\n"
+        "    TAM_UNI_GB_OTHER = 0,\n"
+        "    TAM_UNI_GB_BOTH_EXTEND_ICB_EXTEND,\n"
+        "    TAM_UNI_GB_BOTH_EXTEND_ICB_LINKER,\n"
+        "    TAM_UNI_GB_BOTH_ZWJ_ICB_EXTEND,\n"
+        "    TAM_UNI_GB_CONTROL,\n"
+        "    TAM_UNI_GB_CR,\n"
+        "    TAM_UNI_GB_EXTEND,\n"
+        "    TAM_UNI_GB_EXTENDED_PICTOGRAPHIC,\n"
+        "    TAM_UNI_GB_HANGUL_L,\n"
+        "    TAM_UNI_GB_HANGUL_V,\n"
+        "    TAM_UNI_GB_HANGUL_T,\n"
+        "    TAM_UNI_GB_HANGUL_LV,\n"
+        "    TAM_UNI_GB_HANGUL_LVT,\n"
+        "    TAM_UNI_GB_ICB_CONSONANT,\n"
+        "    TAM_UNI_GB_ICB_EXTEND,\n"
+        "    TAM_UNI_GB_ICB_LINKER,\n"
+        "    TAM_UNI_GB_LF,\n"
+        "    TAM_UNI_GB_PREPEND,\n"
+        "    TAM_UNI_GB_REGIONAL_INDICATOR,\n"
+        "    TAM_UNI_GB_SPACINGMARK,\n"
+        "    TAM_UNI_GB_ZWJ,\n"
+        "    TAM_UNI_GB_COUNT\n"
+        "};\n"
         "\n"
         "static const %s tam_uni_width_stage1[%u] = {\n",
-        version, BLOCK_SIZE, num_blocks, unique, s1_bytes + s2_bytes,
-        version, num_blocks << BLOCK_SHIFT, fnv64, s1_type, num_blocks);
+        version,
+        BLOCK_SIZE, w_blocks, w_unique, ws1_bytes + ws2_bytes,
+        BLOCK_SIZE, gb_blocks, gb_unique, gs1_bytes + gs2_bytes,
+        version,
+        w_blocks << BLOCK_SHIFT, width_fnv64,
+        gb_blocks << BLOCK_SHIFT, gb_fnv64,
+        ws1_type, w_blocks);
 
-    for (uint32_t i = 0; i < num_blocks; i++) {
+    for (uint32_t i = 0; i < w_blocks; i++) {
         if (i % 16u == 0)
             fputs("    ", out);
         fprintf(out, "%3u", (unsigned)stage1[i]);
-        if (i + 1u < num_blocks)
+        if (i + 1u < w_blocks)
             fputc(',', out);
-        if (i % 16u == 15u || i + 1u == num_blocks)
+        if (i % 16u == 15u || i + 1u == w_blocks)
             fputc('\n', out);
         else
             fputc(' ', out);
@@ -418,9 +674,9 @@ static void emit_header(FILE *out, const char *version, uint64_t fnv64,
         "};\n"
         "\n"
         "static const uint8_t tam_uni_width_stage2[%u][%u] = {\n",
-        unique, BLOCK_BYTES);
+        w_unique, BLOCK_BYTES);
 
-    for (uint32_t u = 0; u < unique; u++) {
+    for (uint32_t u = 0; u < w_unique; u++) {
         fputs("    {\n", out);
         for (uint32_t j = 0; j < BLOCK_BYTES; j++) {
             if (j % 12u == 0)
@@ -433,7 +689,47 @@ static void emit_header(FILE *out, const char *version, uint64_t fnv64,
             else
                 fputc(' ', out);
         }
-        fprintf(out, "    }%s\n", u + 1u < unique ? "," : "");
+        fprintf(out, "    }%s\n", u + 1u < w_unique ? "," : "");
+    }
+
+    fprintf(out,
+        "};\n"
+        "\n"
+        "static const %s tam_uni_gb_stage1[%u] = {\n",
+        gs1_type, gb_blocks);
+
+    for (uint32_t i = 0; i < gb_blocks; i++) {
+        if (i % 16u == 0)
+            fputs("    ", out);
+        fprintf(out, "%3u", (unsigned)gb_stage1[i]);
+        if (i + 1u < gb_blocks)
+            fputc(',', out);
+        if (i % 16u == 15u || i + 1u == gb_blocks)
+            fputc('\n', out);
+        else
+            fputc(' ', out);
+    }
+
+    fprintf(out,
+        "};\n"
+        "\n"
+        "static const uint8_t tam_uni_gb_stage2[%u][%u] = {\n",
+        gb_unique, BLOCK_SIZE);
+
+    for (uint32_t u = 0; u < gb_unique; u++) {
+        fputs("    {\n", out);
+        for (uint32_t j = 0; j < BLOCK_SIZE; j++) {
+            if (j % 16u == 0)
+                fputs("        ", out);
+            fprintf(out, "%2u", (unsigned)gb_stage2[u][j]);
+            if (j + 1u < BLOCK_SIZE)
+                fputc(',', out);
+            if (j % 16u == 15u || j + 1u == BLOCK_SIZE)
+                fputc('\n', out);
+            else
+                fputc(' ', out);
+        }
+        fprintf(out, "    }%s\n", u + 1u < gb_unique ? "," : "");
     }
 
     fputs(
@@ -509,16 +805,23 @@ int main(int argc, char **argv)
     parse_east_asian_width(ucd_dir, version);
     parse_emoji_data(ucd_dir);
     parse_general_category(ucd_dir);
+    parse_grapheme_break_property(ucd_dir, version);
+    parse_derived_core_properties(ucd_dir);
 
     uint64_t fnv64 = compute_widths();
     uint32_t num_blocks = 0, unique = 0;
     build_tables(&num_blocks, &unique);
 
+    uint64_t gb_fnv64 = finalize_grapheme_props();
+    uint32_t gb_blocks = 0, gb_unique = 0;
+    build_gb_tables(&gb_blocks, &gb_unique);
+
     if (check_only) {
         FILE *tmp = tmpfile();
         if (tmp == NULL)
             die("tmpfile failed");
-        emit_header(tmp, version, fnv64, num_blocks, unique);
+        emit_header(tmp, version, fnv64, num_blocks, unique,
+                    gb_fnv64, gb_blocks, gb_unique);
         if (ferror(tmp) || fflush(tmp) != 0)
             die("failed to render header");
         long gen_sz = ftell(tmp);
@@ -552,13 +855,17 @@ int main(int argc, char **argv)
     FILE *out = fopen(out_path, "wb");
     if (out == NULL)
         die_path("cannot open for writing", out_path);
-    emit_header(out, version, fnv64, num_blocks, unique);
+    emit_header(out, version, fnv64, num_blocks, unique,
+                gb_fnv64, gb_blocks, gb_unique);
     if (ferror(out) || fclose(out) != 0)
         die_path("write error", out_path);
 
-    size_t total = (size_t)num_blocks * (unique <= 256u ? 1u : 2u) +
-                   (size_t)unique * BLOCK_BYTES;
-    printf("gen-unicode: wrote %s (Unicode %s, %u blocks, %u unique, %zu bytes, fnv64=0x%016" PRIX64 ")\n",
-           out_path, version, num_blocks, unique, total, fnv64);
+    size_t w_total = (size_t)num_blocks * (unique <= 256u ? 1u : 2u) +
+                     (size_t)unique * BLOCK_BYTES;
+    size_t gb_total = (size_t)gb_blocks * (gb_unique <= 256u ? 1u : 2u) +
+                      (size_t)gb_unique * BLOCK_SIZE;
+    printf("gen-unicode: wrote %s (Unicode %s, width=%zu bytes [%u/%u], gb=%zu bytes [%u/%u])\n",
+           out_path, version, w_total, num_blocks, unique,
+           gb_total, gb_blocks, gb_unique);
     return 0;
 }

@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.17.0` (branch `dev`)
-- **Progress:** 3 of 8 phases done, PH04 in progress (`0.17.0` done, `0.17.1` next)
+- **Current version:** `0.17.1` (branch `dev`)
+- **Progress:** 4 of 8 phases done, PH05 (`0.18.0`) next
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -19,7 +19,7 @@ Linux.
 | **PH01** | 0.1.0–0.8.0 | Core foundation, static archives, tree/hash/record primitives, terminal stack, cultivar helpers | [P02-core-foundation.md](plans/P02-core-foundation.md) | Done |
 | **PH02** | 0.9.2–0.15.2 | Tamlinux 0.7 refactor: core fixes, shared primitives, `libtam-render.a`, C17, consumer migrations, table wrap | [P01-0.7-refactor.md](plans/P01-0.7-refactor.md) | Done (2026-11-28) |
 | **PH03** | 0.16.x | Arch/Void/Alpine glibc+musl build matrix, fault-injection and fuzz harness, checked math, memory hygiene, strict parsing | [P04-portability-and-safety.md](plans/P04-portability-and-safety.md) | Done (2026-11-28) |
-| **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | In progress (0.17.0) |
+| **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Planned |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Planned |
 | **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | Planned |
@@ -95,7 +95,7 @@ Linux.
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.17.0** | Width table generated from pinned Unicode 17.0.0 (`tools/gen-unicode`, `src/tam_uni_tables.h`); `tam_uni_width` independent of libc and locale; landed with `tam-last` 0.3.3 | Done (2026-11-28) |
-| **0.17.1** | Grapheme clusters (UAX #29), cluster width, cluster-aware `tam_uni_str_width` and `tam_uni_fit` | Planned |
+| **0.17.1** | Grapheme clusters (UAX #29), cluster width, cluster-aware `tam_uni_str_width` and `tam_uni_fit`, verified against 766 `GraphemeBreakTest.txt` cases | Done (2026-11-28) |
 
 ### Phase PH05: Event loop and async primitives (0.18.x) — [P05-event-loop.md](plans/P05-event-loop.md)
 

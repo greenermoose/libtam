@@ -1,0 +1,73 @@
+W25 0.17.1: UAX #29 GRAPHEME CLUSTERS AND CLUSTER-AWARE WIDTH
+
+Date: 2026-11-28
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W24
+
+
+GUIDANCE
+
+  Fred approved the PH04 / P08 0.17.1 implementation plan on 2026-11-28:
+  - Extend tools/gen-unicode and src/tam_uni_tables.h with Unicode 17.0.0
+    UAX #29 grapheme break properties (including InCB / GB9c).
+  - Add tam_uni_grapheme_break (caller-held uint16_t state),
+    tam_uni_grapheme_next, and tam_uni_cluster_width (Regional Indicator
+    pairs, emoji ZWJ, Extended_Pictographic + VS16, and VS16 + U+20E3
+    keycaps = 2; Hangul Jamo L+V+T and base + marks = first non-zero code
+    point's width), and make tam_uni_str_width and tam_uni_fit cluster-aware.
+  - Check in pinned tests/data/GraphemeBreakTest.txt (Unicode License V3) so
+    both make test and make test-musl verify every UAX #29 test case offline.
+  - Record consumer migration notes in plans/P08-unicode-text.md.
+
+
+DONE
+
+  - Generator and checked-in tables:
+    - tools/gen-unicode.c: added GraphemeBreakProperty.txt and
+      DerivedCoreProperties.txt (InCB Consonant/Extend/Linker) parsers,
+      explicit overlap validation (EXTEND+ICB_EXTEND, EXTEND+ICB_LINKER,
+      ZWJ+ICB_EXTEND), and two-level grapheme table generation + --check.
+    - src/tam_uni_tables.h: regenerated for Unicode 17.0.0 (width table
+      10,498 bytes [3586/108]; grapheme table 32,016 bytes [3600/111]).
+    - build/tam_uni.o size delta: 12,944 -> 47,608 bytes (+34,664 bytes).
+  - Public API and implementation:
+    - include/tam_uni.h: added tam_uni_grapheme_break, tam_uni_grapheme_next,
+      and tam_uni_cluster_width; updated tam_uni_str_width and tam_uni_fit
+      documentation.
+    - src/tam_uni.c: implemented UAX #29 state machine (GB3-GB999 including
+      GB9c Indic Conjunct Break, GB11 emoji ZWJ, GB12/13 Regional Indicators),
+      cluster width rules, and cluster-aware tam_uni_str_width / tam_uni_fit.
+  - Tests, fuzzing, and verification:
+    - tests/data/GraphemeBreakTest.txt: checked in pinned Unicode 17.0.0
+      test file (766 test cases).
+    - tests/test_uni.c: runs all 766 GraphemeBreakTest.txt cases through both
+      tam_uni_grapheme_break and tam_uni_grapheme_next under LC_ALL=C and
+      C.UTF-8, plus cluster width/fit tests and direct UCD verification.
+    - tests/fuzz.c + tests/fuzz-corpus/uni/seed: added fuzz_uni target
+      (2,000 rounds verifying progress, width consistency, NUL-termination,
+      and cluster-boundary alignment).
+    - Verified: tools/gen-unicode --check (byte-for-byte match),
+      make clean all test (Arch glibc, ASan/UBSan, -D_FORTIFY_SOURCE=3,
+      -Wframe-larger-than=4096, C17+C23 headers, libc-only deps.sh),
+      ./build/test_uni /home/fred/Code/libgrapheme/data,
+      make test-display test-session, make test-musl (Alpine 3.23.8,
+      GCC 15.2.0, fortify-headers, UBSan), and make install to ~/.local.
+  - Licensing and records:
+    - Updated UPSTREAM.md and COPYRIGHT for GraphemeBreakProperty.txt,
+      DerivedCoreProperties.txt, and tests/data/GraphemeBreakTest.txt.
+    - Updated VERSION (0.17.1), include/tam.h, plans/P08-unicode-text.md
+      (with consumer migration notes), ROADMAP.md, work/WHATNOW, and
+      work/W25-0.17.1.
+
+
+FAILED
+
+  - Nothing.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.17.1 (PH04 / P08 done).
+  - Next slice is PH05 / P05 0.18.0 (core tam_loop) or a P08 consumer
+    migration slice starting with tam-last.

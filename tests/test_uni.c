@@ -126,6 +126,235 @@ static void check_known_codepoints(const char *label)
     printf("  [PASS] %s (all 1,114,112 code points)\n", label);
 }
 
+static void check_grapheme_clusters(const char *label)
+{
+    /* NULL / empty edge cases. */
+    assert(tam_uni_grapheme_next(NULL, 0) == 0);
+    assert(tam_uni_grapheme_next("", 0) == 0);
+    assert(tam_uni_cluster_width(NULL, 0) == 0);
+    assert(tam_uni_cluster_width("", 0) == 0);
+
+    /* Stateless single-pair checks. */
+    assert(!tam_uni_grapheme_break('\r', '\n', NULL));           /* GB3 */
+    assert(tam_uni_grapheme_break('\n', 'a', NULL));             /* GB4 */
+    assert(!tam_uni_grapheme_break('a', 0x0301, NULL));          /* GB9 */
+    assert(!tam_uni_grapheme_break(0x1F1FA, 0x1F1F8, NULL));     /* GB12 */
+    assert(tam_uni_grapheme_break('a', 'b', NULL));              /* GB999 */
+
+    /* CRLF is one zero-width cluster. */
+    assert(tam_uni_grapheme_next("\r\nx", 3) == 2);
+    assert(tam_uni_cluster_width("\r\n", 2) == 0);
+    assert(tam_uni_str_width("\r\n", 2) == 0);
+
+    /* Regional Indicator flags: 2 RIs = 1 cluster of width 2; 3rd RI breaks. */
+    const char *flag_us = "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"; /* 🇺🇸 */
+    const char *flag_gb = "\xf0\x9f\x87\xac\xf0\x9f\x87\xa7"; /* 🇬🇧 */
+    const char *three_ri = "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8\xf0\x9f\x87\xba";
+    const char *two_flags = "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8\xf0\x9f\x87\xac\xf0\x9f\x87\xa7";
+    assert(tam_uni_grapheme_next(flag_us, strlen(flag_us)) == 8);
+    assert(tam_uni_cluster_width(flag_us, 8) == 2);
+    assert(tam_uni_str_width(flag_us, strlen(flag_us)) == 2);
+    assert(tam_uni_grapheme_next(three_ri, strlen(three_ri)) == 8);
+    assert(tam_uni_str_width(three_ri, strlen(three_ri)) == 3);
+    assert(tam_uni_grapheme_next(two_flags, strlen(two_flags)) == 8);
+    assert(tam_uni_str_width(two_flags, strlen(two_flags)) == 4);
+    assert(tam_uni_cluster_width(flag_gb, strlen(flag_gb)) == 2);
+
+    /* Emoji ZWJ sequences: single cluster, width 2. */
+    const char *family = "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d"
+                         "\xf0\x9f\x91\xa7\xe2\x80\x8d\xf0\x9f\x91\xa6"; /* 👨‍👩‍👧‍👦 */
+    const char *tech = "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb";   /* 👩‍💻 */
+    const char *rainbow = "\xf0\x9f\x8f\xb3\xef\xb8\x8f\xe2\x80\x8d\xf0\x9f\x8c\x88"; /* 🏳️‍🌈 */
+    const char *heart_fire = "\xe2\x9d\xa4\xef\xb8\x8f\xe2\x80\x8d\xf0\x9f\x94\xa5";  /* ❤️‍🔥 */
+    assert(tam_uni_grapheme_next(family, strlen(family)) == strlen(family));
+    assert(tam_uni_cluster_width(family, strlen(family)) == 2);
+    assert(tam_uni_str_width(family, strlen(family)) == 2);
+    assert(tam_uni_grapheme_next(tech, strlen(tech)) == strlen(tech));
+    assert(tam_uni_cluster_width(tech, strlen(tech)) == 2);
+    assert(tam_uni_grapheme_next(rainbow, strlen(rainbow)) == strlen(rainbow));
+    assert(tam_uni_cluster_width(rainbow, strlen(rainbow)) == 2);
+    assert(tam_uni_grapheme_next(heart_fire, strlen(heart_fire)) == strlen(heart_fire));
+    assert(tam_uni_cluster_width(heart_fire, strlen(heart_fire)) == 2);
+
+    /* Text-default pictograph + VS16 -> 2; bare -> 1. */
+    const char *heart_text = "\xe2\x9d\xa4";           /* ❤ */
+    const char *heart_vs16 = "\xe2\x9d\xa4\xef\xb8\x8f"; /* ❤️ */
+    const char *sun_vs16 = "\xe2\x98\x80\xef\xb8\x8f";   /* ☀️ */
+    assert(tam_uni_str_width(heart_text, strlen(heart_text)) == 1);
+    assert(tam_uni_grapheme_next(heart_vs16, strlen(heart_vs16)) == strlen(heart_vs16));
+    assert(tam_uni_str_width(heart_vs16, strlen(heart_vs16)) == 2);
+    assert(tam_uni_str_width(sun_vs16, strlen(sun_vs16)) == 2);
+
+    /* Emoji + skin tone modifier -> 1 cluster, width 2. */
+    const char *wave = "\xf0\x9f\x91\x8b\xf0\x9f\x8f\xbd"; /* 👋🏽 */
+    assert(tam_uni_grapheme_next(wave, strlen(wave)) == strlen(wave));
+    assert(tam_uni_str_width(wave, strlen(wave)) == 2);
+
+    /* Keycap sequence: '1' + VS16 + U+20E3 -> 1 cluster, width 2. */
+    const char *keycap = "1\xef\xb8\x8f\xe2\x83\xa3"; /* 1️⃣ */
+    assert(tam_uni_grapheme_next(keycap, strlen(keycap)) == strlen(keycap));
+    assert(tam_uni_str_width(keycap, strlen(keycap)) == 2);
+
+    /* Hangul Jamo L + V + T -> 1 cluster, width 2. */
+    const char *jamo = "\xe1\x84\x80\xe1\x85\xa1\xe1\x86\xa8"; /* U+1100 U+1161 U+11A8 */
+    assert(tam_uni_grapheme_next(jamo, strlen(jamo)) == strlen(jamo));
+    assert(tam_uni_str_width(jamo, strlen(jamo)) == 2);
+
+    /* Indic Conjunct Break (GB9c): Devanagari ka + virama + ssa -> 1 cluster, width 1. */
+    const char *indic = "\xe0\xa4\x95\xe0\xa5\x8d\xe0\xa4\xb7"; /* क्ष */
+    assert(tam_uni_grapheme_next(indic, strlen(indic)) == strlen(indic));
+    assert(tam_uni_str_width(indic, strlen(indic)) == 1);
+
+    /* Prepend + base (GB9b): Arabic number sign U+0600 + '1' -> 1 cluster, width 1. */
+    const char *prepend = "\xd8\x80" "1";
+    assert(tam_uni_grapheme_next(prepend, strlen(prepend)) == strlen(prepend));
+    assert(tam_uni_str_width(prepend, strlen(prepend)) == 1);
+
+    /* Invalid UTF-8 bytes: 1 byte per cluster, width 1 each. */
+    const char *bad = "\xff\xfe";
+    assert(tam_uni_grapheme_next(bad, 2) == 1);
+    assert(tam_uni_str_width(bad, 2) == 2);
+
+    /* Cluster-aware tam_uni_fit never splits a cluster across cells or out_cap. */
+    char buf[64];
+    int used = tam_uni_fit(flag_us, strlen(flag_us), 1, buf, sizeof buf);
+    assert(used == 0 && strcmp(buf, "") == 0);
+    used = tam_uni_fit(flag_us, strlen(flag_us), 2, buf, sizeof buf);
+    assert(used == 2 && strcmp(buf, flag_us) == 0);
+
+    const char *a_flag = "a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8";
+    used = tam_uni_fit(a_flag, strlen(a_flag), 2, buf, sizeof buf);
+    assert(used == 1 && strcmp(buf, "a") == 0);
+
+    used = tam_uni_fit(family, strlen(family), 1, buf, sizeof buf);
+    assert(used == 0 && strcmp(buf, "") == 0);
+    used = tam_uni_fit(family, strlen(family), 2, buf, 10);
+    assert(used == 0 && strcmp(buf, "") == 0);
+    used = tam_uni_fit(family, strlen(family), 2, buf, sizeof buf);
+    assert(used == 2 && strcmp(buf, family) == 0);
+
+    printf("  [PASS] %s (grapheme clusters, width, fit)\n", label);
+}
+
+static void verify_grapheme_break_test(const char *path, const char *label)
+{
+    FILE *fp = fopen(path, "r");
+    if (fp == NULL) {
+        fprintf(stderr, "  [FAIL] cannot open %s\n", path);
+        abort();
+    }
+
+    char line[2048];
+    size_t cases = 0;
+    size_t lineno = 0;
+    while (fgets(line, sizeof line, fp) != NULL) {
+        lineno++;
+        char *hash = strchr(line, '#');
+        if (hash != NULL)
+            *hash = '\0';
+
+        uint32_t cps[64];
+        bool brk[65]; /* brk[i] = break before cps[i], brk[n] = break after last */
+        size_t n_cp = 0;
+        bool expect_break = true;
+        bool saw_token = false;
+
+        const unsigned char *p = (const unsigned char *)line;
+        while (*p != '\0') {
+            while (*p != '\0' && isspace(*p))
+                p++;
+            if (*p == '\0')
+                break;
+            saw_token = true;
+            if (p[0] == 0xC3 && p[1] == 0xB7) { /* ÷ */
+                expect_break = true;
+                p += 2;
+            } else if (p[0] == 0xC3 && p[1] == 0x97) { /* × */
+                expect_break = false;
+                p += 2;
+            } else {
+                uint32_t v = 0;
+                size_t digits = 0;
+                while (*p != '\0' && !isspace(*p)) {
+                    uint32_t d;
+                    if (*p >= '0' && *p <= '9') d = (uint32_t)(*p - '0');
+                    else if (*p >= 'A' && *p <= 'F') d = (uint32_t)(*p - 'A' + 10);
+                    else if (*p >= 'a' && *p <= 'f') d = (uint32_t)(*p - 'a' + 10);
+                    else {
+                        fprintf(stderr, "  [FAIL] %s:%zu bad hex\n", path, lineno);
+                        abort();
+                    }
+                    v = (v << 4) | d;
+                    digits++;
+                    p++;
+                }
+                assert(digits > 0 && n_cp < 64);
+                brk[n_cp] = expect_break;
+                cps[n_cp] = v;
+                n_cp++;
+            }
+        }
+        if (!saw_token)
+            continue;
+        assert(n_cp > 0);
+        brk[n_cp] = expect_break;
+        assert(brk[0] && brk[n_cp]);
+
+        /* 1. Verify tam_uni_grapheme_break on every adjacent code point pair. */
+        uint16_t state = 0;
+        for (size_t i = 0; i + 1 < n_cp; i++) {
+            bool got = tam_uni_grapheme_break(cps[i], cps[i + 1], &state);
+            if (got != brk[i + 1]) {
+                fprintf(stderr,
+                        "  [FAIL] %s:%zu pair %zu (U+%04X, U+%04X): got break=%d expected=%d\n",
+                        path, lineno, i, cps[i], cps[i + 1], (int)got, (int)brk[i + 1]);
+                fclose(fp);
+                abort();
+            }
+        }
+
+        /* 2. Encode to UTF-8 and verify tam_uni_grapheme_next boundaries. */
+        bool has_surrogate = false;
+        char utf8[256];
+        size_t cp_off[65];
+        size_t ulen = 0;
+        for (size_t i = 0; i < n_cp; i++) {
+            if (cps[i] >= 0xD800u && cps[i] <= 0xDFFFu) {
+                has_surrogate = true;
+                break;
+            }
+            cp_off[i] = ulen;
+            ulen += tam_utf8_encode(cps[i], utf8 + ulen);
+        }
+        cp_off[n_cp] = ulen;
+
+        if (!has_surrogate) {
+            size_t idx = 0;
+            while (idx < n_cp) {
+                size_t next_idx = idx + 1;
+                while (next_idx < n_cp && !brk[next_idx])
+                    next_idx++;
+                size_t expect_bytes = cp_off[next_idx] - cp_off[idx];
+                size_t got_bytes = tam_uni_grapheme_next(utf8 + cp_off[idx], ulen - cp_off[idx]);
+                if (got_bytes != expect_bytes) {
+                    fprintf(stderr,
+                            "  [FAIL] %s:%zu utf8 cluster at cp %zu: got %zu bytes expected %zu\n",
+                            path, lineno, idx, got_bytes, expect_bytes);
+                    fclose(fp);
+                    abort();
+                }
+                idx = next_idx;
+            }
+        }
+
+        cases++;
+    }
+    fclose(fp);
+
+    assert(cases >= 700);
+    printf("  [PASS] %s (%zu GraphemeBreakTest.txt cases)\n", label, cases);
+}
+
 /* Optional direct UCD verification against EastAsianWidth.txt, emoji-data.txt,
  * and DerivedGeneralCategory.txt / UnicodeData.txt. */
 static char *trim_ws(char *s)
@@ -311,13 +540,17 @@ static void verify_against_ucd(const char *dir)
 
 int main(int argc, char **argv)
 {
-    printf("libtam Unicode width tests (Unicode %s)\n", TAM_UNICODE_VERSION);
+    printf("libtam Unicode width and grapheme tests (Unicode %s)\n", TAM_UNICODE_VERSION);
 
     assert(setlocale(LC_ALL, "C") != NULL);
     check_known_codepoints("locale=C");
+    check_grapheme_clusters("locale=C");
+    verify_grapheme_break_test("tests/data/GraphemeBreakTest.txt", "locale=C");
 
     if (setlocale(LC_ALL, "C.UTF-8") != NULL) {
         check_known_codepoints("locale=C.UTF-8");
+        check_grapheme_clusters("locale=C.UTF-8");
+        verify_grapheme_break_test("tests/data/GraphemeBreakTest.txt", "locale=C.UTF-8");
     } else {
         printf("  [SKIP] locale=C.UTF-8 not installed\n");
     }
@@ -325,6 +558,6 @@ int main(int argc, char **argv)
     if (argc > 1 && argv[1][0] != '\0')
         verify_against_ucd(argv[1]);
 
-    printf("Unicode width tests passed\n");
+    printf("Unicode width and grapheme tests passed\n");
     return 0;
 }

@@ -3,20 +3,29 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-28, with W24
+Updated: 2026-11-28, with W25
 
 
 STATE
 
-  Version 0.17.0 on branch dev (the VERSION file is the version's source
+  Version 0.17.1 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
   libtam-portal.a, which needs D-Bus. The optional libtam-display.a and
   libtam-display-session.a are experimental.
 
-  PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), and PH03 (P04,
-  0.16.0-0.16.2) are done. PH04 (P08, 0.17.x) is in progress:
+  PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
+  0.16.0-0.16.2), and PH04 (P08, 0.17.0-0.17.1) are done:
+  - 0.17.1 (W25) extended tools/gen-unicode and src/tam_uni_tables.h with
+    Unicode 17.0.0 UAX #29 grapheme break properties (32,016 bytes;
+    build/tam_uni.o 12,944 -> 47,608 bytes), added tam_uni_grapheme_break
+    (caller-held uint16_t state), tam_uni_grapheme_next, and
+    tam_uni_cluster_width, made tam_uni_str_width and tam_uni_fit
+    cluster-aware, checked in pinned tests/data/GraphemeBreakTest.txt
+    (766 cases verified under LC_ALL=C, C.UTF-8, and Alpine musl), added
+    fuzz_uni to tests/fuzz.c, and recorded consumer migration notes in
+    plans/P08-unicode-text.md.
   - 0.17.0 (W24) landed tools/gen-unicode (C17 generator + POSIX sh
     wrapper) and checked-in src/tam_uni_tables.h (Unicode 17.0.0,
     two-level 2-bit table, 10,498 bytes, build/tam_uni.o +10,530 bytes),
@@ -64,19 +73,22 @@ STATE
 
 NEXT
 
-  1. PH04 / P08 0.17.1: grapheme clusters (UAX #29), tam_uni_grapheme_next,
-     tam_uni_cluster_width, and cluster-aware tam_uni_str_width /
-     tam_uni_fit, verified against pinned GraphemeBreakTest.txt.
-  2. Remaining P01 follow-up outside libtam: tam-open moves onto libtam.
-  3. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
+  1. PH05 / P05 0.18.0: core tam_loop (poll() fd watches, monotonic timers,
+     deferred jobs; promoted from tam-atom's atom_loop with growable tables
+     and an opaque struct).
+  2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
+     tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
+     tam-view and libtam-render, tam.
+  3. Remaining P01 follow-up outside libtam: tam-open moves onto libtam.
+  4. Consumer migrations onto tam_parse.h (recorded in P04, one slice per
      repository).
-  4. PH05 / P05, PH06 / P06, then PH07 / P07, as planned.
+  5. PH06 / P06, then PH07 / P07, as planned.
 
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.17.0 (plus tam-last 0.3.3), then word to
-    start PH04 / P08 0.17.1 (grapheme clusters).
+  - Review and acceptance of 0.17.1 (completing PH04 / P08), then word to
+    start PH05 / P05 0.18.0 (event loop) or a consumer migration slice.
 
 
 WATCH OUT

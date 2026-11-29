@@ -1,6 +1,6 @@
 # P08: Unicode text (0.17.x)
 
-- **Status:** in progress (`0.17.0` done on 2026-11-28; `0.17.1` next)
+- **Status:** done (`0.17.0` and `0.17.1` on 2026-11-28)
 - **Versions:** 0.17.0 to 0.17.1
 - **Roadmap phase:** PH04 (added by the W20 review; Fred accepted it on
   2026-11-28)
@@ -100,7 +100,47 @@ inputs to a committed generator, not build or runtime dependencies.
 ## Open points
 
 - Decided (Fred, 2026-11-28): pin Unicode `17.0.0` (matching `libgrapheme 3.0.0`).
-  Generated two-level 2-bit table in `src/tam_uni_tables.h` is 10,498 bytes
-  (`build/tam_uni.o`: 2,414 -> 12,944 bytes, +10,530 bytes).
-- Whether tam-last should show a cluster that its font cannot draw as
-  one glyph at its cluster width or fall back to per-code-point cells.
+  Generated width table (10,498 bytes) + UAX #29 grapheme property table
+  (32,016 bytes) in `src/tam_uni_tables.h` (`build/tam_uni.o`: 2,414 -> 12,944
+  -> 47,608 bytes).
+- Decided (Fred, 2026-11-28): `tam_uni_cluster_width` gives width `2` to
+  Regional Indicator pairs, emoji ZWJ sequences, `Extended_Pictographic` +
+  VS16 (`U+FE0F`), and keycaps (`U+FE0F` + `U+20E3`); Hangul Jamo `L+V+T`
+  and base + combining marks take the first non-zero code point's width.
+- Whether `tam-last` should show a cluster that its font cannot draw as
+  one glyph at its cluster width or fall back to per-code-point cells
+  (to decide when `tam-last`'s cluster-cell slice begins).
+
+## Consumer migration notes (follow-up slices)
+
+Land in this order so the terminal and the programs running inside it agree
+at every step:
+
+1. **tam-last.**
+   - Store whole grapheme clusters per cell (base code point + overflow
+     table for multi-code-point clusters) and segment incoming UTF-8 using
+     `tam_uni_grapheme_break(prev_cp, cp, &state)` with `uint16_t` state
+     reset on CSI/control/cursor jumps.
+   - Size cells with `tam_uni_cluster_width` (2 cells for flags, ZWJ emoji,
+     VS16 pictographs, keycaps, CJK, default emoji).
+   - Advertise cluster-aware width via DEC private mode `2027` (`CSI ? 2027 h/l`
+     and `DECRQM` `CSI ? 2027 $ p`) so programs inside `tam-last` know
+     cluster widths are active.
+2. **tam-edit and tam-clam.**
+   - Replace code-point stepping (`tam_utf8_decode` / `tam_utf8_prev`) in
+     cursor movement, horizontal selection, and backspace/delete with
+     `tam_uni_grapheme_next` (forward) and scanning from line start or
+     previous ASCII/control boundary (backward).
+   - Width and horizontal scroll/truncation already benefit automatically
+     from cluster-aware `tam_uni_str_width` and `tam_uni_fit` once rebuilt
+     against `libtam 0.17.1`.
+3. **tam-view and libtam-render.**
+   - `libtam-render`'s `tam_uni_str_width` calls are already cluster-aware
+     as of `0.17.1`.
+   - Follow up in `src/render/layout.c` and `src/render/render.c` to step
+     and wrap by `tam_uni_grapheme_next` + `tam_uni_cluster_width` instead
+     of single code points (`tam_uni_width(cp)`) so long table cells and
+     paragraphs never break inside a flag, ZWJ emoji, or Indic conjunct.
+4. **tam.**
+   - Replace the direct `wcwidth()` call in `tam/src/display.c` with
+     `tam_uni_cluster_width` / `tam_uni_str_width` and `tam_uni_grapheme_next`.

@@ -9,6 +9,7 @@
  */
 #include "tam.h"
 #include "tam_key.h"
+#include "tam_uni.h"
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
@@ -144,6 +145,49 @@ static void fuzz_parse(const uint8_t *data, size_t len) {
     }
 }
 
+static void fuzz_uni(const uint8_t *data, size_t len) {
+    const char *s = (const char *)data;
+    size_t pos = 0;
+    int sum = 0;
+    while (pos < len) {
+        size_t n = tam_uni_grapheme_next(s + pos, len - pos);
+        assert(n >= 1 && n <= len - pos);
+        int cw = tam_uni_cluster_width(s + pos, n);
+        assert(cw >= 0 && cw <= 2);
+        if (sum <= 0x3FFFFFFF - cw) sum += cw;
+        else sum = 0x3FFFFFFF;
+        pos += n;
+    }
+    assert(tam_uni_str_width(s, len) == sum);
+
+    /* Fit into small buffers and small cell budgets; output must always be
+     * NUL-terminated and end on a cluster boundary of the input. */
+    char out[32];
+    static const int budgets[] = { 0, 1, 2, 3, 7, 16 };
+    for (size_t bi = 0; bi < TAM_ARRAY_LEN(budgets); bi++) {
+        int used = tam_uni_fit(s, len, budgets[bi], out, sizeof out);
+        size_t out_len = strlen(out);
+        assert(out_len < sizeof out);
+        assert(out_len <= len);
+        assert(used >= 0 && used <= budgets[bi]);
+        if (out_len > 0) {
+            assert(memcmp(out, s, out_len) == 0);
+            int w_out = tam_uni_str_width(out, out_len);
+            assert(w_out <= used);
+            if (memchr(s, '\0', len) == NULL)
+                assert(w_out == used);
+        }
+        /* Verify out_len aligns to a grapheme cluster boundary of s. */
+        size_t walk = 0;
+        while (walk < out_len) {
+            size_t step = tam_uni_grapheme_next(s + walk, len - walk);
+            assert(step >= 1 && walk + step <= out_len);
+            walk += step;
+        }
+        assert(walk == out_len);
+    }
+}
+
 typedef void (*target_fn)(const uint8_t *data, size_t len);
 
 /* --- Corpus & Mutation -------------------------------------------------- */
@@ -270,6 +314,7 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "key") == 0) fuzz_key((const uint8_t *)buf, len);
         else if (strcmp(t, "b64") == 0) fuzz_b64((const uint8_t *)buf, len);
         else if (strcmp(t, "parse") == 0) fuzz_parse((const uint8_t *)buf, len);
+        else if (strcmp(t, "uni") == 0) fuzz_uni((const uint8_t *)buf, len);
         else {
             fprintf(stderr, "fuzz: unknown target %s\n", t);
             free(buf);
@@ -285,7 +330,8 @@ int main(int argc, char **argv) {
     run_target("key", fuzz_key, rounds);
     run_target("b64", fuzz_b64, rounds);
     run_target("parse", fuzz_parse, rounds);
-    printf("fuzz: passed (%zu rounds x 5 targets, seed=0x%llx)\n",
+    run_target("uni", fuzz_uni, rounds);
+    printf("fuzz: passed (%zu rounds x 6 targets, seed=0x%llx)\n",
            rounds, (unsigned long long)DEFAULT_SEED);
     return 0;
 }

@@ -66,8 +66,10 @@ char *tam_arena_strndup(tam_arena_t *a, const char *s, size_t max_len);
 tam_arena_mark_t tam_arena_mark(const tam_arena_t *a);
 
 /* Rewind the arena to `mark`, freeing any blocks allocated after `mark` and
- * re-poisoning the unused tail of `mark`'s block under ASan. Safe with NULL
- * or a stale/foreign mark (no-op). */
+ * re-poisoning the unused tail of `mark`'s block under ASan. A mark stays
+ * valid until tam_arena_reset() or a rewind to an earlier mark; after that,
+ * passing it is a caller error, because a freed block's address can be
+ * reused. A NULL arena, or a mark that matches no live block, is a no-op. */
 void tam_arena_rewind(tam_arena_t *a, tam_arena_mark_t mark);
 
 #ifdef __cplusplus

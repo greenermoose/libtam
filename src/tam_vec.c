@@ -59,21 +59,17 @@ int tam_vec_reserve(tam_vec_t *v, size_t min_cap) {
     }
     if (min_cap <= v->cap) return 0;
 
-    size_t new_cap = v->cap ? v->cap : TAM_VEC_INIT_CAP;
-    while (new_cap < min_cap) {
-        size_t doubled = 0u;
-        if (tam_chk_mul_size(new_cap, 2u, &doubled)) {
-            new_cap = min_cap;
-            break;
-        }
-        new_cap = doubled;
-    }
-
-    size_t bytes = 0u;
-    if (tam_chk_mul_size(new_cap, v->elem_size, &bytes)) {
+    /* Double, but never past what elem_size allows, so a reserve that fits
+     * is not refused by an overshooting growth step. */
+    size_t limit = SIZE_MAX / v->elem_size;
+    if (min_cap > limit) {
         errno = ENOMEM;
         return -1;
     }
+    size_t new_cap = v->cap ? v->cap : TAM_VEC_INIT_CAP;
+    if (new_cap > limit) new_cap = limit;
+    while (new_cap < min_cap)
+        new_cap = new_cap > limit / 2u ? limit : new_cap * 2u;
 
     void *p = tam_reallocarray(v->data, new_cap, v->elem_size);
     if (!p) {

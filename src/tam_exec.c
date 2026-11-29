@@ -12,9 +12,6 @@
 #include <errno.h>
 #include "tam_internal.h"
 
-#define TAM_EXEC_DEFAULT_TIMEOUT_MS 30000
-#define TAM_EXEC_DEFAULT_MAX_OUTPUT ((size_t)16 * 1024 * 1024)
-
 void tam_exec_result_free(tam_exec_result_t *res) {
     if (!res) return;
     free(res->stdout_buf);
@@ -32,40 +29,6 @@ static void close_fd(int *fd) {
     }
 }
 
-typedef struct {
-    char  *buf;
-    size_t len;
-    size_t cap;
-} capture_t;
-
-/* Read what is available from fd into c. Returns 0 at end of file, 1 when
- * more may follow, -1 when the cap is reached (what fits is kept), and -2
- * when memory runs out. */
-static int capture_read(int fd, capture_t *c, size_t max) {
-    char chunk[2048];
-    ssize_t n = read(fd, chunk, sizeof(chunk));
-    if (n == 0) return 0;
-    if (n < 0) return (errno == EAGAIN || errno == EINTR) ? 1 : 0;
-    size_t take = (size_t)n;
-    int capped = 0;
-    if (c->len + take > max) {
-        take = max - c->len;
-        capped = 1;
-    }
-    if (c->len + take + 1 > c->cap) {
-        size_t cap = c->cap ? c->cap : 4096;
-        while (c->len + take + 1 > cap) cap *= 2;
-        char *next = realloc(c->buf, cap);
-        if (!next) return -2;
-        c->buf = next;
-        c->cap = cap;
-    }
-    memcpy(c->buf + c->len, chunk, take);
-    c->len += take;
-    c->buf[c->len] = '\0';
-    return capped ? -1 : 1;
-}
-
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms) {
     tam_exec_opts_t opts = { .timeout_ms = timeout_ms };
     return tam_exec_opts(argv, &opts);
@@ -77,8 +40,8 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
     res.exit_code = -1;
     if (!argv || !argv[0]) return res;
 
-    int timeout = opts && opts->timeout_ms > 0 ? opts->timeout_ms : TAM_EXEC_DEFAULT_TIMEOUT_MS;
-    size_t max = opts && opts->max_output > 0 ? opts->max_output : TAM_EXEC_DEFAULT_MAX_OUTPUT;
+    int timeout = opts && opts->timeout_ms > 0 ? opts->timeout_ms : TAM__EXEC_DEFAULT_TIMEOUT_MS;
+    size_t max = opts && opts->max_output > 0 ? opts->max_output : TAM__EXEC_DEFAULT_MAX_OUTPUT;
     const char *input = opts ? (const char *)opts->input : NULL;
     size_t input_len = input ? opts->input_len : 0;
 
@@ -93,13 +56,6 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
         close_fd(&report[0]); close_fd(&report[1]);
         return res;
     }
-
-    /* A child that exits before reading all its input must not kill the
-     * caller with SIGPIPE; block it for the call and discard any pending. */
-    sigset_t pipe_set, old_mask;
-    sigemptyset(&pipe_set);
-    sigaddset(&pipe_set, SIGPIPE);
-    sigprocmask(SIG_BLOCK, &pipe_set, &old_mask);
 
     pid_t pid = fork();
     if (pid == 0) {
@@ -116,7 +72,6 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
         close_fd(&out_pipe[0]);
         close_fd(&err_pipe[0]);
         close_fd(&report[0]);
-        sigprocmask(SIG_SETMASK, &old_mask, NULL);
         return res;
     }
     setpgid(pid, pid);
@@ -138,15 +93,16 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
         if (input_len == 0) close_fd(&in_pipe[1]);
     }
 
-    capture_t out = {0}, err = {0};
+    tam__capture_t out = {0}, err = {0};
     size_t written = 0;
-    long long deadline = tam__now_ms() + timeout;
+    int64_t deadline = tam_monotonic_ms() + timeout;
     int status = 0;
     bool reaped = false;
     bool oom = false;
+    bool lost = false;
 
     while (out_pipe[0] >= 0 || err_pipe[0] >= 0) {
-        long long remaining = deadline - tam__now_ms();
+        int64_t remaining = deadline - tam_monotonic_ms();
         if (remaining <= 0) {
             res.timed_out = true;
             break;
@@ -162,19 +118,22 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
             break;
         }
         if (in_i >= 0 && fds[in_i].revents) {
-            ssize_t n = write(in_pipe[1], input + written, input_len - written);
+            /* A child that exits before reading all its input must not
+             * kill the caller with SIGPIPE. */
+            ssize_t n = tam__write_nosigpipe(in_pipe[1], input + written,
+                                             input_len - written);
             if (n > 0) written += (size_t)n;
             if ((n < 0 && errno != EAGAIN && errno != EINTR) || written == input_len)
                 close_fd(&in_pipe[1]);
         }
         int capped = 0;
         if (out_i >= 0 && fds[out_i].revents) {
-            int r = capture_read(out_pipe[0], &out, max);
+            int r = tam__capture_drain(out_pipe[0], &out, max);
             if (r == 0) close_fd(&out_pipe[0]);
             if (r < 0) capped = r;
         }
         if (err_i >= 0 && fds[err_i].revents) {
-            int r = capture_read(err_pipe[0], &err, max);
+            int r = tam__capture_drain(err_pipe[0], &err, max);
             if (r == 0) close_fd(&err_pipe[0]);
             if (r < 0 && capped != -2) capped = r;
         }
@@ -202,8 +161,16 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
             reaped = true;
             break;
         }
+        if (w < 0 && errno == ECHILD) {
+            /* Reaped elsewhere (SIGCHLD ignored, or another waitpid): the
+             * status is lost, and the pid may already be reused, so it must
+             * not be signalled. */
+            reaped = true;
+            lost = true;
+            break;
+        }
         if (w < 0 && errno != EINTR) break;
-        long long remaining = deadline - tam__now_ms();
+        int64_t remaining = deadline - tam_monotonic_ms();
         if (remaining <= 0) {
             res.timed_out = true;
             break;
@@ -220,23 +187,12 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
     close_fd(&pidfd);
     if (!reaped) tam__exec_kill_and_reap(pid, &status);
 
-    if (!sigismember(&old_mask, SIGPIPE)) {
-        struct timespec zero = { 0, 0 };
-        while (sigtimedwait(&pipe_set, NULL, &zero) == SIGPIPE) {
-        }
-    }
-    sigprocmask(SIG_SETMASK, &old_mask, NULL);
-
     res.stdout_buf = out.buf ? out.buf : calloc(1, 1);
     res.stdout_len = out.len;
     res.stderr_buf = err.buf ? err.buf : calloc(1, 1);
     res.stderr_len = err.len;
-    if (res.timed_out || res.truncated || oom) {
-        res.exit_code = -1;
-    } else if (WIFEXITED(status)) {
-        res.exit_code = WEXITSTATUS(status);
-    } else if (WIFSIGNALED(status)) {
-        res.exit_code = 128 + WTERMSIG(status);
-    }
+    if (lost && res.error == 0) res.error = ECHILD;
+    res.exit_code = (res.timed_out || res.truncated || oom || lost)
+                        ? -1 : tam__exit_code(status);
     return res;
 }

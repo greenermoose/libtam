@@ -41,7 +41,9 @@ typedef void (*tam_loop_signal_fn)(int signo, void *data);
 
 /* A child callback runs once after the watched child exits and has been reaped
  * by waitpid(WNOHANG). `status` is the raw waitpid(2) status word (inspect
- * with WIFEXITED / WEXITSTATUS / WIFSIGNALED / WTERMSIG). */
+ * with WIFEXITED / WEXITSTATUS / WIFSIGNALED / WTERMSIG), or -1 when the
+ * status is unavailable because something else reaped the child first (for
+ * example SIGCHLD set to SIG_IGN, or another waitpid()). */
 typedef void (*tam_loop_child_fn)(pid_t pid, int status, void *data);
 
 /* Allocate and free an event loop. tam_loop_new returns NULL with errno=ENOMEM
@@ -111,7 +113,8 @@ void tam_loop_remove_signal(tam_loop_t *loop, int signo);
  * pidfd_open(2) via syscall(SYS_pidfd_open). Watching an already-watched pid
  * updates its callback and data in place. When the child exits, the loop reaps
  * it with waitpid(WNOHANG), removes the watch, and invokes `fn` once.
- * Returns 0, or -1 with errno (EINVAL, ESRCH, ENOMEM, ENOSYS, etc.). */
+ * Returns 0, or -1 with errno (EINVAL, ECHILD when `pid` is not an unreaped
+ * child of this process, ESRCH, ENOMEM, ENOSYS, etc.). */
 int  tam_loop_add_child(tam_loop_t *loop, pid_t pid,
                         tam_loop_child_fn fn, void *data);
 

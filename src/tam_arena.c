@@ -62,7 +62,16 @@ static struct tam_arena_block *alloc_block(size_t cap) {
     b->prev = NULL;
     b->cap = cap;
     b->used = 0u;
+    /* ASan's poison call takes a const volatile pointer, so GCC reads it
+     * as a use of the fresh, uninitialised payload. It only marks it. */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
     TAM_ARENA_POISON(b->data, b->cap);
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
     return b;
 }
 

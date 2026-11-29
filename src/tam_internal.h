@@ -6,18 +6,15 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
-/* Milliseconds on the monotonic clock. */
-static inline long long tam__now_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
+#include "tam_chk.h"
 
 /* The value of one hexadecimal digit, or -1. */
 static inline int tam__hex_val(char c) {
@@ -95,8 +92,33 @@ static inline int tam__open_pidfd(pid_t pid) {
 #endif
 }
 
+/* In a forked child: make `in`, `out` and `err` descriptors 0, 1 and 2
+ * (-1 leaves that one as it is). Every source, and the report pipe, is
+ * first moved above 2, so no dup2() overwrites another source and none
+ * lands on itself, which would keep its close-on-exec flag. A caller that
+ * had closed its standard descriptors gets them from pipe2() and open().
+ * Updates *report and exits through it on failure. */
+static inline void tam__child_stdio(int in, int out, int err, int *report) {
+    int src[3] = { in, out, err };
+    if (*report <= STDERR_FILENO) {
+        int moved = fcntl(*report, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+        if (moved < 0) _exit(127);
+        *report = moved;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (src[i] >= 0 && src[i] <= STDERR_FILENO) {
+            src[i] = fcntl(src[i], F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+            if (src[i] < 0) tam__child_fail(*report, errno);
+        }
+    }
+    for (int i = 0; i < 3; i++) {
+        if (src[i] >= 0 && dup2(src[i], i) < 0) tam__child_fail(*report, errno);
+    }
+}
+
 /* In a forked child for tam_exec / tam_exec_start: clean signal state, own
- * process group, stdio redirection, execvp, and errno report on failure. */
+ * process group, stdio redirection (stdin from /dev/null when in_fd < 0),
+ * execvp, and errno report on failure. */
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((noreturn))
 #endif
@@ -106,9 +128,8 @@ static inline void tam__exec_child(const char *const argv[], int in_fd,
 
     (void)setpgid(0, 0);
     if (in_fd < 0) in_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    if (in_fd >= 0) (void)dup2(in_fd, STDIN_FILENO);
-    (void)dup2(out_fd, STDOUT_FILENO);
-    (void)dup2(err_fd, STDERR_FILENO);
+    if (in_fd < 0) tam__child_fail(report, errno);
+    tam__child_stdio(in_fd, out_fd, err_fd, &report);
     execvp(argv[0], (char *const *)argv);
     tam__child_fail(report, errno);
 }
@@ -119,6 +140,87 @@ static inline void tam__exec_kill_and_reap(pid_t pid, int *status) {
     (void)kill(pid, SIGKILL);
     while (waitpid(pid, status, 0) < 0 && errno == EINTR) {
     }
+}
+
+/* Default deadline and output cap shared by tam_exec and tam_exec_start. */
+#define TAM__EXEC_DEFAULT_TIMEOUT_MS 30000
+#define TAM__EXEC_DEFAULT_MAX_OUTPUT ((size_t)16 * 1024 * 1024)
+
+/* A wait status as an exit code: the program's own code, 128 + the signal
+ * that ended it, or -1 when neither applies. */
+static inline int tam__exit_code(int status) {
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return -1;
+}
+
+/* Captured output of one pipe, always NUL-terminated once allocated. */
+typedef struct {
+    char  *buf;
+    size_t len;
+    size_t cap;
+} tam__capture_t;
+
+/* Read the non-blocking `fd` into `c` until EAGAIN, end of file, `max`
+ * bytes or out of memory. Returns 1 when more may follow, 0 at end of file
+ * (or a read error), -1 when the cap is reached (what fits is kept) and -2
+ * when memory runs out. */
+static inline int tam__capture_drain(int fd, tam__capture_t *c, size_t max) {
+    for (;;) {
+        char chunk[2048];
+        ssize_t n = read(fd, chunk, sizeof(chunk));
+        if (n == 0) return 0;
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return (errno == EAGAIN || errno == EWOULDBLOCK) ? 1 : 0;
+        }
+        size_t take = (size_t)n;
+        bool capped = take > max - c->len;
+        if (capped) take = max - c->len;
+
+        size_t need;
+        if (tam_add_overflow(c->len, take, &need) ||
+            tam_add_overflow(need, (size_t)1, &need))
+            return -2;
+        if (need > c->cap) {
+            size_t cap = c->cap ? c->cap : 4096u;
+            while (cap < need) {
+                if (tam_mul_overflow(cap, (size_t)2, &cap)) {
+                    cap = need;
+                    break;
+                }
+            }
+            char *next = realloc(c->buf, cap);
+            if (!next) return -2;
+            c->buf = next;
+            c->cap = cap;
+        }
+        memcpy(c->buf + c->len, chunk, take);
+        c->len += take;
+        c->buf[c->len] = '\0';
+        if (capped) return -1;
+    }
+}
+
+/* write() with SIGPIPE blocked, so a reader that has gone away yields
+ * EPIPE rather than killing the caller. A SIGPIPE the write raises is
+ * discarded unless SIGPIPE was already blocked by the caller. Keeps the
+ * errno of the write. */
+static inline ssize_t tam__write_nosigpipe(int fd, const void *buf, size_t len) {
+    sigset_t pipe_set, old_mask;
+    sigemptyset(&pipe_set);
+    sigaddset(&pipe_set, SIGPIPE);
+    (void)pthread_sigmask(SIG_BLOCK, &pipe_set, &old_mask);
+    ssize_t n = write(fd, buf, len);
+    int saved = errno;
+    if (!sigismember(&old_mask, SIGPIPE)) {
+        struct timespec zero = { 0, 0 };
+        while (sigtimedwait(&pipe_set, NULL, &zero) == SIGPIPE) {
+        }
+    }
+    (void)pthread_sigmask(SIG_SETMASK, &old_mask, NULL);
+    errno = saved;
+    return n;
 }
 
 #endif

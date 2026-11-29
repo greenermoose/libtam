@@ -91,3 +91,5 @@ IN THIS REPOSITORY
 
   Index:
   - B1-display-atomic-frame-size.md: tam_display_state_blank exceeds 4 KiB stack frame limit
+  - B2-child-stdio-closed-caller.md: programs get no stdout when the caller has closed fds 0-2
+  - B3-child-reaped-elsewhere.md: a child reaped elsewhere loses its callback and gets a stray SIGKILL

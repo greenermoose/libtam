@@ -22,8 +22,8 @@ extern "C" {
 
 #define TAM_VERSION_MAJOR 0
 #define TAM_VERSION_MINOR 20
-#define TAM_VERSION_PATCH 0
-#define TAM_VERSION_STRING "0.20.0"
+#define TAM_VERSION_PATCH 1
+#define TAM_VERSION_STRING "0.20.1"
 
 const char *tam_version(void);
 
@@ -135,7 +135,10 @@ typedef struct {
     bool  truncated;   /* a stream reached max_output */
     int   error;       /* 0, or errno: the program could not be started (for
                         * example ENOENT, with exit_code 127), a pipe or
-                        * fork failed (exit_code -1), or ENOMEM capturing */
+                        * fork failed (exit_code -1), ENOMEM capturing, or
+                        * ECHILD when something else reaped the child, so
+                        * its status is lost (exit_code -1; for example
+                        * SIGCHLD set to SIG_IGN) */
 } tam_exec_result_t;
 
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms);

@@ -348,6 +348,48 @@ static void test_exec(void) {
 
 /* A child that writes many small pieces over about a second must finish:
  * libtam 0.3.0 charged 100 ms per poll and killed it early. */
+/* A caller that has closed descriptors 0-2, as a daemon may, still gives
+ * the program working standard streams, and exec failures are still
+ * reported (B2). Runs in a forked child that reports one byte through a
+ * pipe opened before the close. */
+static void test_exec_closed_stdio(void) {
+    int rep[2];
+    assert(pipe2(rep, O_CLOEXEC) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        close(0);
+        close(1);
+        close(2);
+        char ok = 1;
+        const char *const both[] = {"sh", "-c", "printf out; printf err >&2", NULL};
+        tam_exec_result_t r = tam_exec(both, 5000);
+        ok &= r.exit_code == 0 && strcmp(r.stdout_buf, "out") == 0 &&
+              strcmp(r.stderr_buf, "err") == 0;
+        tam_exec_result_free(&r);
+
+        tam_exec_opts_t o = {.timeout_ms = 5000, .input = "in", .input_len = 2};
+        const char *const cat[] = {"cat", NULL};
+        r = tam_exec_opts(cat, &o);
+        ok &= r.exit_code == 0 && strcmp(r.stdout_buf, "in") == 0;
+        tam_exec_result_free(&r);
+
+        const char *const missing[] = {"/nonexistent/tam-closed-stdio", NULL};
+        errno = 0;
+        ok &= tam_spawn_detached(missing) == -1 && errno == ENOENT;
+        int code = 0;
+        errno = 0;
+        ok &= tam_run_foreground(missing, &code) == -1 && errno == ENOENT;
+        _exit(write(rep[1], &ok, 1) == 1 ? 0 : 1);
+    }
+    close(rep[1]);
+    char ok = 0;
+    assert(read(rep[0], &ok, 1) == 1 && ok == 1);
+    close(rep[0]);
+    int st = 0;
+    assert(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+}
+
 static void test_exec_chatty(void) {
     const char *const argv[] = {"sh", "-c",
         "i=0; while [ $i -lt 200 ]; do echo $i; sleep 0.005; i=$((i+1)); done", NULL};
@@ -593,6 +635,7 @@ int main(void) {
     test_write_atomic_modes();
     test_ini();
     test_exec();
+    test_exec_closed_stdio();
     test_exec_opts();
     test_paths();
     test_json();

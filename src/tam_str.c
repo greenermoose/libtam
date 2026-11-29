@@ -65,7 +65,10 @@ void tam_str_free(tam_str_t s) {
 /* Make room for addlen more bytes. On failure, NULL with errno, and s is
  * untouched and still allocated. */
 static tam_str_t tam_str_make_room(tam_str_t s, size_t addlen) {
-    if (!s) return NULL;
+    if (!s) {
+        errno = EINVAL;
+        return NULL;
+    }
     struct tam_str_hdr *hdr = tam_str_get_hdr(s);
     size_t avail = hdr->alloc - hdr->len;
     if (avail >= addlen) {

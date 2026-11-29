@@ -193,11 +193,11 @@ int tam_fs_lock(const char *path, int timeout_ms) {
     }
     int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return -1;
-    long long deadline = tam__now_ms() + (timeout_ms > 0 ? timeout_ms : 0);
+    int64_t deadline = tam_monotonic_ms() + (timeout_ms > 0 ? timeout_ms : 0);
     for (;;) {
         if (flock(fd, LOCK_EX | LOCK_NB) == 0) return fd;
         if (errno == EINTR) continue;
-        if (errno != EWOULDBLOCK || tam__now_ms() >= deadline) break;
+        if (errno != EWOULDBLOCK || tam_monotonic_ms() >= deadline) break;
         struct timespec pause = {0, 50 * 1000000L};
         nanosleep(&pause, NULL);
     }

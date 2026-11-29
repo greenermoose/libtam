@@ -3,12 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-29, with W33
+Updated: 2026-11-29, with W34
 
 
 STATE
 
-  Version 0.20.0 on branch dev (the VERSION file is the version's source
+  Version 0.20.1 on branch dev (the VERSION file is the version's source
   of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
@@ -18,7 +18,19 @@ STATE
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), PH05 (P05, 0.18.0-0.18.2),
   and PH06 (P06, 0.19.0-0.19.3) are done; PH07 (P07, 0.20.x-1.0.0) is in
-  progress (0.20.0 done; 0.20.1 man3 pages next):
+  progress (0.20.1 done; 0.20.2 man3 pages next):
+  - 0.20.1 (W34) fixed review R3 (reviews/R3-new-modules-0.20.md):
+    - B2: programs lost their standard streams, or exec failures went
+      unreported, when the caller had closed fds 0-2
+      (tam__child_stdio in src/tam_internal.h).
+    - B3: a child reaped elsewhere (SIGCHLD ignored) lost its tam_loop
+      callback and later had its process group SIGKILLed. Child
+      callbacks now get status -1, tam_loop_add_child refuses
+      non-children with ECHILD, and exec results report ECHILD.
+    - Low fixes in tam_exec capture growth, tam_monotonic_ns,
+      tam_vec_reserve, tam_str errno and the tam_arena mark contract.
+    - One copy each of the exec plumbing, the monotonic clock, the JSON
+      container close and the loop table growth.
   - 0.20.0 (W33) completed the full API and cross-distro audit:
     - Audited all 24 public headers: added extern "C" and ownership/error
       comments to include/tam_render.h; added experimental notices and
@@ -194,23 +206,25 @@ STATE
 
 NEXT
 
-  1. PH07 / P07 0.20.0: API audit (error-convention outliers, clocks),
-     Arch/Void/Alpine verification, coverage report, and C23 decision for
-     libtam's sources.
-  2. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
+  1. PH07 / P07 0.20.2: man3 reference pages and runnable examples for
+     the core modules and the optional archives (libtam-render.a,
+     libtam-portal.a).
+  2. Before the 1.0.0 freeze, review what R3 did not read: render/,
+     tam_portal, tam_tty, tam_key, tam_pager, tam_uni, tam_parse,
+     tam_path, tam_walk, tam_fs_tree, tam_ini, tam_b64, tam_sha256,
+     tam_rec.
+  3. P08 consumer migrations (recorded in plans/P08-unicode-text.md):
      tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
      tam-view and libtam-render, tam.
-  3. Remaining P01 follow-up outside libtam: tam-open moves onto libtam;
+  4. Remaining P01 follow-up outside libtam: tam-open moves onto libtam;
      tam-atom migration onto tam_loop (proof branch tam-loop-proof ready).
-  4. Consumer migrations onto tam_parse.h (recorded in P04) and tam_json.h
+  5. Consumer migrations onto tam_parse.h (recorded in P04) and tam_json.h
      (tam-keys, tam-edit, recorded in P06), one slice per repository.
-
 
 WAITING FOR FRED
 
-  - Review and acceptance of 0.19.3 (tam_time, completing PH06 / P06),
-    then word to start PH07 / P07 0.20.0 (API audit).
-
+  - Review and acceptance of 0.20.0 (W33, agy) and 0.20.1 (W34, review
+    R3 fixes), then word to start 0.20.2 (man3 pages).
 
 WATCH OUT
 
@@ -239,6 +253,10 @@ WATCH OUT
     are listed in ideas/sources (tools/pull-references --list).
   - make test runs under ASan and UBSan; the display suites are make
     test-display test-session.
+  - Child-process setup lives once, in src/tam_internal.h. A forked
+    child must route its stdio through tam__child_stdio (never a bare
+    dup2 onto 0-2), and libtam must never signal a pid it has not
+    reaped itself: a status lost to ECHILD means the pid may be reused.
   - The core must keep needing only libc: anything with another
     dependency goes in its own archive, as the portal and display ones
     do.

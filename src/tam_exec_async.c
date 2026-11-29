@@ -10,15 +10,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define TAM_EXEC_DEFAULT_TIMEOUT_MS 30000
-#define TAM_EXEC_DEFAULT_MAX_OUTPUT ((size_t)16 * 1024 * 1024)
-
-typedef struct {
-    char  *buf;
-    size_t len;
-    size_t cap;
-} async_capture_t;
-
 struct tam_exec_proc {
     tam_loop_t      *loop;
     pid_t            pid;
@@ -30,11 +21,12 @@ struct tam_exec_proc {
     char            *input_buf;
     size_t           input_len;
     size_t           input_written;
-    async_capture_t  out;
-    async_capture_t  err;
+    tam__capture_t   out;
+    tam__capture_t   err;
     int              exec_errno;
     int              wait_status;
     bool             child_exited;
+    bool             status_lost;
     bool             child_watched;
     bool             completed;
     bool             in_callback;
@@ -57,63 +49,6 @@ static void close_raw_fd(int *fd)
     if (*fd >= 0) {
         close(*fd);
         *fd = -1;
-    }
-}
-
-/* Read available bytes from fd into c until EAGAIN, EOF, cap, or OOM.
- * Returns 0 on EOF, 1 when EAGAIN (more may follow), -1 on max_output cap,
- * and -2 on OOM. */
-static int capture_drain(int fd, async_capture_t *c, size_t max)
-{
-    for (;;) {
-        char chunk[2048];
-        ssize_t n = read(fd, chunk, sizeof(chunk));
-        if (n == 0)
-            return 0;
-        if (n < 0) {
-            if (errno == EINTR)
-                continue;
-            if (errno == EAGAIN)
-                return 1;
-            return 0;
-        }
-
-        size_t take = (size_t)n;
-        bool capped = false;
-        if (take > max - c->len) {
-            take = max - c->len;
-            capped = true;
-        }
-
-        size_t need = 0;
-        if (tam_add_overflow(c->len, take, &need) ||
-            tam_add_overflow(need, (size_t)1, &need))
-            return -2;
-
-        if (need > c->cap) {
-            size_t cap = c->cap ? c->cap : 4096u;
-            while (cap < need) {
-                size_t next_cap;
-                if (tam_mul_overflow(cap, (size_t)2, &next_cap)) {
-                    cap = need;
-                    break;
-                }
-                cap = next_cap;
-            }
-            char *next = realloc(c->buf, cap);
-            if (next == NULL)
-                return -2;
-            c->buf = next;
-            c->cap = cap;
-        }
-
-        if (take > 0) {
-            memcpy(c->buf + c->len, chunk, take);
-            c->len += take;
-            c->buf[c->len] = '\0';
-        }
-        if (capped)
-            return -1;
     }
 }
 
@@ -166,16 +101,9 @@ static void deliver_result(tam_exec_proc_t *proc, bool timed_out,
     res.timed_out = timed_out;
     res.truncated = truncated;
     res.error = err_code != 0 ? err_code : proc->exec_errno;
-
-    if (timed_out || truncated || err_code != 0) {
-        res.exit_code = -1;
-    } else if (WIFEXITED(proc->wait_status)) {
-        res.exit_code = WEXITSTATUS(proc->wait_status);
-    } else if (WIFSIGNALED(proc->wait_status)) {
-        res.exit_code = 128 + WTERMSIG(proc->wait_status);
-    } else {
-        res.exit_code = -1;
-    }
+    if (res.error == 0 && proc->status_lost) res.error = ECHILD;
+    res.exit_code = (timed_out || truncated || err_code != 0 || proc->status_lost)
+                        ? -1 : tam__exit_code(proc->wait_status);
 
     proc->completed = true;
     proc->in_callback = true;
@@ -202,7 +130,7 @@ static void on_out_fd(int fd, unsigned events, void *data)
     if (proc->completed || fd != proc->out_fd)
         return;
 
-    int r = capture_drain(fd, &proc->out, proc->max_output);
+    int r = tam__capture_drain(fd, &proc->out, proc->max_output);
     if (r == 0) {
         close_watched_fd(proc->loop, &proc->out_fd);
         maybe_complete(proc);
@@ -220,7 +148,7 @@ static void on_err_fd(int fd, unsigned events, void *data)
     if (proc->completed || fd != proc->err_fd)
         return;
 
-    int r = capture_drain(fd, &proc->err, proc->max_output);
+    int r = tam__capture_drain(fd, &proc->err, proc->max_output);
     if (r == 0) {
         close_watched_fd(proc->loop, &proc->err_fd);
         maybe_complete(proc);
@@ -245,21 +173,9 @@ static void on_in_fd(int fd, unsigned events, void *data)
         return;
     }
 
-    sigset_t pipe_set, old_mask;
-    sigemptyset(&pipe_set);
-    sigaddset(&pipe_set, SIGPIPE);
-    (void)sigprocmask(SIG_BLOCK, &pipe_set, &old_mask);
-
-    ssize_t n = write(fd, proc->input_buf + proc->input_written,
-                      proc->input_len - proc->input_written);
+    ssize_t n = tam__write_nosigpipe(fd, proc->input_buf + proc->input_written,
+                                     proc->input_len - proc->input_written);
     int write_errno = errno;
-
-    if (!sigismember(&old_mask, SIGPIPE)) {
-        struct timespec zero = { 0, 0 };
-        while (sigtimedwait(&pipe_set, NULL, &zero) == SIGPIPE) {
-        }
-    }
-    (void)sigprocmask(SIG_SETMASK, &old_mask, NULL);
 
     if (n > 0)
         proc->input_written += (size_t)n;
@@ -278,6 +194,7 @@ static void on_child_exit(pid_t pid, int status, void *data)
     (void)pid;
     proc->child_watched = false;
     proc->child_exited = true;
+    proc->status_lost = status == -1;
     proc->wait_status = status;
     if (proc->in_fd >= 0) {
         close_watched_fd(proc->loop, &proc->in_fd);
@@ -311,10 +228,10 @@ tam_exec_proc_t *tam_exec_start(tam_loop_t *loop, const char *const argv[],
 
     int timeout = (opts != NULL && opts->timeout_ms > 0)
                       ? opts->timeout_ms
-                      : TAM_EXEC_DEFAULT_TIMEOUT_MS;
+                      : TAM__EXEC_DEFAULT_TIMEOUT_MS;
     size_t max_out = (opts != NULL && opts->max_output > 0)
                          ? opts->max_output
-                         : TAM_EXEC_DEFAULT_MAX_OUTPUT;
+                         : TAM__EXEC_DEFAULT_MAX_OUTPUT;
     const void *input = (opts != NULL) ? opts->input : NULL;
     size_t input_len = (input != NULL) ? opts->input_len : 0;
 
@@ -407,11 +324,17 @@ tam_exec_proc_t *tam_exec_start(tam_loop_t *loop, const char *const argv[],
         goto fail;
     }
 
-    if (tam_loop_add_child(loop, proc->pid, on_child_exit, proc) < 0) {
+    if (tam_loop_add_child(loop, proc->pid, on_child_exit, proc) == 0) {
+        proc->child_watched = true;
+    } else if (errno == ECHILD) {
+        /* Reaped already (SIGCHLD ignored): finish when the pipes close,
+         * and never signal the pid, which may have been reused. */
+        proc->child_exited = true;
+        proc->status_lost = true;
+    } else {
         saved_errno = errno;
         goto fail;
     }
-    proc->child_watched = true;
 
     proc->timer_id = tam_loop_timer(loop, (uint64_t)timeout, on_timeout, proc);
     if (proc->timer_id < 0) {

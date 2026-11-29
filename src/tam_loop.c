@@ -1,6 +1,7 @@
 #include "tam_loop.h"
 #include "tam_chk.h"
 #include "tam_internal.h"
+#include "tam_time.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -102,10 +103,8 @@ struct tam_loop {
 
 static uint64_t monotonic_ms(void)
 {
-    struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0)
-        return 0;
-    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+    int64_t ms = tam_monotonic_ms();
+    return ms > 0 ? (uint64_t)ms : 0;
 }
 
 static uint64_t sat_add_u64(uint64_t a, uint64_t b)
@@ -116,172 +115,100 @@ static uint64_t sat_add_u64(uint64_t a, uint64_t b)
     return out;
 }
 
-static int next_cap(size_t cur, size_t *out)
+/* One array of a table that grows as a unit: `ptr` is the current array
+ * (replaced by the new one on success) and `keep` the entries to copy. */
+typedef struct {
+    void  *ptr;
+    size_t keep;
+    size_t elem;
+} grow_part_t;
+
+/* Grow every part to the next capacity, or none of them on failure, so a
+ * table and its parallel arrays (which a dispatch in progress may still be
+ * reading) always stay consistent. */
+static int grow_table(grow_part_t *parts, size_t nparts, size_t *cap)
 {
-    if (cur == 0) {
-        *out = TAM_LOOP_INIT_CAP;
-        return 0;
-    }
-    size_t doubled;
-    if (tam_mul_overflow(cur, (size_t)2, &doubled)) {
+    size_t next = TAM_LOOP_INIT_CAP;
+    if (*cap > 0 && tam_mul_overflow(*cap, (size_t)2, &next)) {
         errno = ENOMEM;
         return -1;
     }
-    *out = doubled;
+    void *fresh[3] = { NULL, NULL, NULL };
+    for (size_t i = 0; i < nparts; i++) {
+        fresh[i] = tam_reallocarray(NULL, next, parts[i].elem);
+        if (fresh[i] == NULL) {
+            for (size_t k = 0; k < i; k++)
+                free(fresh[k]);
+            errno = ENOMEM;
+            return -1;
+        }
+    }
+    for (size_t i = 0; i < nparts; i++) {
+        if (parts[i].keep > 0)
+            memcpy(fresh[i], parts[i].ptr, parts[i].keep * parts[i].elem);
+        free(parts[i].ptr);
+        parts[i].ptr = fresh[i];
+    }
+    *cap = next;
     return 0;
 }
 
 static int grow_fds(tam_loop_t *loop)
 {
-    size_t cap;
-    if (next_cap(loop->fds_cap, &cap) < 0)
+    grow_part_t p[3] = {
+        { loop->fds, loop->nfds, sizeof(*loop->fds) },
+        { loop->pfds, loop->poll_n, sizeof(*loop->pfds) },
+        { loop->pfd_gens, loop->poll_n, sizeof(*loop->pfd_gens) },
+    };
+    if (grow_table(p, 3, &loop->fds_cap) < 0)
         return -1;
-
-    tam_fd_watch_t *new_fds = NULL;
-    struct pollfd  *new_pfds = NULL;
-    uint64_t       *new_gens = NULL;
-
-    new_fds = tam_reallocarray(NULL, cap, sizeof(*new_fds));
-    if (new_fds == NULL)
-        goto fail;
-    new_pfds = tam_reallocarray(NULL, cap, sizeof(*new_pfds));
-    if (new_pfds == NULL)
-        goto fail;
-    new_gens = tam_reallocarray(NULL, cap, sizeof(*new_gens));
-    if (new_gens == NULL)
-        goto fail;
-
-    if (loop->nfds > 0)
-        memcpy(new_fds, loop->fds, loop->nfds * sizeof(*new_fds));
-    if (loop->poll_n > 0) {
-        memcpy(new_pfds, loop->pfds, loop->poll_n * sizeof(*new_pfds));
-        memcpy(new_gens, loop->pfd_gens, loop->poll_n * sizeof(*new_gens));
-    }
-
-    free(loop->fds);
-    free(loop->pfds);
-    free(loop->pfd_gens);
-    loop->fds = new_fds;
-    loop->pfds = new_pfds;
-    loop->pfd_gens = new_gens;
-    loop->fds_cap = cap;
+    loop->fds = p[0].ptr;
+    loop->pfds = p[1].ptr;
+    loop->pfd_gens = p[2].ptr;
     return 0;
-
-fail:
-    free(new_gens);
-    free(new_pfds);
-    free(new_fds);
-    errno = ENOMEM;
-    return -1;
 }
 
 static int grow_timers(tam_loop_t *loop)
 {
-    size_t cap;
-    if (next_cap(loop->timers_cap, &cap) < 0)
+    grow_part_t p[2] = {
+        { loop->timers, loop->ntimers, sizeof(*loop->timers) },
+        { loop->timer_order, loop->timer_order_n, sizeof(*loop->timer_order) },
+    };
+    if (grow_table(p, 2, &loop->timers_cap) < 0)
         return -1;
-
-    tam_timer_t     *new_timers = NULL;
-    tam_timer_due_t *new_order = NULL;
-
-    new_timers = tam_reallocarray(NULL, cap, sizeof(*new_timers));
-    if (new_timers == NULL)
-        goto fail;
-    new_order = tam_reallocarray(NULL, cap, sizeof(*new_order));
-    if (new_order == NULL)
-        goto fail;
-
-    if (loop->ntimers > 0)
-        memcpy(new_timers, loop->timers, loop->ntimers * sizeof(*new_timers));
-    if (loop->timer_order_n > 0) {
-        memcpy(new_order, loop->timer_order,
-               loop->timer_order_n * sizeof(*new_order));
-    }
-
-    free(loop->timers);
-    free(loop->timer_order);
-    loop->timers = new_timers;
-    loop->timer_order = new_order;
-    loop->timers_cap = cap;
+    loop->timers = p[0].ptr;
+    loop->timer_order = p[1].ptr;
     return 0;
-
-fail:
-    free(new_order);
-    free(new_timers);
-    errno = ENOMEM;
-    return -1;
 }
 
 static int grow_jobs(tam_loop_t *loop)
 {
-    size_t cap;
-    if (next_cap(loop->jobs_cap, &cap) < 0)
+    grow_part_t p[2] = {
+        { loop->jobs, loop->njobs, sizeof(*loop->jobs) },
+        { loop->jobs_run, loop->njobs_run, sizeof(*loop->jobs_run) },
+    };
+    if (grow_table(p, 2, &loop->jobs_cap) < 0)
         return -1;
-
-    tam_job_t *new_jobs = NULL;
-    tam_job_t *new_run = NULL;
-
-    new_jobs = tam_reallocarray(NULL, cap, sizeof(*new_jobs));
-    if (new_jobs == NULL)
-        goto fail;
-    new_run = tam_reallocarray(NULL, cap, sizeof(*new_run));
-    if (new_run == NULL)
-        goto fail;
-
-    if (loop->njobs > 0)
-        memcpy(new_jobs, loop->jobs, loop->njobs * sizeof(*new_jobs));
-    if (loop->njobs_run > 0)
-        memcpy(new_run, loop->jobs_run, loop->njobs_run * sizeof(*new_run));
-
-    free(loop->jobs);
-    free(loop->jobs_run);
-    loop->jobs = new_jobs;
-    loop->jobs_run = new_run;
-    loop->jobs_cap = cap;
+    loop->jobs = p[0].ptr;
+    loop->jobs_run = p[1].ptr;
     return 0;
-
-fail:
-    free(new_run);
-    free(new_jobs);
-    errno = ENOMEM;
-    return -1;
 }
 
 static int grow_sigs(tam_loop_t *loop)
 {
-    size_t cap;
-    if (next_cap(loop->sigs_cap, &cap) < 0)
+    grow_part_t p = { loop->sigs, loop->nsigs, sizeof(*loop->sigs) };
+    if (grow_table(&p, 1, &loop->sigs_cap) < 0)
         return -1;
-
-    tam_sig_watch_t *new_sigs = tam_reallocarray(NULL, cap, sizeof(*new_sigs));
-    if (new_sigs == NULL) {
-        errno = ENOMEM;
-        return -1;
-    }
-    if (loop->nsigs > 0)
-        memcpy(new_sigs, loop->sigs, loop->nsigs * sizeof(*new_sigs));
-    free(loop->sigs);
-    loop->sigs = new_sigs;
-    loop->sigs_cap = cap;
+    loop->sigs = p.ptr;
     return 0;
 }
 
 static int grow_children(tam_loop_t *loop)
 {
-    size_t cap;
-    if (next_cap(loop->children_cap, &cap) < 0)
+    grow_part_t p = { loop->children, loop->nchildren, sizeof(*loop->children) };
+    if (grow_table(&p, 1, &loop->children_cap) < 0)
         return -1;
-
-    tam_child_watch_t *new_ch = tam_reallocarray(NULL, cap, sizeof(*new_ch));
-    if (new_ch == NULL) {
-        errno = ENOMEM;
-        return -1;
-    }
-    if (loop->nchildren > 0)
-        memcpy(new_ch, loop->children, loop->nchildren * sizeof(*new_ch));
-    free(loop->children);
-    loop->children = new_ch;
-    loop->children_cap = cap;
+    loop->children = p.ptr;
     return 0;
 }
 
@@ -681,6 +608,9 @@ static void on_child_fd(int fd, unsigned events, void *data)
     } while (w < 0 && errno == EINTR);
     if (w == 0)
         return;
+    /* w < 0 (ECHILD): reaped elsewhere, so the status is unavailable. */
+    if (w != pid)
+        status = -1;
 
     tam_loop_child_fn fn = loop->children[slot].fn;
     void *ud = loop->children[slot].data;
@@ -689,8 +619,7 @@ static void on_child_fd(int fd, unsigned events, void *data)
     tam_loop_unwatch(loop, fd);
     close(fd);
 
-    if (w == pid)
-        fn(pid, status, ud);
+    fn(pid, status, ud);
 }
 
 int tam_loop_add_child(tam_loop_t *loop, pid_t pid,
@@ -711,6 +640,13 @@ int tam_loop_add_child(tam_loop_t *loop, pid_t pid,
         if (loop->children[i].dead && dead_slot == SIZE_MAX)
             dead_slot = i;
     }
+
+    /* Refuse a pid that is not an unreaped child of ours: its exit could
+     * never be collected. WNOWAIT leaves an exited child for on_child_fd. */
+    siginfo_t si;
+    memset(&si, 0, sizeof(si));
+    if (waitid(P_PID, (id_t)pid, &si, WEXITED | WNOHANG | WNOWAIT) < 0)
+        return -1;
 
     if (dead_slot == SIZE_MAX && loop->nchildren == loop->children_cap) {
         if (grow_children(loop) < 0)

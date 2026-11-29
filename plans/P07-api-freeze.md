@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.0` done 2026-11-29; `0.20.1` next)
+- **Status:** in progress (`0.20.1` done 2026-11-29; `0.20.2` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -36,7 +36,17 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
   - Verified full build and test pass on all four target distributions: Arch Linux (glibc 2.44, GCC 16.2.1, ASan+UBSan), Alpine Linux 3.23.8 (musl 1.2.5, GCC 15.2.0, UBSan), Void Linux glibc (glibc 2.41, GCC 14.2.1), and Void Linux musl (musl 1.2.6, GCC 14.2.1); added rootless Podman harnesses (`tests/void-glibc/`, `tests/void-musl/`, `make test-void-glibc`, `make test-void-musl`, `make test-distros`) and updated `tests/deps.sh` for Void musl's `libc.so` SONAME.
   - Added `make coverage` (`tools/coverage-report.sh`) using `gcov -b` and added error-path tests across `tam_term`, `tam_fs`, `tam_fs_tree`, `tam_io`, `tam_sock`, and `render/source` (raising overall coverage from 83.5% → 85.0% lines and 70.1% → 71.3% branches taken).
   - **Decided (Fred, 2026-11-29) — C17 vs C23:** confirmed Void ships GCC 14.2.1; `libtam`'s own `.c` sources stay on `-std=c17` while all public headers continue to be checked under both strict `-std=c17` and `-std=c23`.
-- **0.20.1: Documentation and `man3` pages**
+- **0.20.1: Review R3 fixes** — **Done (2026-11-29, W34)**
+  - [R3](../reviews/R3-new-modules-0.20.md) of the 0.18-0.19 modules and
+    the exec paths. Fixed B2 (programs lost their standard streams when
+    the caller had closed fds 0-2) and B3 (a child reaped elsewhere lost
+    its callback, and its possibly reused process group was killed).
+  - Low fixes: checked capture growth in `tam_exec`, a failed
+    `clock_gettime`, `tam_vec_reserve` growth, `tam_str` errno, the
+    `tam_arena_rewind` mark contract.
+  - One copy each of the exec plumbing (`src/tam_internal.h`), the
+    monotonic clock, the JSON container close and the loop table growth.
+- **0.20.2: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
     `libtam-portal.a`).

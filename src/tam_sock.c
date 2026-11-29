@@ -1,6 +1,7 @@
 #include "tam_sock.h"
 #include "tam_chk.h"
 #include "tam_internal.h"
+#include "tam_time.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -107,9 +108,9 @@ int tam_sock_connect(const char *path, int timeout_ms)
     if (fd < 0) return -1;
     int rc = connect(fd, (const struct sockaddr *)&addr, sizeof(addr));
     if (rc < 0 && (errno == EINPROGRESS || errno == EAGAIN)) {
-        long long deadline = tam__now_ms() + timeout_ms;
+        int64_t deadline = tam_monotonic_ms() + timeout_ms;
         for (;;) {
-            long long left = deadline - tam__now_ms();
+            int64_t left = deadline - tam_monotonic_ms();
             if (left <= 0) {
                 close(fd);
                 errno = ETIMEDOUT;
@@ -150,7 +151,7 @@ ssize_t tam_sock_read_line(int fd, char *buf, size_t size, int timeout_ms)
         return -1;
     }
     if (timeout_ms <= 0) timeout_ms = TAM_SOCK_DEFAULT_TIMEOUT_MS;
-    long long deadline = tam__now_ms() + timeout_ms;
+    int64_t deadline = tam_monotonic_ms() + timeout_ms;
     size_t used = 0;
     ssize_t result = -1;
     int err = 0;
@@ -159,7 +160,7 @@ ssize_t tam_sock_read_line(int fd, char *buf, size_t size, int timeout_ms)
     char peek[512];
     buf[0] = '\0';
     for (;;) {
-        long long left = deadline - tam__now_ms();
+        int64_t left = deadline - tam_monotonic_ms();
         if (left <= 0) {
             err = ETIMEDOUT;
             break;

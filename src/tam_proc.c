@@ -141,15 +141,11 @@ int tam_spawn_detached_opts(const char *const argv[], const tam_proc_opts_t *opt
         if (grand < 0) tam__child_fail(report[1], errno);
         if (grand > 0) _exit(0);
         if (setsid() < 0) tam__child_fail(report[1], errno);
-        int null_fd = open("/dev/null", O_RDWR);
-        if (null_fd >= 0) {
-            (void)dup2(stdin_fd >= 0 ? stdin_fd : null_fd, STDIN_FILENO);
-            if (!keep_stdio) {
-                (void)dup2(null_fd, STDOUT_FILENO);
-                (void)dup2(null_fd, STDERR_FILENO);
-            }
-            if (null_fd > STDERR_FILENO) close(null_fd);
-        }
+        int null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+        if (null_fd < 0) tam__child_fail(report[1], errno);
+        tam__child_stdio(stdin_fd >= 0 ? stdin_fd : null_fd,
+                         keep_stdio ? -1 : null_fd, keep_stdio ? -1 : null_fd,
+                         &report[1]);
         if (keep_fd >= 0) {
             int fl = fcntl(keep_fd, F_GETFD);
             if (fl < 0 || fcntl(keep_fd, F_SETFD, fl & ~FD_CLOEXEC) < 0)
@@ -182,6 +178,9 @@ int tam_spawn_detached_opts(const char *const argv[], const tam_proc_opts_t *opt
         errno = count == (ssize_t)sizeof(child_error) ? child_error : EIO;
         return -1;
     }
+    /* The report pipe closed empty, so the program was exec'd. ECHILD only
+     * means the intermediate child was reaped elsewhere (SIGCHLD ignored). */
+    if (waited < 0 && errno == ECHILD) return 0;
     if (waited < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         if (waited >= 0) errno = EIO;
         return -1;
@@ -222,8 +221,7 @@ int tam_run_foreground_opts(const char *const argv[], const tam_proc_opts_t *opt
     pid_t pid = fork();
     if (pid == 0) {
         close(report[0]);
-        if (stdin_fd >= 0 && dup2(stdin_fd, STDIN_FILENO) < 0)
-            tam__child_fail(report[1], errno);
+        tam__child_stdio(stdin_fd, -1, -1, &report[1]);
         tam__child_default_signals();
         plan_exec(&plan, argv);
         tam__child_fail(report[1], errno);
@@ -259,10 +257,6 @@ int tam_run_foreground_opts(const char *const argv[], const tam_proc_opts_t *opt
         errno = err;
         return -1;
     }
-    if (exit_code != NULL) {
-        if (WIFEXITED(status)) *exit_code = WEXITSTATUS(status);
-        else if (WIFSIGNALED(status)) *exit_code = 128 + WTERMSIG(status);
-        else *exit_code = -1;
-    }
+    if (exit_code != NULL) *exit_code = tam__exit_code(status);
     return 0;
 }

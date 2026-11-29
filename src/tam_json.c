@@ -1,6 +1,8 @@
 #include "tam_json.h"
 #include "tam_chk.h"
 #include "tam_parse.h"
+#include "tam_uni.h"
+#include "tam_internal.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,45 +116,15 @@ static int skip_ws(tam_json_t *j) {
     return 0;
 }
 
-static inline int hex_val(unsigned char c) {
-    if (c >= '0' && c <= '9') return (int)(c - '0');
-    if (c >= 'a' && c <= 'f') return (int)(c - 'a' + 10);
-    if (c >= 'A' && c <= 'F') return (int)(c - 'A' + 10);
-    return -1;
-}
-
 static bool parse_hex4(const char *p, uint32_t *out) {
     uint32_t v = 0u;
     for (size_t i = 0u; i < 4u; i++) {
-        int d = hex_val((unsigned char)p[i]);
+        int d = tam__hex_val(p[i]);
         if (d < 0) return false;
         v = (v << 4) | (uint32_t)d;
     }
     *out = v;
     return true;
-}
-
-static size_t encode_utf8(uint32_t cp, char out[4]) {
-    if (cp < 0x80u) {
-        out[0] = (char)cp;
-        return 1u;
-    }
-    if (cp < 0x800u) {
-        out[0] = (char)(0xC0u | (cp >> 6));
-        out[1] = (char)(0x80u | (cp & 0x3Fu));
-        return 2u;
-    }
-    if (cp < 0x10000u) {
-        out[0] = (char)(0xE0u | (cp >> 12));
-        out[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
-        out[2] = (char)(0x80u | (cp & 0x3Fu));
-        return 3u;
-    }
-    out[0] = (char)(0xF0u | (cp >> 18));
-    out[1] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
-    out[2] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
-    out[3] = (char)(0x80u | (cp & 0x3Fu));
-    return 4u;
 }
 
 /* Validate one non-ASCII RFC 3629 UTF-8 sequence starting at j->src_[j->pos_].
@@ -303,6 +275,18 @@ static void after_value(tam_json_t *j) {
     } else {
         j->state_ = ST_ARR_AFTER;
     }
+}
+
+/* Consume the '}' or ']' at j->pos_ and report `type`. */
+static tam_json_type_t close_container(tam_json_t *j, tam_json_type_t type) {
+    j->tok_off_ = j->pos_;
+    j->tok_len_ = 1u;
+    j->cur_has_escapes_ = false;
+    j->pos_++;
+    j->depth_--;
+    j->cur_type_ = (int8_t)type;
+    after_value(j);
+    return type;
 }
 
 static tam_json_type_t scan_literal(tam_json_t *j, const char *lit, size_t n,
@@ -509,14 +493,7 @@ tam_json_type_t tam_json_next(tam_json_t *j) {
         if (j->pos_ >= j->len_)
             return fail(j, j->pos_, "unterminated object");
         if (j->src_[j->pos_] == '}') {
-            j->tok_off_ = j->pos_;
-            j->tok_len_ = 1u;
-            j->cur_has_escapes_ = false;
-            j->pos_++;
-            j->depth_--;
-            j->cur_type_ = (int8_t)TAM_JSON_OBJECT_END;
-            after_value(j);
-            return TAM_JSON_OBJECT_END;
+            return close_container(j, TAM_JSON_OBJECT_END);
         }
         if (j->src_[j->pos_] != ',')
             return fail(j, j->pos_, "expected ',' or '}' in object");
@@ -528,14 +505,7 @@ tam_json_type_t tam_json_next(tam_json_t *j) {
         if (j->pos_ < j->len_ && j->src_[j->pos_] == '}') {
             if (!(j->flags_ & TAM_JSON_TRAILING_COMMA))
                 return fail(j, j->pos_, "trailing comma in object");
-            j->tok_off_ = j->pos_;
-            j->tok_len_ = 1u;
-            j->cur_has_escapes_ = false;
-            j->pos_++;
-            j->depth_--;
-            j->cur_type_ = (int8_t)TAM_JSON_OBJECT_END;
-            after_value(j);
-            return TAM_JSON_OBJECT_END;
+            return close_container(j, TAM_JSON_OBJECT_END);
         }
         goto read_obj_key;
 
@@ -543,14 +513,7 @@ tam_json_type_t tam_json_next(tam_json_t *j) {
         if (j->pos_ >= j->len_)
             return fail(j, j->pos_, "unterminated object");
         if (j->src_[j->pos_] == '}') {
-            j->tok_off_ = j->pos_;
-            j->tok_len_ = 1u;
-            j->cur_has_escapes_ = false;
-            j->pos_++;
-            j->depth_--;
-            j->cur_type_ = (int8_t)TAM_JSON_OBJECT_END;
-            after_value(j);
-            return TAM_JSON_OBJECT_END;
+            return close_container(j, TAM_JSON_OBJECT_END);
         }
         goto read_obj_key;
 
@@ -578,14 +541,7 @@ tam_json_type_t tam_json_next(tam_json_t *j) {
         if (j->pos_ >= j->len_)
             return fail(j, j->pos_, "unterminated array");
         if (j->src_[j->pos_] == ']') {
-            j->tok_off_ = j->pos_;
-            j->tok_len_ = 1u;
-            j->cur_has_escapes_ = false;
-            j->pos_++;
-            j->depth_--;
-            j->cur_type_ = (int8_t)TAM_JSON_ARRAY_END;
-            after_value(j);
-            return TAM_JSON_ARRAY_END;
+            return close_container(j, TAM_JSON_ARRAY_END);
         }
         if (j->src_[j->pos_] != ',')
             return fail(j, j->pos_, "expected ',' or ']' in array");
@@ -596,14 +552,7 @@ tam_json_type_t tam_json_next(tam_json_t *j) {
         if (j->pos_ < j->len_ && j->src_[j->pos_] == ']') {
             if (!(j->flags_ & TAM_JSON_TRAILING_COMMA))
                 return fail(j, j->pos_, "trailing comma in array");
-            j->tok_off_ = j->pos_;
-            j->tok_len_ = 1u;
-            j->cur_has_escapes_ = false;
-            j->pos_++;
-            j->depth_--;
-            j->cur_type_ = (int8_t)TAM_JSON_ARRAY_END;
-            after_value(j);
-            return TAM_JSON_ARRAY_END;
+            return close_container(j, TAM_JSON_ARRAY_END);
         }
         return parse_value(j);
 
@@ -611,14 +560,7 @@ tam_json_type_t tam_json_next(tam_json_t *j) {
         if (j->pos_ >= j->len_)
             return fail(j, j->pos_, "unterminated array");
         if (j->src_[j->pos_] == ']') {
-            j->tok_off_ = j->pos_;
-            j->tok_len_ = 1u;
-            j->cur_has_escapes_ = false;
-            j->pos_++;
-            j->depth_--;
-            j->cur_type_ = (int8_t)TAM_JSON_ARRAY_END;
-            after_value(j);
-            return TAM_JSON_ARRAY_END;
+            return close_container(j, TAM_JSON_ARRAY_END);
         }
         return parse_value(j);
 
@@ -640,33 +582,35 @@ int tam_json_skip(tam_json_t *j) {
         return -1;
     }
 
-    tam_json_type_t ev;
-    if (j->cur_type_ == CUR_NONE || j->cur_type_ == (int8_t)TAM_JSON_KEY) {
-        ev = tam_json_next(j);
+    switch (j->cur_type_) {
+    case CUR_NONE:
+    case TAM_JSON_KEY: {
+        tam_json_type_t ev = tam_json_next(j);
         if (ev == TAM_JSON_ERROR) {
             errno = EILSEQ;
             return -1;
         }
         if (ev != TAM_JSON_OBJECT_START && ev != TAM_JSON_ARRAY_START)
             return 0;
-    } else if (j->cur_type_ == (int8_t)TAM_JSON_OBJECT_START ||
-               j->cur_type_ == (int8_t)TAM_JSON_ARRAY_START) {
-        ev = (tam_json_type_t)j->cur_type_;
-    } else if (j->cur_type_ == (int8_t)TAM_JSON_STRING ||
-               j->cur_type_ == (int8_t)TAM_JSON_NUMBER ||
-               j->cur_type_ == (int8_t)TAM_JSON_TRUE ||
-               j->cur_type_ == (int8_t)TAM_JSON_FALSE ||
-               j->cur_type_ == (int8_t)TAM_JSON_NULL) {
+        break;
+    }
+    case TAM_JSON_OBJECT_START:
+    case TAM_JSON_ARRAY_START:
+        break;
+    case TAM_JSON_STRING:
+    case TAM_JSON_NUMBER:
+    case TAM_JSON_TRUE:
+    case TAM_JSON_FALSE:
+    case TAM_JSON_NULL:
         return 0;
-    } else {
+    default:
         errno = EINVAL;
         return -1;
     }
 
     uint16_t target_depth = (uint16_t)(j->depth_ - 1u);
-    (void)ev;
     for (;;) {
-        ev = tam_json_next(j);
+        tam_json_type_t ev = tam_json_next(j);
         if (ev == TAM_JSON_ERROR || ev == TAM_JSON_END) {
             errno = EILSEQ;
             return -1;
@@ -744,7 +688,7 @@ static size_t decode_escape(const char *s, size_t *i, char unit[4]) {
             *i += 6u;
             cp = 0x10000u + ((cp - 0xD800u) << 10) + (lo - 0xDC00u);
         }
-        return encode_utf8(cp, unit);
+        return tam_utf8_encode(cp, unit);
     }
     default:
         unit[0] = e;

@@ -1,0 +1,76 @@
+W34 0.20.1: REVIEW R3 FIXES (PH07 / P07)
+
+Date: 2026-11-29
+AI harness: Claude Code 2.1.332
+AI model: Claude Opus 5.5 (claude-opus-5-5)
+Continues: W33
+
+
+GUIDANCE
+
+  Fred: "Review libtam. Correct any deficiencies you find. Make the code
+  concise, correct, complete, reliable, robust, and easy to maintain."
+
+  agy held libtam for 0.20.0 when the session began; Fred chose a
+  read-only review first and fixes after agy released the checkout. He
+  approved the plan, which puts the fixes in 0.20.1 and moves the man3
+  pages to 0.20.2.
+
+
+DONE
+
+  - reviews/R3-new-modules-0.20.md: review of tam_arena, tam_vec,
+    tam_map, tam_json, tam_time, tam_str, tam_fs, tam_io, tam_exec,
+    tam_exec_async, tam_proc, tam_sock, tam_loop, tam_internal.h and the
+    tam_watch event path at b7830bc, plus a gcc -fanalyzer pass.
+  - B2 (medium): programs got no stdout, or exec failures went
+    unreported, when the caller had closed fds 0-2. New
+    tam__child_stdio in src/tam_internal.h, used by tam_exec,
+    tam_exec_start, tam_spawn_detached and tam_run_foreground.
+  - B3 (medium): a child reaped elsewhere lost its tam_loop callback;
+    tam_exec_start then waited for its deadline and SIGKILLed a possibly
+    reused process group, tam_exec did so at once, and
+    tam_spawn_detached reported failure. The callback now gets status
+    -1, tam_loop_add_child refuses a non-child with ECHILD, and exec
+    results carry error ECHILD with exit_code -1 (documented in
+    tam_loop.h and tam.h).
+  - Low fixes: checked capture growth in tam_exec (the old cap *= 2
+    could wrap to 0 and loop), tam_monotonic_ns on a failed
+    clock_gettime, tam_vec_reserve growth clamped to SIZE_MAX /
+    elem_size, EINVAL from tam_str appends to NULL, the tam_arena_rewind
+    mark contract, and a GCC 16 false -Wmaybe-uninitialized under ASan
+    in tam_arena.c.
+  - Deduplication: tam_exec and tam_exec_async share the defaults,
+    tam__capture_drain, tam__exit_code and tam__write_nosigpipe;
+    tam__now_ms and tam_loop's clock give way to tam_monotonic_ms;
+    tam_json has one close_container and uses tam__hex_val and
+    tam_utf8_encode; tam_loop's five growth functions share grow_table.
+    The touched library sources went from 3,143 to 2,998 lines.
+  - Tests: test_exec_closed_stdio (tests/test_tam.c) and
+    test_child_reaped_elsewhere (tests/test_loop.c). Both fail when
+    built against b7830bc and pass now.
+  - Verified: make test (ASan+UBSan, fortify, C17/C23 headers,
+    deps.sh, OOM and fuzz), make test-musl, make test-distros (Void
+    glibc and musl), make coverage (85.0% lines, 71.4% branches, was
+    85.0% / 71.3%), and tam-dock HEAD built and its test-menu passed
+    against this tree from a scratch copy.
+  - VERSION and include/tam.h 0.20.1; ROADMAP.md, plans/P07, WHATNOW.
+
+
+FAILED
+
+  - No test for the tam_vec_reserve clamp: showing it needs an
+    allocation of terabytes, which ASan aborts on.
+  - First grow_fds draft left pfd_gens dangling on a partial failure;
+    caught in self-review before any build, replaced by grow_table,
+    which grows every array or none.
+
+
+HANDOFF
+
+  - Ready for Fred's review and acceptance of libtam 0.20.1.
+  - Next slice: PH07 / P07 0.20.2, man3 reference pages and examples.
+  - R3 did not read render/, the display archives, tam_portal, tam_tty,
+    tam_key, tam_pager, tam_uni, tam_parse, tam_path, tam_walk,
+    tam_fs_tree, tam_ini, tam_b64, tam_sha256 or tam_rec; a review of
+    them before the 1.0.0 freeze would close the gap.

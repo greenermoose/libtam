@@ -1238,6 +1238,64 @@ static void test_exec_async(void)
 
 /* --- Clean child signal masks (tam_exec_start, tam_proc) ---------------- */
 
+/* A child that something else reaps still gets its one callback, with
+ * status -1, and tam_exec_start / tam_exec / tam_spawn_detached finish
+ * promptly under SIGCHLD = SIG_IGN instead of waiting for the deadline and
+ * signalling a pid that may have been reused (B3). */
+static void test_child_reaped_elsewhere(void)
+{
+    tam_loop_t *l = tam_loop_new();
+    assert(l != NULL);
+
+    /* Not our child: its exit could never be collected. */
+    errno = 0;
+    assert(tam_loop_add_child(l, 1, on_child_dummy, NULL) == -1 && errno == ECHILD);
+
+    pid_t p = fork();
+    assert(p >= 0);
+    if (p == 0)
+        _exit(9);
+    child_ctx_t c = {0};
+    assert(tam_loop_add_child(l, p, on_child_record, &c) == 0);
+    int st = 0;
+    assert(waitpid(p, &st, 0) == p);
+    for (int i = 0; i < 20 && c.hits == 0; i++)
+        assert(tam_loop_iterate(l, 100) == 0);
+    assert(c.hits == 1 && c.pid == p && c.status == -1);
+
+    struct sigaction ign, old;
+    memset(&ign, 0, sizeof(ign));
+    ign.sa_handler = SIG_IGN;
+    sigemptyset(&ign.sa_mask);
+    assert(sigaction(SIGCHLD, &ign, &old) == 0);
+
+    const char *argv[] = { "/bin/sh", "-c", "printf hi", NULL };
+    tam_exec_opts_t opts = { .timeout_ms = 10000 };
+    exec_ctx_t ec = { .quit_loop = l };
+    int64_t t0 = tam_monotonic_ms();
+    tam_exec_proc_t *pr = tam_exec_start(l, argv, &opts, on_exec_done, &ec);
+    assert(pr != NULL);
+    assert(tam_loop_run(l) == 0);
+    assert(tam_monotonic_ms() - t0 < 5000);
+    assert(ec.done == 1 && !ec.timed_out && ec.error == ECHILD && ec.exit_code == -1);
+    assert(ec.out_len == 2 && strcmp(ec.out, "hi") == 0);
+    tam_exec_finish(pr);
+    exec_ctx_free(&ec);
+
+    t0 = tam_monotonic_ms();
+    tam_exec_result_t r = tam_exec_opts(argv, &opts);
+    assert(tam_monotonic_ms() - t0 < 5000);
+    assert(!r.timed_out && r.error == ECHILD && r.exit_code == -1);
+    assert(strcmp(r.stdout_buf, "hi") == 0);
+    tam_exec_result_free(&r);
+
+    const char *t[] = { "/bin/true", NULL };
+    assert(tam_spawn_detached(t) == 0);
+
+    assert(sigaction(SIGCHLD, &old, NULL) == 0);
+    tam_loop_free(l);
+}
+
 static void test_child_clean_sigmask(void)
 {
     sigset_t blk, old;
@@ -1313,6 +1371,7 @@ int main(void)
     test_tty_coexistence();
     test_children();
     test_exec_async();
+    test_child_reaped_elsewhere();
     test_child_clean_sigmask();
 
     printf("test_loop: passed\n");

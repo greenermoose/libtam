@@ -66,3 +66,5 @@ IN THIS REPOSITORY
                                            modules at 0.9.0
     R2-whole-suite-consumers.md            libtam against every Tamlinux
                                            C program at 0.9.1
+    R3-new-modules-0.20.md                 the 0.18-0.19 modules and the
+                                           exec paths at 0.20.0

@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.3` done 2026-11-29; `0.20.4` next)
+- **Status:** in progress (`0.20.4` done 2026-11-29; `0.20.5` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -62,7 +62,14 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     every cell without leaking.
   - `tests/fuzz.c` gains md, html and mmd targets that also lay out every
     row.
-- **0.20.4: Documentation and `man3` pages**
+- **0.20.4: Logging on stderr** — **Done (2026-11-29, W34)**
+  - Decided (Fred, 2026-11-29): every `tam_log_*` level goes to stderr,
+    leaving stdout for program output (R4 finding 9).
+  - Under the systemd journal (`JOURNAL_STREAM` matches stderr) each line
+    carries its syslog priority as `<N>`; elsewhere a `[LEVEL]` tag,
+    coloured only on a terminal without `NO_COLOR`. One write per line;
+    `errno` preserved.
+- **0.20.5: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
     `libtam-portal.a`).

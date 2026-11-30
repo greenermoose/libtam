@@ -1,4 +1,4 @@
-W34 0.20.1-0.20.3: REVIEW R3 AND R4 FIXES (PH07 / P07)
+W34 0.20.1-0.20.4: REVIEW R3 AND R4 FIXES (PH07 / P07)
 
 Date: 2026-11-29
 AI harness: Claude Code 2.1.332
@@ -23,6 +23,10 @@ GUIDANCE
 
   After review R4 Fred said: "Fix B5, B4 and B6 first." That is 0.20.3;
   the man3 pages move to 0.20.4.
+
+  Asked for best practice on info and debug logging, then: "Yes, make
+  the logging change first." That is 0.20.4; the man3 pages move to
+  0.20.5.
 
 
 DONE
@@ -104,6 +108,20 @@ DONE
     seed, clean). make test, test-musl and test-distros pass; tam-view
     and tam-knox HEAD pass their make test against this build.
 
+  - 0.20.4: src/tam_term.c sends every level to stderr; when
+    JOURNAL_STREAM names stderr's device and inode each line is "<N>"
+    plus the message (debug 7, info 6, warn 4, error 3), otherwise
+    "[LEVEL] " in colour only on a terminal without NO_COLOR. Each line
+    is formatted whole and written once; errno is preserved. Documented
+    in tam.h and README. Test: test_log_streams in tests/test_tam.c
+    (pipes for stdout and stderr, plain and journal forms, a 3,000-byte
+    line, errno). make test, test-musl and test-distros pass. tam-pane
+    HEAD, the only caller of tam_log_info and tam_log_debug, passes its
+    make test against this build. Its test_nested_pointer check at scale
+    1.25 fails about one run in five with 0.20.3 and 0.20.4 alike, so
+    that is a tam-pane flake, not this change. Lua print() in tam-pane,
+    which goes through tam_log_info, now reaches stderr too.
+
 
 OOM COUNT
 
@@ -132,9 +150,9 @@ FAILED
 
 HANDOFF
 
-  - Ready for Fred's review and acceptance of libtam 0.20.1-0.20.3, and
+  - Ready for Fred's review and acceptance of libtam 0.20.1-0.20.4, and
     his word on the rest of R4.
-  - Next slice: PH07 / P07 0.20.4, man3 reference pages and examples.
+  - Next slice: PH07 / P07 0.20.5, man3 reference pages and examples.
   - R3 did not read render/, the display archives, tam_portal, tam_tty,
     tam_key, tam_pager, tam_uni, tam_parse, tam_path, tam_walk,
     tam_fs_tree, tam_ini, tam_b64, tam_sha256 or tam_rec; a review of

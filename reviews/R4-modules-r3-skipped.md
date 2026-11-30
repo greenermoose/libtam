@@ -143,7 +143,7 @@ settling before the 1.0.0 freeze.
   lines from threads can interleave.
 - **Fix:** document it, or send every level to stderr (a behaviour
   change to decide before 1.0.0); format each line in one buffer.
-- **Status:** open
+- **Status:** fixed in 0.20.4 (Fred chose stderr for every level)
 
 ### 10. Smaller gaps (low)
 

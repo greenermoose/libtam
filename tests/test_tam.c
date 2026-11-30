@@ -531,6 +531,73 @@ static void test_json(void) {
     printf("  [PASS] test_json\n");
 }
 
+/* Run the logging calls with stdout and stderr on pipes; return what
+ * stderr received, and check stdout received nothing. */
+static char *capture_logs(bool journal) {
+    int out[2], err[2];
+    assert(pipe(out) == 0 && pipe(err) == 0);
+    int saved_out = dup(STDOUT_FILENO), saved_err = dup(STDERR_FILENO);
+    assert(saved_out >= 0 && saved_err >= 0);
+    fflush(stdout);
+    fflush(stderr);
+    assert(dup2(out[1], STDOUT_FILENO) >= 0 && dup2(err[1], STDERR_FILENO) >= 0);
+    close(out[1]);
+    close(err[1]);
+    char stream[64] = "";
+    if (journal) {
+        struct stat st;
+        assert(fstat(STDERR_FILENO, &st) == 0);
+        snprintf(stream, sizeof stream, "%llu:%llu",
+                 (unsigned long long)st.st_dev, (unsigned long long)st.st_ino);
+        setenv("JOURNAL_STREAM", stream, 1);
+    } else {
+        setenv("JOURNAL_STREAM", "1:2", 1); /* another stream: ignored */
+    }
+
+    char long_msg[3001];
+    memset(long_msg, 'x', sizeof long_msg - 1);
+    long_msg[sizeof long_msg - 1] = '\0';
+    tam_log_set_level(TAM_LOG_INFO);
+    tam_log_debug("filtered");
+    errno = EXDEV;
+    tam_log_info("info %d", 2);
+    assert(errno == EXDEV);
+    tam_log_warn("warn");
+    tam_log_error("%s", long_msg);
+    tam_log_set_level(TAM_LOG_DEBUG);
+    tam_log_debug("dbg");
+    tam_log_set_level(TAM_LOG_WARN);
+    unsetenv("JOURNAL_STREAM");
+
+    fflush(stdout);
+    assert(dup2(saved_out, STDOUT_FILENO) >= 0 && dup2(saved_err, STDERR_FILENO) >= 0);
+    close(saved_out);
+    close(saved_err);
+    char probe;
+    assert(read(out[0], &probe, 1) == 0); /* nothing went to stdout */
+    close(out[0]);
+    size_t len = 0;
+    char *got = tam_fd_read_all(err[0], 0, &len);
+    close(err[0]);
+    assert(got != NULL && strlen(got) == len);
+    return got;
+}
+
+/* Every level goes to stderr in one line per call, with journal
+ * priorities when stderr is the journal stream. */
+static void test_log_streams(void) {
+    char *plain = capture_logs(false);
+    assert(strncmp(plain, "[INFO] info 2\n[WARN] warn\n[ERROR] ", 34) == 0);
+    const char *err_line = plain + 34;
+    assert(strspn(err_line, "x") == 3000 && strcmp(err_line + 3000, "\n[DEBUG] dbg\n") == 0);
+    free(plain);
+
+    char *journal = capture_logs(true);
+    assert(strncmp(journal, "<6>info 2\n<4>warn\n<3>", 21) == 0);
+    assert(strspn(journal + 21, "x") == 3000 && strcmp(journal + 21 + 3000, "\n<7>dbg\n") == 0);
+    free(journal);
+}
+
 static void test_logging_and_fs_errors(void) {
     /* Exercise tam_term.c logging levels and NULL-format guard quietly. */
     int saved_out = dup(STDOUT_FILENO);
@@ -561,6 +628,8 @@ static void test_logging_and_fs_errors(void) {
     assert(dup2(saved_err, STDERR_FILENO) >= 0);
     close(saved_out);
     close(saved_err);
+
+    test_log_streams();
 
     /* tam_fs_mkdir_p / tam_fs_sync_dir* errno contracts. */
     errno = 0;

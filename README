@@ -201,8 +201,9 @@ CAPABILITIES & MODULES
 
   Module: tam_term
   Header / Symbol: tam_log_*
-  Description: Colorized terminal logging and terminal escape sequence
-  utilities.
+  Description: Leveled diagnostics on stderr, one write per line, with
+  syslog priorities when stderr is the systemd journal and colour only
+  on a terminal without NO_COLOR.
 
   Module: tam_portal
   Header / Symbol: tam_portal_* in <tam_portal.h>

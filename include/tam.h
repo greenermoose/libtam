@@ -22,8 +22,8 @@ extern "C" {
 
 #define TAM_VERSION_MAJOR 0
 #define TAM_VERSION_MINOR 20
-#define TAM_VERSION_PATCH 3
-#define TAM_VERSION_STRING "0.20.3"
+#define TAM_VERSION_PATCH 4
+#define TAM_VERSION_STRING "0.20.4"
 
 const char *tam_version(void);
 
@@ -62,6 +62,15 @@ typedef enum {
 #define TAM_PRINTF(fmt, args)
 #endif
 
+/* Diagnostics, one line per call, all on stderr: stdout stays for the
+ * program's own output. Messages below the level set with
+ * tam_log_set_level (TAM_LOG_INFO by default) are dropped before they are
+ * formatted. When stderr is systemd's journal stream (JOURNAL_STREAM),
+ * each line carries its syslog priority as "<N>" (debug 7, info 6, warn
+ * 4, error 3) and no tag; otherwise it starts with "[INFO] " and so on,
+ * in colour only on a terminal without NO_COLOR. Each line is a single
+ * write, so concurrent lines do not interleave, and errno is preserved.
+ * Since 0.20.4; before it, info and debug went to stdout. */
 void tam_log_set_level(tam_log_level_t level);
 void tam_log_info(const char *fmt, ...) TAM_PRINTF(1, 2);
 void tam_log_warn(const char *fmt, ...) TAM_PRINTF(1, 2);

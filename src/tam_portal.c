@@ -6,6 +6,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <errno.h>
+#include <stdatomic.h>
 #include <dbus/dbus.h>
 #include "tam_internal.h"
 
@@ -208,7 +209,100 @@ static void append_filters(DBusMessageIter *dict_iter, const char *extensions) {
     free(exts);
 }
 
+static const char portal_name[] = "org.freedesktop.portal.Desktop";
+static const char request_iface[] = "org.freedesktop.portal.Request";
+
+static void set_error(tam_portal_file_result_t *r, const char *msg) {
+    free(r->error_message);
+    r->error_message = strdup(msg && *msg ? msg : "Desktop portal error");
+    r->status = 2;
+}
+
+static bool add_response_match(DBusConnection *conn, const char *path, DBusError *err) {
+    char rule[512];
+    int n = snprintf(rule, sizeof(rule),
+                     "type='signal',sender='%s',interface='%s',member='Response',path='%s'",
+                     portal_name, request_iface, path);
+    if (n < 0 || (size_t)n >= sizeof(rule)) return false;
+    dbus_bus_add_match(conn, rule, err);
+    return !dbus_error_is_set(err);
+}
+
+/* Ask the portal to close a request whose dialog is still open. */
+static void close_request(DBusConnection *conn, const char *path) {
+    DBusMessage *m = dbus_message_new_method_call(portal_name, path, request_iface, "Close");
+    if (!m) return;
+    dbus_message_set_no_reply(m, TRUE);
+    (void)dbus_connection_send(conn, m, NULL);
+    dbus_message_unref(m);
+    dbus_connection_flush(conn);
+}
+
+/* Collect the "uris" entry of a Response's results. False when memory ran
+ * out; the URIs read so far stay in *uris for the caller to free. */
+static bool read_uris(DBusMessageIter *results, char ***uris, size_t *count) {
+    size_t cap = 0;
+    while (dbus_message_iter_get_arg_type(results) == DBUS_TYPE_DICT_ENTRY) {
+        DBusMessageIter entry;
+        dbus_message_iter_recurse(results, &entry);
+        const char *key = NULL;
+        if (dbus_message_iter_get_arg_type(&entry) == DBUS_TYPE_STRING)
+            dbus_message_iter_get_basic(&entry, &key);
+        dbus_message_iter_next(&entry);
+        if (key && strcmp(key, "uris") == 0 &&
+            dbus_message_iter_get_arg_type(&entry) == DBUS_TYPE_VARIANT) {
+            DBusMessageIter var, arr;
+            dbus_message_iter_recurse(&entry, &var);
+            if (dbus_message_iter_get_arg_type(&var) == DBUS_TYPE_ARRAY) {
+                dbus_message_iter_recurse(&var, &arr);
+                while (dbus_message_iter_get_arg_type(&arr) == DBUS_TYPE_STRING) {
+                    const char *uri = NULL;
+                    dbus_message_iter_get_basic(&arr, &uri);
+                    if (*count >= cap) {
+                        size_t next_cap = cap ? cap * 2 : 8;
+                        char **next = tam_reallocarray(*uris, next_cap, sizeof(char *));
+                        if (!next) return false;
+                        *uris = next;
+                        cap = next_cap;
+                    }
+                    char *copy = strdup(uri ? uri : "");
+                    if (!copy) return false;
+                    (*uris)[(*count)++] = copy;
+                    dbus_message_iter_next(&arr);
+                }
+            }
+        }
+        dbus_message_iter_next(results);
+    }
+    return true;
+}
+
+/* Turn the picked URIs into paths. Every URI must be a local file:// URI:
+ * a pick never comes back with a missing path. */
+static void take_paths(tam_portal_file_result_t *r, char **uris, size_t count) {
+    char **paths = calloc(count + 1, sizeof(char *));
+    if (!paths) {
+        set_error(r, "Out of memory reading the file chooser response");
+        return;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (strncmp(uris[i], "file://", 7) == 0) paths[i] = tam_portal_uri_to_path(uris[i]);
+        if (!paths[i]) {
+            bool oom = strncmp(uris[i], "file://", 7) == 0 && errno == ENOMEM;
+            for (size_t j = 0; j < i; j++) free(paths[j]);
+            free(paths);
+            set_error(r, oom ? "Out of memory reading the file chooser response"
+                             : "The file chooser returned a file that is not on this machine");
+            return;
+        }
+    }
+    r->paths = paths;
+    r->count = count;
+    r->status = 0;
+}
+
 tam_portal_file_result_t tam_portal_file_choose(const tam_portal_file_options_t *options) {
+    static atomic_uint calls;
     tam_portal_file_result_t result;
     memset(&result, 0, sizeof(result));
     result.status = 2; /* Default to error */
@@ -221,21 +315,28 @@ tam_portal_file_result_t tam_portal_file_choose(const tam_portal_file_options_t 
 
     DBusError err;
     dbus_error_init(&err);
+    DBusConnection *conn = NULL;
+    DBusMessage *msg = NULL;
+    char *handle = NULL; /* the request path the portal answers on */
+    char *portal = NULL; /* the portal's unique bus name */
+    char **uris = NULL;
+    size_t uri_count = 0;
 
-    DBusConnection *conn = dbus_bus_get(DBUS_BUS_SESSION, &err);
+    /* A private connection: the caller's shared one, and any messages
+     * waiting on it, are never touched, and the bus drops the match rules
+     * when this connection closes. */
+    conn = dbus_bus_get_private(DBUS_BUS_SESSION, &err);
     if (!conn || dbus_error_is_set(&err)) {
-        result.status = 2;
-        result.error_message = strdup(err.message ? err.message : "Failed to connect to D-Bus session bus");
-        dbus_error_free(&err);
-        return result;
+        set_error(&result, dbus_error_is_set(&err) ? err.message
+                                                   : "Failed to connect to D-Bus session bus");
+        goto out;
     }
+    dbus_connection_set_exit_on_disconnect(conn, FALSE);
 
     const char *unique_name = dbus_bus_get_unique_name(conn);
     if (!unique_name) {
-        result.status = 2;
-        result.error_message = strdup("Failed to get D-Bus unique name");
-        dbus_connection_unref(conn);
-        return result;
+        set_error(&result, "Failed to get D-Bus unique name");
+        goto out;
     }
 
     /* Normalize unique name: skip ':' and replace '.' with '_' */
@@ -247,40 +348,25 @@ tam_portal_file_result_t tam_portal_file_choose(const tam_portal_file_options_t 
         if (*c == '.') *c = '_';
     }
 
-    /* token = "tamlinux%d" */
     char token[64];
-    snprintf(token, sizeof(token), "tamlinux%d", (int)getpid());
+    snprintf(token, sizeof(token), "tamlinux%ld_%u", (long)getpid(),
+             atomic_fetch_add(&calls, 1u) + 1u);
 
     char predicted[256];
     snprintf(predicted, sizeof(predicted), "/org/freedesktop/portal/desktop/request/%s/%s", sender_norm, token);
 
     /* Subscribe up-front to the predicted response signal */
-    char match_rule[512];
-    snprintf(match_rule, sizeof(match_rule),
-             "type='signal',sender='org.freedesktop.portal.Desktop',interface='org.freedesktop.portal.Request',member='Response',path='%s'",
-             predicted);
-    dbus_bus_add_match(conn, match_rule, &err);
-    if (dbus_error_is_set(&err)) {
-        result.status = 2;
-        result.error_message = strdup(err.message);
-        dbus_error_free(&err);
-        dbus_connection_unref(conn);
-        return result;
+    if (!add_response_match(conn, predicted, &err)) {
+        set_error(&result, dbus_error_is_set(&err) ? err.message : "Failed to watch the portal request");
+        goto out;
     }
-    dbus_connection_flush(conn);
 
     /* Prepare OpenFile method call */
-    DBusMessage *msg = dbus_message_new_method_call(
-        "org.freedesktop.portal.Desktop",
-        "/org/freedesktop/portal/desktop",
-        "org.freedesktop.portal.FileChooser",
-        "OpenFile"
-    );
+    msg = dbus_message_new_method_call(portal_name, "/org/freedesktop/portal/desktop",
+                                       "org.freedesktop.portal.FileChooser", "OpenFile");
     if (!msg) {
-        result.status = 2;
-        result.error_message = strdup("Out of memory creating D-Bus message");
-        dbus_connection_unref(conn);
-        return result;
+        set_error(&result, "Out of memory creating D-Bus message");
+        goto out;
     }
 
     DBusMessageIter args_iter;
@@ -306,159 +392,113 @@ tam_portal_file_result_t tam_portal_file_choose(const tam_portal_file_options_t 
 
     /* Send method call synchronously */
     DBusMessage *reply = dbus_connection_send_with_reply_and_block(conn, msg, 10000, &err);
-    dbus_message_unref(msg);
-
     if (!reply || dbus_error_is_set(&err)) {
-        result.status = 2;
-        result.error_message = strdup(err.message ? err.message : "Portal OpenFile method call failed");
-        dbus_error_free(&err);
-        dbus_connection_unref(conn);
-        return result;
+        if (reply) dbus_message_unref(reply);
+        set_error(&result, dbus_error_is_set(&err) ? err.message : "Portal OpenFile method call failed");
+        goto out;
     }
+
+    /* Only the portal that answered OpenFile may answer the request. */
+    const char *reply_sender = dbus_message_get_sender(reply);
+    if (reply_sender) portal = strdup(reply_sender);
 
     /* Extract actual request handle returned by OpenFile */
-    char *actual_handle = NULL;
     DBusMessageIter reply_iter;
-    if (dbus_message_iter_init(reply, &reply_iter)) {
-        int arg_type = dbus_message_iter_get_arg_type(&reply_iter);
-        if (arg_type == DBUS_TYPE_OBJECT_PATH || arg_type == DBUS_TYPE_STRING) {
-            const char *h = NULL;
-            dbus_message_iter_get_basic(&reply_iter, &h);
-            if (h) actual_handle = strdup(h);
-        }
+    if (dbus_message_iter_init(reply, &reply_iter) &&
+        dbus_message_iter_get_arg_type(&reply_iter) == DBUS_TYPE_OBJECT_PATH) {
+        const char *h = NULL;
+        dbus_message_iter_get_basic(&reply_iter, &h);
+        if (h) handle = strdup(h);
+    } else {
+        handle = strdup(predicted);
     }
     dbus_message_unref(reply);
-
-    /* If the handle returned by portal differs from predicted, subscribe to it too */
-    if (actual_handle && strcmp(actual_handle, predicted) != 0) {
-        char alt_match[512];
-        snprintf(alt_match, sizeof(alt_match),
-                 "type='signal',sender='org.freedesktop.portal.Desktop',interface='org.freedesktop.portal.Request',member='Response',path='%s'",
-                 actual_handle);
-        dbus_bus_add_match(conn, alt_match, &err);
-        if (!dbus_error_is_set(&err)) {
-            dbus_connection_flush(conn);
-        }
-        dbus_error_free(&err);
+    if (!reply_sender) {
+        set_error(&result, "The portal reply has no sender");
+        goto out;
+    }
+    if (!portal || !handle) {
+        set_error(&result, "Out of memory reading the portal reply");
+        goto out;
     }
 
-    /* Event loop: wait for Response signal until timeout */
-    bool got_response = false;
-    dbus_uint32_t response_code = 1;
-    char **raw_uris = NULL;
-    size_t raw_uri_count = 0;
-    size_t raw_uri_cap = 0;
+    /* Older portals return a handle other than the predicted one. */
+    if (strcmp(handle, predicted) != 0 && !add_response_match(conn, handle, &err))
+        dbus_error_free(&err);
 
-    struct timespec start_time, cur_time;
-    clock_gettime(CLOCK_MONOTONIC, &start_time);
+    /* Wait for the Response signal until the timeout. */
+    bool got_response = false;
+    bool complete = true;
+    dbus_uint32_t response_code = 1;
+    int64_t start = tam_monotonic_ms();
 
     while (!got_response) {
-        clock_gettime(CLOCK_MONOTONIC, &cur_time);
-        int elapsed_ms = (int)((cur_time.tv_sec - start_time.tv_sec) * 1000 +
-                               (cur_time.tv_nsec - start_time.tv_nsec) / 1000000);
-        if (elapsed_ms >= timeout_ms) {
-            result.status = 2;
-            result.error_message = strdup("Timed out waiting for file chooser response");
+        int64_t elapsed = tam_monotonic_ms() - start;
+        if (elapsed >= timeout_ms) {
+            close_request(conn, handle);
+            set_error(&result, "Timed out waiting for file chooser response");
             break;
         }
 
         DBusMessage *incoming = dbus_connection_pop_message(conn);
         if (!incoming) {
-            int wait_step = timeout_ms - elapsed_ms;
+            int64_t wait_step = timeout_ms - elapsed;
             if (wait_step > 250) wait_step = 250;
-            if (!dbus_connection_read_write(conn, wait_step)) {
-                result.status = 2;
-                result.error_message = strdup("D-Bus connection lost");
+            if (!dbus_connection_read_write(conn, (int)wait_step)) {
+                set_error(&result, "D-Bus connection lost");
                 break;
             }
             incoming = dbus_connection_pop_message(conn);
         }
+        if (!incoming) continue;
 
-        if (!incoming) {
-            continue;
-        }
-
-        if (dbus_message_is_signal(incoming, "org.freedesktop.portal.Request", "Response")) {
-            const char *sig_path = dbus_message_get_path(incoming);
-            if (sig_path && (strcmp(sig_path, predicted) == 0 ||
-                             (actual_handle && strcmp(sig_path, actual_handle) == 0))) {
-                got_response = true;
-
-                DBusMessageIter sig_iter;
-                if (dbus_message_iter_init(incoming, &sig_iter) &&
-                    dbus_message_iter_get_arg_type(&sig_iter) == DBUS_TYPE_UINT32) {
-                    dbus_message_iter_get_basic(&sig_iter, &response_code);
-                    dbus_message_iter_next(&sig_iter);
-
-                    if (dbus_message_iter_get_arg_type(&sig_iter) == DBUS_TYPE_ARRAY) {
-                        DBusMessageIter res_dict_iter;
-                        dbus_message_iter_recurse(&sig_iter, &res_dict_iter);
-                        while (dbus_message_iter_get_arg_type(&res_dict_iter) == DBUS_TYPE_DICT_ENTRY) {
-                            DBusMessageIter res_entry_iter;
-                            dbus_message_iter_recurse(&res_dict_iter, &res_entry_iter);
-                            const char *r_key = NULL;
-                            dbus_message_iter_get_basic(&res_entry_iter, &r_key);
-                            dbus_message_iter_next(&res_entry_iter);
-
-                            if (r_key && strcmp(r_key, "uris") == 0 &&
-                                dbus_message_iter_get_arg_type(&res_entry_iter) == DBUS_TYPE_VARIANT) {
-                                DBusMessageIter uri_var_iter;
-                                dbus_message_iter_recurse(&res_entry_iter, &uri_var_iter);
-                                if (dbus_message_iter_get_arg_type(&uri_var_iter) == DBUS_TYPE_ARRAY) {
-                                    DBusMessageIter uri_arr_iter;
-                                    dbus_message_iter_recurse(&uri_var_iter, &uri_arr_iter);
-                                    while (dbus_message_iter_get_arg_type(&uri_arr_iter) == DBUS_TYPE_STRING) {
-                                        const char *uri_str = NULL;
-                                        dbus_message_iter_get_basic(&uri_arr_iter, &uri_str);
-                                        if (uri_str) {
-                                            if (raw_uri_count >= raw_uri_cap) {
-                                                raw_uri_cap = raw_uri_cap ? raw_uri_cap * 2 : 8;
-                                                char **next_uris = realloc(raw_uris, raw_uri_cap * sizeof(char *));
-                                                if (!next_uris) break;
-                                                raw_uris = next_uris;
-                                            }
-                                            raw_uris[raw_uri_count++] = strdup(uri_str);
-                                        }
-                                        dbus_message_iter_next(&uri_arr_iter);
-                                    }
-                                }
-                            }
-                            dbus_message_iter_next(&res_dict_iter);
-                        }
-                    }
+        const char *sig_path = dbus_message_get_path(incoming);
+        const char *sig_sender = dbus_message_get_sender(incoming);
+        if (dbus_message_is_signal(incoming, request_iface, "Response") &&
+            sig_sender && strcmp(sig_sender, portal) == 0 && sig_path &&
+            (strcmp(sig_path, handle) == 0 || strcmp(sig_path, predicted) == 0)) {
+            got_response = true;
+            DBusMessageIter sig_iter;
+            if (dbus_message_iter_init(incoming, &sig_iter) &&
+                dbus_message_iter_get_arg_type(&sig_iter) == DBUS_TYPE_UINT32) {
+                dbus_message_iter_get_basic(&sig_iter, &response_code);
+                dbus_message_iter_next(&sig_iter);
+                if (response_code == 0 &&
+                    dbus_message_iter_get_arg_type(&sig_iter) == DBUS_TYPE_ARRAY) {
+                    DBusMessageIter results;
+                    dbus_message_iter_recurse(&sig_iter, &results);
+                    complete = read_uris(&results, &uris, &uri_count);
                 }
             }
         }
         dbus_message_unref(incoming);
     }
 
-    if (actual_handle) free(actual_handle);
-
     if (got_response) {
-        if (response_code == 0 && raw_uri_count > 0) {
-            result.status = 0;
-            result.count = raw_uri_count;
-            result.paths = calloc(raw_uri_count + 1, sizeof(char *));
-            if (result.paths) {
-                for (size_t i = 0; i < raw_uri_count; i++) {
-                    result.paths[i] = tam_portal_uri_to_path(raw_uris[i]);
-                }
-            }
-        } else {
+        if (response_code != 0 || uri_count == 0) {
             result.status = 1; /* Nothing picked / cancelled */
-            result.count = 0;
-            result.paths = NULL;
+        } else if (!complete) {
+            set_error(&result, "Out of memory reading the file chooser response");
+        } else {
+            take_paths(&result, uris, uri_count);
         }
     }
 
-    if (raw_uris) {
-        for (size_t i = 0; i < raw_uri_count; i++) {
-            free(raw_uris[i]);
-        }
-        free(raw_uris);
+out:
+    for (size_t i = 0; i < uri_count; i++) free(uris[i]);
+    free(uris);
+    free(handle);
+    free(portal);
+    if (msg) dbus_message_unref(msg);
+    if (conn) {
+        dbus_connection_close(conn);
+        dbus_connection_unref(conn);
     }
-
-    dbus_connection_unref(conn);
+    dbus_error_free(&err);
+    if (result.status != 2) {
+        free(result.error_message);
+        result.error_message = NULL;
+    }
     return result;
 }
 

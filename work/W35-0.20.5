@@ -1,0 +1,50 @@
+W35 0.20.5-0.20.7: THE REST OF REVIEW R4 (PH07 / P07)
+
+Date: 2026-11-29
+AI harness: Claude Code 2.1.332
+AI model: Claude Opus 5.5 (claude-opus-5-5)
+Continues: W34
+
+
+GUIDANCE
+
+  Fred: "Do the rest of review R4 (the file-chooser portal, key decoding
+  together with tam-clam, and the small items) for libtam."
+
+  He approved a plan of three patch releases: 0.20.5 the portal
+  (findings 4-5), 0.20.6 tam_key (6-8) with tam-clam 0.4.4, and 0.20.7
+  the smaller gaps (10). The man3 pages move to 0.20.8. He also decided
+  that tam_fs_walk skips entries that vanish mid-walk, and that
+  tam_b64_decode rejects non-canonical trailing bits.
+
+
+DONE
+
+  0.20.5, the portal (reviews/R4-modules-r3-skipped.md findings 4, 5):
+  - tam_portal_file_choose opens a private session-bus connection
+    (dbus_bus_get_private, exit-on-disconnect off) and closes it on
+    every path through one cleanup block. A program's own libdbus
+    connection, and messages queued on it, are no longer consumed, and
+    the match rules go away with the connection.
+  - A Response counts only when its sender is the bus name that
+    answered OpenFile and its path is the request's. The request token
+    carries a per-process counter, so two calls never share a path.
+  - A pick (status 0) always carries count paths, none NULL. A URI that
+    is not a local file:// URI, or memory running out while reading the
+    answer, gives status 2 with a message.
+  - On timeout the dialog is closed with Request.Close.
+  - tests/test_tam_portal.c --bus runs a fake portal in a child process
+    on a private bus (tests/portal-bus.sh starts dbus-run-session; it
+    skips where that is missing, as in the Alpine and Void musl
+    containers). Cases: a pick, a non-file URI, a cancel, a forged
+    answer from another connection, a message waiting on the program's
+    shared connection, and Close on timeout. Built against the 0.20.4
+    portal, the non-file, forged, shared and timeout cases each fail.
+  - make test, test-musl and test-distros pass. tam-file-select
+    (tamlinux-tools) builds against the installed 0.20.5 unchanged; it
+    already skipped NULL paths.
+
+
+FAILED
+
+  (none yet)

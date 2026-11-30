@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.4` done 2026-11-29; `0.20.5` next)
+- **Status:** in progress (`0.20.5` done 2026-11-29; `0.20.6` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -69,7 +69,20 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     carries its syslog priority as `<N>`; elsewhere a `[LEVEL]` tag,
     coloured only on a terminal without `NO_COLOR`. One write per line;
     `errno` preserved.
-- **0.20.5: Documentation and `man3` pages**
+- **0.20.5: Review R4 portal fixes** — **Done (2026-11-29, W35)**
+  - `tam_portal_file_choose` opens a private session-bus connection, so
+    a program's own libdbus connection keeps its messages, and the match
+    rules go with the connection (R4 finding 4).
+  - A Response counts only from the bus name that answered OpenFile; a
+    pick always carries every path, and a URI that is not a local
+    `file://` URI is an error; on timeout the dialog is closed with
+    `Request.Close` (R4 finding 5).
+  - `tests/test_tam_portal.c --bus` runs against a fake portal on a
+    private bus (`tests/portal-bus.sh`, `dbus-run-session`).
+- **0.20.6: Review R4 `tam_key` fixes** (R4 findings 6-8, with tam-clam
+  0.4.4)
+- **0.20.7: Review R4 smaller gaps** (R4 finding 10)
+- **0.20.8: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
     `libtam-portal.a`).

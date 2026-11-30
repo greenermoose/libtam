@@ -88,7 +88,7 @@ settling before the 1.0.0 freeze.
   them up on the bus.
 - **Fix:** use dbus_bus_get_private() and close it, or remove the match
   rules and leave other messages queued.
-- **Status:** open
+- **Status:** fixed in 0.20.5 (private connection, closed after use)
 
 ### 5. A pick can come back with no paths (low)
 
@@ -103,7 +103,8 @@ settling before the 1.0.0 freeze.
 - **Fix:** report an error (status 2) when any path is missing; check
   dbus_message_get_sender against the portal's owner; call Close on
   timeout.
-- **Status:** open
+- **Status:** fixed in 0.20.5 (the sender must be the bus name that
+  answered OpenFile)
 
 ### 6. Ctrl with \ ] ^ _ decodes to the wrong characters (low)
 

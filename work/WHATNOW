@@ -235,19 +235,19 @@ NEXT
      libtam-portal.a).
   1a. Fix bugs/B7: the escape timeout breaks up a sequence split across
       reads (found in W36; tam-edit's make test-pty fails until then).
-      Every consumer is on 0.20.7 and installed to ~/.local (W36).
-  2. P08 consumer migrations (recorded in plans/P08-unicode-text.md;
-     tam done in W36):
-     tam-last (cluster cells + DEC mode 2027), tam-edit and tam-clam,
-     tam-view and libtam-render, tam.
+      Every consumer is on 0.20.7, has its recorded P04/P05/P06/P08
+      migration, and is installed to ~/.local (W36).
+  2. P08: libtam-render steps and wraps by grapheme cluster in
+     src/render/layout.c and render.c (the consumers are done in W36).
   3. P01/P05 follow-ups are done (W36): tam-open was already on libtam,
      and tam-atom 0.4.9 runs on tam_loop.
-  4. Consumer migrations onto tam_parse.h (recorded in P04) and tam_json.h
-     (tam-keys, tam-edit, recorded in P06), one slice per repository.
+  4. Consumer migrations onto tam_parse.h (P04) and tam_json.h (P06):
+     done in W36.
 
 WAITING FOR FRED
 
-  (nothing: Fred accepted 0.20.0-0.20.7 on 2026-11-29)
+  Trying the W36 builds installed in ~/.local (`sh dev-off.sh` undoes
+  them); Fred accepted 0.20.0-0.20.7 on 2026-11-29.
 
 WATCH OUT
 

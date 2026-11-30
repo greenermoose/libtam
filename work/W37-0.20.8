@@ -116,6 +116,10 @@ DONE AFTER THE TAKEOVER
     make test passes; tam-clam 0.4.7 passes the bugs/B7 pty probe and
     make test. Neither tree changed.
 
+  - make test-display test-session pass. make test-distros passes on
+    Arch, Alpine 3.23.8 (musl, UBSan), Void glibc and Void musl: 139
+    OOM points and all 12 fuzz targets on each.
+
 
 FAILED
 
@@ -128,9 +132,6 @@ FAILED
     FILE in the scratch directory. The probe had already checked
     before teardown; the scratch directory was removed.
 
-  - Not run: the Podman musl and Void builds (make test-distros) and
-    the display suites. The B7 change uses only tam_monotonic_ms, which
-    is already in the core.
 
 
 ROLLBACK

@@ -237,9 +237,9 @@ STATE
 
 NEXT
 
-  1. PH07 / P07 0.20.8 is done in dev (W37); it waits for Fred's
-     Test word. Not yet run on it: make test-distros (Podman musl and
-     Void) and the display suites.
+  1. PH07 / P07 0.20.8 is done in dev (W37), including make
+     test-distros and the display suites; it waits for Fred's Test
+     word.
   2. P08: libtam-render steps and wraps by grapheme cluster in
      src/render/layout.c and render.c (the consumers are done in W36).
   3. P01/P05 follow-ups are done (W36): tam-open was already on libtam,

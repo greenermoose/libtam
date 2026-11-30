@@ -116,7 +116,7 @@ settling before the 1.0.0 freeze.
 - **Fix:** map 0x1C-0x1F to `b + 0x40` and drop the `|` special case in
   parse and format. tam-clam's test (`tests/test_edit.c:145`) expects
   `|` for Ctrl+\, so the change must land with a tam-clam update.
-- **Status:** open
+- **Status:** fixed in 0.20.6, with tam-clam 0.4.4
 
 ### 7. A partial escape sequence is never flushed (low)
 
@@ -126,7 +126,7 @@ settling before the 1.0.0 freeze.
   into the sequence: Alt+[ then `A` reads as Up.
 - **Fix:** on timeout, release any incomplete sequence as Alt+second
   byte (or ESC) and the rest as text.
-- **Status:** open
+- **Status:** fixed in 0.20.6 (released one event per call)
 
 ### 8. Modified F1-F4 are dropped (low)
 
@@ -134,7 +134,7 @@ settling before the 1.0.0 freeze.
 - **What:** xterm sends Ctrl+F1 as `CSI 1;5P` (and Q, R, S for F2-F4).
   csi_event has no P, Q, R or S final, so these keys are discarded.
 - **Fix:** handle finals P, Q, R and S in csi_event, with modifiers.
-- **Status:** open
+- **Status:** fixed in 0.20.6
 
 ### 9. Logging writes INFO and DEBUG to stdout (low)
 

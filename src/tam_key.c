@@ -61,9 +61,13 @@ static int byte_event(unsigned char b, unsigned mods, tam_key_event_t *ev)
     }
 
     if (b < 0x20) {
+        /* Ctrl+Space is NUL, Ctrl+a..z are 0x01-0x1A, and Ctrl with
+         * \ ] ^ _ are 0x1C-0x1F (0x1B is ESC). */
         ev->type = TAM_KEY_CHAR;
         ev->mods = mods | TAM_MOD_CTRL;
-        ev->codepoint = b == 0 ? (uint32_t)' ' : (uint32_t)('a' + (b - 1));
+        ev->codepoint = b == 0     ? (uint32_t)' '
+                        : b <= 0x1A ? (uint32_t)('a' + (b - 1))
+                                    : (uint32_t)b + 0x40;
         return 1;
     }
 
@@ -161,6 +165,11 @@ static int csi_event(const unsigned char *params_bytes, size_t params_len,
     case 'D': ev->type = TAM_KEY_LEFT; return 1;
     case 'H': ev->type = TAM_KEY_HOME; return 1;
     case 'F': ev->type = TAM_KEY_END; return 1;
+    /* xterm sends modified F1-F4 as CSI 1;<mods> P, Q, R or S. */
+    case 'P': ev->type = TAM_KEY_F1; return 1;
+    case 'Q': ev->type = TAM_KEY_F2; return 1;
+    case 'R': ev->type = TAM_KEY_F3; return 1;
+    case 'S': ev->type = TAM_KEY_F4; return 1;
     case 'Z':
         ev->type = TAM_KEY_TAB;
         ev->mods = mods | TAM_MOD_SHIFT;
@@ -386,14 +395,28 @@ int tam_key_timeout(tam_key_parser_t *p, tam_key_event_t *ev)
     memset(ev, 0, sizeof(*ev));
     /* In a paste a pending ESC may start the end marker; keep waiting. */
     if (p->in_paste) return 0;
-    if (p->len == 1 && p->buf[0] == 0x1B) {
-        ev->type = TAM_KEY_ESC;
-        ev->codepoint = 0;
-        ev->mods = 0;
-        consume(p, 1);
+    int r = tam_key_next(p, ev);
+    if (r != 0 || p->len == 0) return r > 0 ? 1 : 0;
+
+    /* The head is incomplete and nothing more came: release it. */
+    memset(ev, 0, sizeof(*ev));
+    if (p->buf[0] == 0x1B) {
+        if (p->len >= 2 && (p->buf[1] == '[' || p->buf[1] == 'O')) {
+            /* Alt+[ or Alt+O; what followed decodes as text. */
+            ev->type = TAM_KEY_CHAR;
+            ev->codepoint = p->buf[1];
+            ev->mods = TAM_MOD_ALT;
+            consume(p, 2);
+        } else {
+            ev->type = TAM_KEY_ESC; /* a lone ESC, or ESC + partial UTF-8 */
+            consume(p, 1);
+        }
         return 1;
     }
-    return 0;
+    ev->type = TAM_KEY_CHAR; /* a UTF-8 sequence cut short */
+    ev->codepoint = 0xFFFD;
+    consume(p, 1);
+    return 1;
 }
 
 /* ---- Key names ---------------------------------------------------------- */
@@ -502,7 +525,6 @@ bool tam_key_name_parse(const char *name, tam_key_event_t *ev)
                 else if (at != NULL && cp != 0) cp = (unsigned char)us_shifted[at - us_plain];
                 mods &= ~(unsigned)TAM_MOD_SHIFT;
             }
-            if ((mods & TAM_MOD_CTRL) && cp == '\\') cp = '|'; /* 0x1C */
         } else if (mods & TAM_MOD_SHIFT) {
             at = strchr(us_plain, (int)cp);
             if (cp >= 'a' && cp <= 'z') cp = cp - 'a' + 'A';
@@ -532,8 +554,6 @@ size_t tam_key_name_format(const tam_key_event_t *ev, char *buf, size_t size)
             snprintf(name, sizeof name, "%c", (char)cp);
         } else if (cp >= 'a' && cp <= 'z') {
             snprintf(name, sizeof name, "%c", (char)(mods ? cp - 'a' + 'A' : cp));
-        } else if ((mods & TAM_MOD_CTRL) && cp == '|') {
-            snprintf(name, sizeof name, "\\");
         } else if (cp > 0x20 && cp < 0x7F) {
             snprintf(name, sizeof name, "%c", (char)cp);
         } else {

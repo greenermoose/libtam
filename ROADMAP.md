@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.20.5` (branch `dev`)
-- **Progress:** 6 of 8 phases done; PH07 in progress (`0.20.5` done, `0.20.6` next)
+- **Current version:** `0.20.6` (branch `dev`)
+- **Progress:** 6 of 8 phases done; PH07 in progress (`0.20.6` done, `0.20.7` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -22,7 +22,7 @@ Linux.
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Done (2026-11-29) |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Done (2026-11-29) |
-| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.20.5` done) |
+| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.20.6` done) |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
 ## Decided
@@ -130,7 +130,7 @@ Linux.
 | **0.20.3** | Review R4 renderer fixes: bounded nesting (B5), linear-time HTML, Markdown and Mermaid (B4), HTML tables (B6), renderer fuzz targets | Done (2026-11-29) |
 | **0.20.4** | Logging on stderr with journal priorities, single-write lines, `NO_COLOR` and preserved `errno` | Done (2026-11-29) |
 | **0.20.5** | Review R4 portal fixes: private D-Bus connection, answers only from the portal, no pick without paths, `Request.Close` on timeout | Done (2026-11-29) |
-| **0.20.6** | Review R4 `tam_key` fixes: Ctrl with `\ ] ^ _`, partial escape sequences on timeout, modified F1-F4 (with tam-clam 0.4.4) | Planned |
+| **0.20.6** | Review R4 `tam_key` fixes: Ctrl with `\ ] ^ _`, partial escape sequences on timeout, modified F1-F4 (with tam-clam 0.4.4) | Done (2026-11-29) |
 | **0.20.7** | Review R4 smaller gaps: ASCII `tam_ini` spaces, tree removal and lock waits, walk races, subnormal doubles, C1 in pager footers, canonical base64, close-on-exec spools, `errno` on bad arguments, fuzz targets | Planned |
 | **0.20.8** | `man3` reference pages and examples for all public modules and archives | Planned |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |

@@ -108,8 +108,12 @@ int tam_key_feed(tam_key_parser_t *p, const void *data, size_t len);
  * consumed and decoding continues. */
 int tam_key_next(tam_key_parser_t *p, tam_key_event_t *ev);
 
-/* After an escape timeout, turn a pending lone ESC into TAM_KEY_ESC. Returns
- * 1 when it produced an event, 0 otherwise. */
+/* After an escape timeout (no byte for about 50 ms), release what is
+ * pending, one event per call: a lone ESC is TAM_KEY_ESC; ESC [ or ESC O
+ * that never finished is Alt+[ or Alt+O, and the bytes after it decode as
+ * text; a cut-short UTF-8 sequence is U+FFFD. Returns 1 with an event, 0
+ * when nothing is pending or a bracketed paste is open. Call it in a loop
+ * to drain the parser, or once and let tam_key_next decode the rest. */
 int tam_key_timeout(tam_key_parser_t *p, tam_key_event_t *ev);
 
 /* Bytes still buffered, normally zero after decoding. */

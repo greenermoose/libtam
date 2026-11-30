@@ -107,6 +107,15 @@ static void test_keys(void)
     check_key(&p, TAM_KEY_CHAR, 'a', TAM_MOD_CTRL, "Ctrl-A");
     check_key(&p, TAM_KEY_CHAR, 'z', TAM_MOD_CTRL, "Ctrl-Z");
 
+    /* 0x1C-0x1F are Ctrl with \ ] ^ _, and Alt+Ctrl alike. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1c\x1d\x1e\x1f\x1b\x1d", 6) == 6);
+    check_key(&p, TAM_KEY_CHAR, '\\', TAM_MOD_CTRL, "Ctrl-backslash");
+    check_key(&p, TAM_KEY_CHAR, ']', TAM_MOD_CTRL, "Ctrl-]");
+    check_key(&p, TAM_KEY_CHAR, '^', TAM_MOD_CTRL, "Ctrl-^");
+    check_key(&p, TAM_KEY_CHAR, '_', TAM_MOD_CTRL, "Ctrl-_");
+    check_key(&p, TAM_KEY_CHAR, ']', TAM_MOD_CTRL | TAM_MOD_ALT, "Alt-Ctrl-]");
+
     /* Arrows may arrive split across reads. */
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1b", 1) == (int)(1));
@@ -148,6 +157,14 @@ static void test_keys(void)
     check_key(&p, TAM_KEY_UP, 0, 0, "SS3 up");
     check_key(&p, TAM_KEY_F1, 0, 0, "SS3 F1");
 
+    /* xterm's modified F1-F4. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1b[1;5P\x1b[1;2Q\x1b[1;3R\x1b[1;6S", 24) == 24);
+    check_key(&p, TAM_KEY_F1, 0, TAM_MOD_CTRL, "Ctrl-F1");
+    check_key(&p, TAM_KEY_F2, 0, TAM_MOD_SHIFT, "Shift-F2");
+    check_key(&p, TAM_KEY_F3, 0, TAM_MOD_ALT, "Alt-F3");
+    check_key(&p, TAM_KEY_F4, 0, TAM_MOD_CTRL | TAM_MOD_SHIFT, "Ctrl-Shift-F4");
+
     /* Alt-prefixed text. */
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1b" "b", 2) == (int)(2));
@@ -165,6 +182,39 @@ static void test_keys(void)
     assert(tam_key_next(&p, &ev) == 0);
     assert(tam_key_timeout(&p, &ev) == 1);
     assert(ev.type == TAM_KEY_ESC);
+    assert(tam_key_timeout(&p, &ev) == 0 && tam_key_pending(&p) == 0);
+
+    /* An escape sequence that never finished is released on timeout, so
+     * Alt+[ then A is not read as Up. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1b[", 2) == 2);
+    assert(tam_key_next(&p, &ev) == 0);
+    assert(tam_key_timeout(&p, &ev) == 1);
+    assert(ev.type == TAM_KEY_CHAR && ev.codepoint == '[' && ev.mods == TAM_MOD_ALT);
+    assert(tam_key_feed(&p, "A", 1) == 1);
+    check_key(&p, TAM_KEY_CHAR, 'A', 0, "A after Alt-[");
+
+    /* The parameters of a cut-off CSI come out as text, one per call. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1b[1;5", 5) == 5);
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == '[' && ev.mods == TAM_MOD_ALT);
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == '1' && ev.mods == 0);
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == ';');
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == '5');
+    assert(tam_key_timeout(&p, &ev) == 0 && tam_key_pending(&p) == 0);
+
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1bO", 2) == 2);
+    assert(tam_key_timeout(&p, &ev) == 1);
+    assert(ev.type == TAM_KEY_CHAR && ev.codepoint == 'O' && ev.mods == TAM_MOD_ALT);
+
+    /* ESC before a cut-short UTF-8 character, and that character alone. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1b\xc3", 2) == 2);
+    assert(tam_key_next(&p, &ev) == 0);
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.type == TAM_KEY_ESC);
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.type == TAM_KEY_CHAR && ev.codepoint == 0xFFFD);
+    assert(tam_key_pending(&p) == 0);
 
     /* Unknown sequences are consumed without wedging the stream. */
     tam_key_init(&p);
@@ -562,6 +612,12 @@ static void test_key_names(void)
     check_name("Shift+1", "!", "!");
     check_name("Alt+Shift+1", "\x1b!", "Alt+!");
     check_name("Ctrl+\\", "\x1c", "Ctrl+\\");
+    check_name("Ctrl+]", "\x1d", "Ctrl+]");
+    check_name("Ctrl+^", "\x1e", "Ctrl+^");
+    check_name("Ctrl+_", "\x1f", "Ctrl+_");
+    check_name("Alt+Ctrl+]", "\x1b\x1d", "Ctrl+Alt+]");
+    check_name("Ctrl+F1", "\x1b[1;5P", "Ctrl+F1");
+    check_name("Shift+F4", "\x1b[1;2S", "Shift+F4");
     check_name("Ctrl+Space", NULL, "Ctrl+Space"); /* NUL, which strlen cannot pass */
     check_name("Space", " ", "Space");
     check_name("F5", "\x1b[15~", "F5");

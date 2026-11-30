@@ -96,7 +96,9 @@ static void fuzz_key(const uint8_t *data, size_t len) {
         }
     }
     while (tam_key_next(&p, &ev) == 1) {}
-    (void)tam_key_timeout(&p, &ev);
+    /* Timeouts release everything pending, outside a paste. */
+    for (int i = 0; i <= TAM_KEY_BUF_SIZE && tam_key_timeout(&p, &ev) == 1; i++) {}
+    assert(tam_key_pending(&p) == 0 || p.in_paste);
 }
 
 static void fuzz_b64(const uint8_t *data, size_t len) {

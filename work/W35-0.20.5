@@ -45,6 +45,33 @@ DONE
     already skipped NULL paths.
 
 
+  0.20.6, key decoding (findings 6-8), with tam-clam 0.4.4:
+  - byte_event maps 0x1C-0x1F to b + 0x40 (\ ] ^ _); the '|' special
+    cases in tam_key_name_parse and tam_key_name_format are gone, so
+    Ctrl+], Ctrl+^ and Ctrl+_ bindings now match a key press and
+    Ctrl+_ formats as "Ctrl+_" (was "Ctrl+U+007F").
+  - csi_event handles finals P, Q, R and S with modifiers.
+  - tam_key_timeout first tries tam_key_next, then releases the
+    incomplete head: a lone ESC, Alt+[ or Alt+O for a cut-off CSI or
+    SS3 (the parameter bytes after it decode as text), ESC before a
+    partial UTF-8 character, or U+FFFD for a partial character alone.
+    One event per call, so the loop callers (tam-edit, tam-file) drain
+    the parser and the single-call callers (tam-clam, tam-knox,
+    tam-view) get the rest from tam_key_next or discard it as before.
+  - tests/test_terminal.c covers the four Ctrl bytes, Alt+Ctrl+], key
+    names for them and for Ctrl+F1 and Shift+F4, modified F1-F4, and
+    each timeout release. The 0.20.5 decoder fails them (Ctrl+\ came
+    back as U+007C). The key fuzz target now drains with timeouts and
+    checks nothing stays pending outside a paste; three seeds added.
+  - tam-clam 0.4.4 (its W33): tests/test_edit.c expects '\\' for
+    Ctrl+\, and the editor's timeout branch cancels only on a lone Esc,
+    since a released Alt+[ must not close an overlay. Its make test and
+    make sanitize pass against the installed 0.20.6; the installed shell
+    was not changed.
+  - make test passes. tam-edit, tam-file, tam-knox and tam-view pass
+    their tests against the installed 0.20.6.
+
+
 FAILED
 
   (none yet)

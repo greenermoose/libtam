@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.5` done 2026-11-29; `0.20.6` next)
+- **Status:** in progress (`0.20.6` done 2026-11-29; `0.20.7` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -79,8 +79,14 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     `Request.Close` (R4 finding 5).
   - `tests/test_tam_portal.c --bus` runs against a fake portal on a
     private bus (`tests/portal-bus.sh`, `dbus-run-session`).
-- **0.20.6: Review R4 `tam_key` fixes** (R4 findings 6-8, with tam-clam
-  0.4.4)
+- **0.20.6: Review R4 `tam_key` fixes** — **Done (2026-11-29, W35)**
+  - Bytes 0x1C-0x1F decode as Ctrl with `\ ] ^ _` (they gave `| } ~`
+    and DEL); key names parse and format them as written (R4 finding 6).
+    tam-clam 0.4.4 lands with it.
+  - `tam_key_timeout` releases whatever is pending, one event per call:
+    a cut-off `ESC [` or `ESC O` is Alt+`[` or Alt+`O` and what follows
+    is text, so Alt+[ then A no longer reads as Up (R4 finding 7).
+  - xterm's modified F1-F4 (`CSI 1;<mods> P`-`S`) decode (R4 finding 8).
 - **0.20.7: Review R4 smaller gaps** (R4 finding 10)
 - **0.20.8: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each

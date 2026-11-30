@@ -241,7 +241,14 @@ static void test_keys(void)
         }
     }
     assert(seen == (int)sizeof many);
-    assert(tam_key_feed(NULL, "x", 1) == -1);
+    errno = 0;
+    assert(tam_key_feed(NULL, "x", 1) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_key_next(NULL, &(tam_key_event_t){0}) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_tty_open(NULL, 0, 1) == -1 && errno == EINVAL);
+    errno = 0;
+    assert(tam_tty_raw(NULL, true) == -1 && errno == EINVAL);
 
     /* An unfinished escape sequence that fills the buffer still yields an
      * event, so a feed loop cannot wedge. */
@@ -382,6 +389,12 @@ static void test_pager_primitives(void)
     tam_pager_format_footer(buf, sizeof buf, 72, &f);
     assert(strstr(buf, "-> https://tamlinux.org") != NULL);
     assert(strcmp(buf + strlen(buf) - 6, "v0.4.0") == 0);
+
+    /* C1 controls (UTF-8 U+0080-U+009F, such as CSI U+009B) are replaced
+     * like C0; other UTF-8 is kept. */
+    tam_pager_footer_t c1 = {.label = "a\xc2\x9b" "2J\xc3\xa9\xc2\x85", .version = "1"};
+    tam_pager_format_footer(buf, sizeof buf, 40, &c1);
+    assert(strstr(buf, "a?2J\xc3\xa9?") != NULL && strstr(buf, "\xc2\x9b") == NULL);
 
     /* Narrow terminal keeps line numbers and version visible. */
     f.link_hint = NULL;

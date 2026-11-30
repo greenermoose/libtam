@@ -176,6 +176,15 @@ int tam_fs_remove_tree(int dirfd, const char *name) {
     }
     int fd = openat(dirfd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return -1;
+    struct stat fst;
+    int why = 0;
+    if (fstat(fd, &fst) != 0) why = errno;
+    else if (fst.st_dev != st.st_dev || fst.st_ino != st.st_ino) why = ESTALE; /* replaced meanwhile */
+    if (why) {
+        close(fd);
+        errno = why;
+        return -1;
+    }
     int r = remove_contents(fd, st.st_dev, 1);
     int saved = errno;
     close(fd);
@@ -194,12 +203,22 @@ int tam_fs_lock(const char *path, int timeout_ms) {
     int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return -1;
     int64_t deadline = tam_monotonic_ms() + (timeout_ms > 0 ? timeout_ms : 0);
+    /* Poll with a growing pause (5 ms doubling to 250 ms), so a long wait
+     * wakes about four times a second, never past the deadline. */
+    int64_t pause_ms = 5;
     for (;;) {
         if (flock(fd, LOCK_EX | LOCK_NB) == 0) return fd;
-        if (errno == EINTR) continue;
-        if (errno != EWOULDBLOCK || tam_monotonic_ms() >= deadline) break;
-        struct timespec pause = {0, 50 * 1000000L};
+        int err = errno;
+        if (err == EINTR) continue;
+        int64_t now = tam_monotonic_ms();
+        if (err != EWOULDBLOCK || now >= deadline) {
+            errno = err;
+            break;
+        }
+        int64_t wait = pause_ms < deadline - now ? pause_ms : deadline - now;
+        struct timespec pause = {(time_t)(wait / 1000), (long)(wait % 1000) * 1000000L};
         nanosleep(&pause, NULL);
+        if (pause_ms < 250) pause_ms = pause_ms * 2 > 250 ? 250 : pause_ms * 2;
     }
     int saved = errno;
     close(fd);

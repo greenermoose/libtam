@@ -40,9 +40,10 @@ int tam_parse_u64(const char *s, size_t len, int base, unsigned flags,
  * "C" locale via POSIX newlocale/uselocale). Accepts optional leading '+' or
  * '-' and optional decimal exponent [eE][+-]?[0-9]+. Rejects whitespace,
  * hex floats, NaN, Inf/Infinity, and trailing garbage with EINVAL; rejects
- * overflow or underflow with ERANGE (or ENOMEM for very long inputs if
- * temporary allocation fails). Returns 0 on success, or -1 with errno set
- * and `*out` untouched on failure. */
+ * overflow, and underflow to zero (1e-400), with ERANGE, while a subnormal
+ * result such as 4.9e-324 parses; ENOMEM for very long inputs if temporary
+ * allocation fails. Returns 0 on success, or -1 with errno set and `*out`
+ * untouched on failure. */
 int tam_parse_f64(const char *s, size_t len, unsigned flags, double *out);
 
 /* Parse a boolean from explicit bytes `(s, len)` using ASCII

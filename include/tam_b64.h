@@ -20,8 +20,10 @@ size_t tam_b64_encode(const void *data, size_t len, char *out);
 
 /* Decode `len` characters into a buffer the caller frees, NUL-terminated
  * for convenience; `*out_len` gets the byte count. Padding may be left off.
- * NULL with errno EINVAL for any other character or a length that no
- * encoding has, or ENOMEM. */
+ * NULL with errno EINVAL for any other character, a length that no
+ * encoding has, or non-zero unused bits in the last character (only the
+ * canonical encoding is read: "QQ==" is accepted, "QR==" is not), or
+ * ENOMEM. */
 unsigned char *tam_b64_decode(const char *s, size_t len, size_t *out_len);
 
 #ifdef __cplusplus

@@ -3,6 +3,7 @@
 #include "tam_uni.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +31,10 @@ size_t tam_key_pending(const tam_key_parser_t *p)
 
 int tam_key_feed(tam_key_parser_t *p, const void *data, size_t len)
 {
-    if (p == NULL || (data == NULL && len > 0)) return -1;
+    if (p == NULL || (data == NULL && len > 0)) {
+        errno = EINVAL;
+        return -1;
+    }
     size_t room = sizeof(p->buf) - p->len;
     if (len > room) len = room;
     if (len > 0) memcpy(p->buf + p->len, data, len);
@@ -356,7 +360,10 @@ static int escape_event(tam_key_parser_t *p, tam_key_event_t *ev)
 
 int tam_key_next(tam_key_parser_t *p, tam_key_event_t *ev)
 {
-    if (p == NULL || ev == NULL) return -1;
+    if (p == NULL || ev == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     memset(ev, 0, sizeof(*ev));
 
     for (;;) {

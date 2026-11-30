@@ -183,11 +183,17 @@ static void uninstall_restore(const tam_tty_t *t)
 
 int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     memset(t, 0, sizeof(*t));
     t->winch_fd = -1;
 
-    if (in_fd < 0 || out_fd < 0) return -1;
+    if (in_fd < 0 || out_fd < 0) {
+        errno = EINVAL;
+        return -1;
+    }
 
     t->in_fd = in_fd;
     t->out_fd = out_fd;
@@ -203,7 +209,10 @@ int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd)
 static int set_flag(tam_tty_t *t, bool *field, bool enable,
                     const char *on, const char *off)
 {
-    if (t == NULL || field == NULL) return -1;
+    if (t == NULL || field == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (*field == enable) return 0;
     const char *seq = enable ? on : off;
     if (seq != NULL && t->interactive) {
@@ -218,7 +227,10 @@ enum { MODE_COOKED, MODE_RAW, MODE_CBREAK };
 
 static int set_mode(tam_tty_t *t, int mode)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     int now = t->raw ? MODE_RAW : t->cbreak ? MODE_CBREAK : MODE_COOKED;
     if (!t->interactive) {
         t->raw = mode == MODE_RAW;
@@ -259,14 +271,20 @@ static int set_mode(tam_tty_t *t, int mode)
 
 int tam_tty_raw(tam_tty_t *t, bool enable)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (!enable && !t->raw) return 0;
     return set_mode(t, enable ? MODE_RAW : MODE_COOKED);
 }
 
 int tam_tty_cbreak(tam_tty_t *t, bool enable)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (!enable && !t->cbreak) return 0;
     return set_mode(t, enable ? MODE_CBREAK : MODE_COOKED);
 }
@@ -295,7 +313,10 @@ int tam_tty_paste(tam_tty_t *t, bool enable)
 
 int tam_tty_size(tam_tty_t *t, int *rows, int *cols)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
 
     int r = t->rows > 0 ? t->rows : 24;
     int c = t->cols > 0 ? t->cols : 80;
@@ -316,7 +337,10 @@ int tam_tty_size(tam_tty_t *t, int *rows, int *cols)
 
 int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms)
 {
-    if (t == NULL || buf == NULL || cap == 0) return -1;
+    if (t == NULL || buf == NULL || cap == 0) {
+        errno = EINVAL;
+        return -1;
+    }
 
     if (!t->interactive) {
         ssize_t n = read(t->in_fd, buf, cap);
@@ -401,7 +425,10 @@ enum {
 
 int tam_tty_suspend(tam_tty_t *t)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (t->suspended) return 0;
     unsigned m = 0;
     if (t->raw) m |= RESUME_RAW;
@@ -423,7 +450,10 @@ int tam_tty_suspend(tam_tty_t *t)
 
 int tam_tty_resume(tam_tty_t *t)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (!t->suspended) return 0;
     unsigned m = t->resume_modes;
     int rc = 0;
@@ -441,7 +471,10 @@ int tam_tty_resume(tam_tty_t *t)
 
 int tam_tty_job_stop(tam_tty_t *t)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (tam_tty_suspend(t) < 0) return -1;
     struct sigaction dfl, old;
     memset(&dfl, 0, sizeof(dfl));
@@ -507,14 +540,20 @@ int tam_tty_osc52_copy(tam_tty_t *t, const void *data, size_t len)
 
 int tam_tty_frame_begin(tam_tty_t *t)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (!t->sync_output || !t->interactive) return 0;
     return tam_tty_write(t, "\x1b[?2026h", 8);
 }
 
 int tam_tty_frame_end(tam_tty_t *t)
 {
-    if (t == NULL) return -1;
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     if (!t->sync_output || !t->interactive) return 0;
     return tam_tty_write(t, "\x1b[?2026l", 8);
 }

@@ -326,6 +326,10 @@ static void test_xdg(void)
 
     /* tam_xdg_path still builds <base>/tamlinux/<command>/<leaf>. */
     unsetenv("XDG_STATE_HOME");
+    errno = 0;
+    assert(tam_xdg_path(TAM_XDG_STATE, "a/b", NULL, false) == NULL && errno == EINVAL);
+    errno = 0;
+    assert(tam_xdg_search(TAM_XDG_DATA, NULL, NULL) == -1 && errno == EINVAL);
     char *p = tam_xdg_path(TAM_XDG_STATE, "demo", "f", true);
     assert(p && strcmp(p, at(".local/state/tamlinux/demo/f")) == 0);
     free(p);
@@ -517,6 +521,16 @@ static void test_b64(void)
     assert(tam_b64_decode("Zm9v!", 5, &len) == NULL && errno == EINVAL);
     assert(tam_b64_decode("Z", 1, &len) == NULL && errno == EINVAL);
     assert(tam_b64_decode("Zg=", 3, &len) == NULL && errno == EINVAL);
+    /* Only the canonical encoding: unused trailing bits must be zero. */
+    unsigned char *qq = tam_b64_decode("QQ==", 4, &len);
+    assert(qq && len == 1 && qq[0] == 'A');
+    free(qq);
+    assert(tam_b64_decode("QR==", 4, &len) == NULL && errno == EINVAL);
+    assert(tam_b64_decode("QR", 2, &len) == NULL && errno == EINVAL);
+    assert(tam_b64_decode("QUJ=", 4, &len) == NULL && errno == EINVAL);
+    unsigned char *qui = tam_b64_decode("QUI=", 4, &len);
+    assert(qui && len == 2 && memcmp(qui, "AB", 2) == 0);
+    free(qui);
     printf("  [PASS] test_b64\n");
 }
 

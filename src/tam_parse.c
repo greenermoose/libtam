@@ -221,7 +221,9 @@ int tam_parse_f64(const char *s, size_t len, unsigned flags, double *out) {
         err = EINVAL;
         goto cleanup;
     }
-    if (strtod_err == ERANGE || !isfinite(val)) {
+    /* glibc and musl set ERANGE for a subnormal result too; that is a
+     * valid double, so only overflow and underflow to zero fail. */
+    if (!isfinite(val) || (strtod_err == ERANGE && val == 0.0)) {
         err = ERANGE;
         goto cleanup;
     }

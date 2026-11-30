@@ -82,6 +82,13 @@ unsigned char *tam_b64_decode(const char *s, size_t len, size_t *out_len)
             acc &= (1u << bits) - 1;
         }
     }
+    if (acc != 0) {
+        /* Non-zero leftover bits: not the canonical encoding (RFC 4648
+         * section 3.5), so "QR==" is refused rather than read as "QQ==". */
+        free(out);
+        errno = EINVAL;
+        return NULL;
+    }
     out[o] = '\0';
     if (out_len != NULL) *out_len = o;
     return out;

@@ -209,6 +209,11 @@ static void test_f64(void) {
     expect_f64_err("1e309", 5, TAM_PARSE_NONE, ERANGE);
     expect_f64_err("-1e309", 6, TAM_PARSE_NONE, ERANGE);
     expect_f64_err("1e-9999", 7, TAM_PARSE_NONE, ERANGE);
+    expect_f64_err("1e-400", 6, TAM_PARSE_NONE, ERANGE); /* underflows to zero */
+    /* Subnormal results are valid doubles (strtod still sets ERANGE). */
+    expect_f64_ok("4.9e-324", 8, TAM_PARSE_NONE, 4.9e-324);
+    expect_f64_ok("-1e-310", 7, TAM_PARSE_NONE, -1e-310);
+    expect_f64_ok("2.2250738585072014e-308", 23, TAM_PARSE_NONE, 2.2250738585072014e-308);
 
     /* Syntax rejections */
     double dummy = 0.0;

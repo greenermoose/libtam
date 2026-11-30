@@ -1,12 +1,17 @@
 #include "tam.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
-#include <ctype.h>
+
+/* The ASCII spaces, whatever the locale says. */
+static bool is_space(unsigned char c) {
+    return c == ' ' || (c >= '\t' && c <= '\r');
+}
 
 static char *rskip(char *s) {
     char *end = s + strlen(s);
-    while (end > s && isspace((unsigned char)(*(end - 1)))) {
+    while (end > s && is_space((unsigned char)*(end - 1))) {
         end--;
     }
     *end = '\0';
@@ -14,14 +19,17 @@ static char *rskip(char *s) {
 }
 
 static char *lskip(const char *s) {
-    while (*s && isspace((unsigned char)(*s))) {
+    while (*s && is_space((unsigned char)*s)) {
         s++;
     }
     return (char *)s;
 }
 
 int tam_ini_parse_string(const char *string, tam_ini_handler_t handler, void *user) {
-    if (!string || !handler) return -1;
+    if (!string || !handler) {
+        errno = EINVAL;
+        return -1;
+    }
 
     char *copy = strdup(string);
     if (!copy) return -1;

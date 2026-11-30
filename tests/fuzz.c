@@ -13,6 +13,7 @@
  */
 #include "tam.h"
 #include "tam_key.h"
+#include "tam_pager.h"
 #include "tam_render.h"
 #include "tam_uni.h"
 #include <assert.h>
@@ -116,10 +117,49 @@ static void fuzz_b64(const uint8_t *data, size_t len) {
         assert(rt != NULL);
         assert(rt_len == out_len);
         if (out_len > 0) assert(memcmp(rt, dec, out_len) == 0);
+        /* Only the canonical encoding decodes: the input, padding aside,
+         * is exactly what encoding gives back. */
+        size_t in_n = len, enc_n = got;
+        while (in_n > 0 && data[in_n - 1] == '=') in_n--;
+        while (enc_n > 0 && enc[enc_n - 1] == '=') enc_n--;
+        assert(in_n == enc_n && memcmp(enc, data, in_n) == 0);
         free(rt);
         free(enc);
         free(dec);
     }
+}
+
+/* tam_uri_resolve_local: "base\nhref"; the first byte picks small output
+ * buffers so truncation is exercised. */
+static void fuzz_uri(const uint8_t *data, size_t len) {
+    if (len == 0) return;
+    size_t path_cap = 1 + data[0] % 64, frag_cap = 1 + (data[0] >> 2) % 32;
+    if (data[0] & 0x80) path_cap = 4096;
+    data++;
+    len--;
+    char base[512] = "", href[1024] = "";
+    const uint8_t *nl = memchr(data, '\n', len);
+    size_t blen = nl ? (size_t)(nl - data) : 0;
+    if (blen >= sizeof base) blen = sizeof base - 1;
+    memcpy(base, data, blen);
+    base[strnlen(base, blen)] = '\0';
+    const uint8_t *h = nl ? nl + 1 : data;
+    size_t hlen = len - (size_t)(h - data);
+    if (hlen >= sizeof href) hlen = sizeof href - 1;
+    memcpy(href, h, hlen);
+    href[strnlen(href, hlen)] = '\0';
+
+    char path[4096], frag[32];
+    memset(path, 'P', sizeof path);
+    memset(frag, 'F', sizeof frag);
+    int r = tam_uri_resolve_local(nl ? base : NULL, href, path, path_cap, frag, frag_cap);
+    if (r == 0) {
+        assert(strnlen(path, path_cap) < path_cap);
+        assert(strnlen(frag, frag_cap) < frag_cap);
+    }
+    /* Nothing is written past either buffer's stated size. */
+    if (path_cap < sizeof path) assert(path[path_cap] == 'P');
+    if (frag_cap < sizeof frag) assert(frag[frag_cap] == 'F');
 }
 
 static void fuzz_parse(const uint8_t *data, size_t len) {
@@ -473,6 +513,7 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "rec") == 0) fuzz_rec((const uint8_t *)buf, len);
         else if (strcmp(t, "key") == 0) fuzz_key((const uint8_t *)buf, len);
         else if (strcmp(t, "b64") == 0) fuzz_b64((const uint8_t *)buf, len);
+        else if (strcmp(t, "uri") == 0) fuzz_uri((const uint8_t *)buf, len);
         else if (strcmp(t, "parse") == 0) fuzz_parse((const uint8_t *)buf, len);
         else if (strcmp(t, "uni") == 0) fuzz_uni((const uint8_t *)buf, len);
         else if (strcmp(t, "json") == 0) fuzz_json((const uint8_t *)buf, len);
@@ -494,6 +535,7 @@ int main(int argc, char **argv) {
     run_target("rec", fuzz_rec, rounds);
     run_target("key", fuzz_key, rounds);
     run_target("b64", fuzz_b64, rounds);
+    run_target("uri", fuzz_uri, rounds);
     run_target("parse", fuzz_parse, rounds);
     run_target("uni", fuzz_uni, rounds);
     run_target("json", fuzz_json, rounds);
@@ -501,7 +543,7 @@ int main(int argc, char **argv) {
     run_target("md", fuzz_md, rounds);
     run_target("html", fuzz_html, rounds);
     run_target("mmd", fuzz_mmd, rounds);
-    printf("fuzz: passed (%zu rounds x 11 targets, seed=0x%llx)\n",
+    printf("fuzz: passed (%zu rounds x 12 targets, seed=0x%llx)\n",
            rounds, (unsigned long long)DEFAULT_SEED);
     return 0;
 }

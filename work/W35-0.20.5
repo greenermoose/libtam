@@ -72,6 +72,60 @@ DONE
     their tests against the installed 0.20.6.
 
 
+  0.20.7, the smaller gaps (finding 10):
+  - src/tam_ini.c trims the ASCII spaces (space, \t-\r) instead of
+    isspace(), which follows the locale.
+  - tam_fs_remove_tree fstats the opened top directory and refuses with
+    ESTALE when it is not the one it lstat'ed, as it already did for
+    children.
+  - tam_fs_lock waits with a pause that doubles from 5 ms to 250 ms and
+    never sleeps past the deadline: about 4 wake-ups a second in a long
+    wait instead of 20.
+  - tam_fs_walk skips an entry that is gone by the time it is stat'ed
+    (Fred's choice); include/tam.h says so.
+  - tam_parse_f64 accepts a subnormal result (glibc and musl set ERANGE
+    for it) and still refuses overflow and underflow to zero.
+  - The pager footer replaces UTF-8 C1 controls (C2 80-C2 9F) with '?'.
+  - tam_b64_decode refuses non-zero unused bits (Fred's choice).
+  - src/tam_internal.h gains tam__tmpfile: O_TMPFILE | O_CLOEXEC in
+    /tmp, falling back to mkostemp(O_CLOEXEC) and unlink. The two
+    renderer spools use it, so neither is ever open without
+    FD_CLOEXEC. The render objects now depend on tam_internal.h in the
+    Makefile.
+  - EINVAL on bad arguments in tam_tty_* (13 checks), tam_key_feed,
+    tam_key_next, tam_xdg_path, tam_xdg_search, tam_rec_cat (every
+    refusal) and tam_ini_parse_string; tam.h says so for tam_rec_cat.
+  - tests/fuzz.c: a uri target for tam_uri_resolve_local (small output
+    buffers, nothing written past them) with four seeds, and the b64
+    target checks that only the canonical encoding decodes.
+    tests/test_tam_portal.c checks tam_portal_uri_to_path on 20,000
+    seeded random URIs; the fuzz binary stays libc-only.
+  - Tests in test_parse, test_primitives, test_tam, test_tam_files,
+    test_terminal and test_render. Against 0.20.6 the parse, b64,
+    footer, walk and errno checks fail. Two cannot fail there: the
+    ini NBSP check (the C locale's isspace() is ASCII already; the bug
+    needs a Latin-1 locale) and the spool FD_CLOEXEC check (0.20.6 set
+    the flag right after opening, so only the window was wrong).
+    tam_fs_remove_tree's new check has no test: it needs a directory
+    swapped between lstat and open.
+  - make test, test-musl and test-distros pass, 139 OOM points on every
+    platform. tam-last (OSC 52 base64), tam-view, tam-knox, tam-edit
+    and tam-file pass their tests against the installed 0.20.7.
+
+
 FAILED
 
-  (none yet)
+  - The 0.20.6 commit ran after a record script that stopped partway
+    (a stale match in WHATNOW), so it caught WHATNOW half-edited;
+    bcf7c7c finished it. Shell steps that edit records now end with
+    && before the commit.
+  - The first lock-test draft re-locked after the test's own next
+    step, which then could not take the lock; dropped the extra lock.
+
+
+HANDOFF
+
+  - Review R4 is finished: every finding has a Status line.
+  - Ready for Fred's review and acceptance of 0.20.5-0.20.7 and
+    tam-clam 0.4.4 (tam-clam's installed shell is unchanged).
+  - Next slice: PH07 / P07 0.20.8, man3 reference pages and examples.

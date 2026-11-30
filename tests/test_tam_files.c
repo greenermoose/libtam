@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static char base[4096];
@@ -178,7 +180,8 @@ static void test_records(void) {
     const char *bad4[] = {"f", "tab\tin"};
     const char *bad5[] = {"#f", "x"};
     size_t before = tam_str_len(out);
-    assert(!tam_rec_cat(out, bad1, 3));
+    errno = 0;
+    assert(!tam_rec_cat(out, bad1, 3) && errno == EINVAL);
     assert(!tam_rec_cat(out, bad2, 2));
     assert(!tam_rec_cat(out, bad3, 2));
     assert(!tam_rec_cat(out, bad4, 2));
@@ -212,6 +215,13 @@ static int walk_cb(const tam_walk_entry_t *e, void *user) {
     return TAM_WALK_CONTINUE;
 }
 
+/* Removes "w/a-c" when it reaches "a", before the walk gets to it. */
+static int walk_unlink_cb(const tam_walk_entry_t *e, void *user) {
+    walk_seen_t *w = user;
+    if (strcmp(e->path, "a") == 0) assert(unlinkat(base_fd, "w/a-c", 0) == 0);
+    return walk_cb(e, w);
+}
+
 static void test_walk(void) {
     assert(mkdirat(base_fd, "w", 0755) == 0);
     assert(mkdirat(base_fd, "w/a", 0755) == 0);
@@ -234,6 +244,12 @@ static void test_walk(void) {
     memset(&w, 0, sizeof w);
     w.stop_after = 2;
     assert(tam_fs_walk(root, 0, walk_cb, &w) == -5 && w.seen == 2);
+
+    /* An entry removed after its directory was listed is skipped. */
+    memset(&w, 0, sizeof w);
+    assert(tam_fs_walk(root, 0, walk_unlink_cb, &w) == 0);
+    assert(strcmp(w.order, "d:a:1 f:a/b:2 d:z:1 l:z/link:2 ") == 0);
+    put("w/a-c", "2");
 
     snprintf(root, sizeof root, "%s/missing", base);
     assert(tam_fs_walk(root, 0, walk_cb, &w) == -1 && errno == ENOENT);
@@ -325,9 +341,36 @@ static void test_lock(void) {
     snprintf(path, sizeof path, "%s/lock", base);
     int a = tam_fs_lock(path, 0);
     assert(a >= 0);
+    int64_t t0 = tam_monotonic_ms();
     int b = tam_fs_lock(path, 120);
+    int64_t waited = tam_monotonic_ms() - t0;
     assert(b == -1 && errno == EWOULDBLOCK);
+    assert(waited >= 120 && waited < 120 + 100); /* never far past the deadline */
+
+    /* A lock freed by another process is taken within one backoff step. */
+    int ready[2];
+    assert(pipe(ready) == 0);
     tam_fs_unlock(a);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        int c = tam_fs_lock(path, 0);
+        if (c < 0 || write(ready[1], "x", 1) != 1) _exit(1);
+        struct timespec hold = {0, 400 * 1000000L};
+        nanosleep(&hold, NULL);
+        _exit(0); /* closing the fd frees the lock */
+    }
+    char x;
+    assert(read(ready[0], &x, 1) == 1);
+    t0 = tam_monotonic_ms();
+    b = tam_fs_lock(path, 5000);
+    waited = tam_monotonic_ms() - t0;
+    assert(b >= 0 && waited < 400 + 300);
+    tam_fs_unlock(b);
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    close(ready[0]);
+    close(ready[1]);
     b = tam_fs_lock(path, 0);
     assert(b >= 0);
     tam_fs_unlock(b);

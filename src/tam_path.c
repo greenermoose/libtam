@@ -68,6 +68,7 @@ char *tam_xdg_path(tam_xdg_kind_t kind, const char *command, const char *leaf,
                    bool create) {
     if ((unsigned)kind > TAM_XDG_RUNTIME || !command || command[0] == '\0' ||
         strchr(command, '/') != NULL) {
+        errno = EINVAL;
         return NULL;
     }
     char *base = tam_xdg_base(kind);
@@ -88,7 +89,10 @@ char *tam_xdg_path(tam_xdg_kind_t kind, const char *command, const char *leaf,
 }
 
 int tam_xdg_search(tam_xdg_kind_t kind, tam_xdg_dir_fn fn, void *user) {
-    if (!fn) return -1;
+    if (!fn) {
+        errno = EINVAL;
+        return -1;
+    }
     char *home = tam_xdg_base(kind);
     if (home) {
         int rc = fn(home, user);

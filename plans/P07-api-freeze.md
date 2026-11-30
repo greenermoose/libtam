@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.6` done 2026-11-29; `0.20.7` next)
+- **Status:** in progress (`0.20.7` done 2026-11-29; `0.20.8` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -87,7 +87,19 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     a cut-off `ESC [` or `ESC O` is Alt+`[` or Alt+`O` and what follows
     is text, so Alt+[ then A no longer reads as Up (R4 finding 7).
   - xterm's modified F1-F4 (`CSI 1;<mods> P`-`S`) decode (R4 finding 8).
-- **0.20.7: Review R4 smaller gaps** (R4 finding 10)
+- **0.20.7: Review R4 smaller gaps** — **Done (2026-11-29, W35)**
+  - Decided (Fred, 2026-11-29): `tam_fs_walk` skips an entry removed
+    between listing and stat, and `tam_b64_decode` refuses non-zero
+    unused bits (RFC 4648 section 3.5).
+  - `tam_ini` trims ASCII spaces only; `tam_fs_remove_tree` checks the
+    opened top directory is the one it stat'ed; `tam_fs_lock` backs off
+    from 5 ms to 250 ms; `tam_parse_f64` accepts subnormal results;
+    pager footers replace C1 controls; renderer spools are close-on-exec
+    from the start (`tam__tmpfile`); bad arguments set `EINVAL` in
+    `tam_tty_*`, `tam_key_feed`/`_next`, `tam_xdg_path`/`_search`,
+    `tam_rec_cat` and `tam_ini_parse_string`.
+  - `tests/fuzz.c` gains a uri target (`tam_uri_resolve_local`) and a
+    canonical-encoding check for b64.
 - **0.20.8: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,

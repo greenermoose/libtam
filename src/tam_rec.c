@@ -124,18 +124,21 @@ int tam_rec_parse(const char *text, size_t len, size_t max_fields, int max_forma
 }
 
 tam_str_t tam_rec_cat(tam_str_t s, const char *const fields[], size_t n) {
-    if (!s || !fields || n == 0) return NULL;
+    if (!s || !fields || n == 0) {
+        errno = EINVAL;
+        return NULL;
+    }
     for (size_t i = 0; i < n; i++) {
         const char *f = fields[i];
-        if (!f || !f[0]) return NULL;
+        if (!f || !f[0]) { errno = EINVAL; return NULL; }
         size_t flen = strlen(f);
         for (size_t j = 0; j < flen; j++) {
             unsigned char c = (unsigned char)f[j];
-            if (c < 0x20 || c == 0x7f) return NULL;
-            if (c == ' ' && i + 1 < n) return NULL;
+            if (c < 0x20 || c == 0x7f) { errno = EINVAL; return NULL; }
+            if (c == ' ' && i + 1 < n) { errno = EINVAL; return NULL; }
         }
-        if (f[0] == ' ' || f[flen - 1] == ' ') return NULL;
-        if (i == 0 && f[0] == '#') return NULL; /* would read back as a comment */
+        if (f[0] == ' ' || f[flen - 1] == ' ') { errno = EINVAL; return NULL; }
+        if (i == 0 && f[0] == '#') { errno = EINVAL; return NULL; } /* would read back as a comment */
     }
     size_t total = n; /* separators and the newline */
     for (size_t i = 0; i < n; i++) {

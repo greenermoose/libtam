@@ -75,10 +75,14 @@ static size_t sanitize_text(const char *src, char *out, size_t cap)
     }
     size_t used = 0;
     for (const unsigned char *p = (const unsigned char *)src; *p && used + 1 < cap; p++) {
-        if (*p < 0x20 || *p == 0x7f)
+        if (*p < 0x20 || *p == 0x7f) {
             out[used++] = '?';
-        else
+        } else if (p[0] == 0xC2 && p[1] >= 0x80 && p[1] <= 0x9F) {
+            out[used++] = '?'; /* a C1 control, U+0080-U+009F */
+            p++;
+        } else {
             out[used++] = (char)*p;
+        }
     }
     out[used] = '\0';
     return used;

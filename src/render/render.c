@@ -1,4 +1,5 @@
 #include "render_internal.h"
+#include "../tam_internal.h"
 
 #include <poll.h>
 #include <fcntl.h>
@@ -1142,14 +1143,9 @@ int tam_render_source(struct tam_source *raw, const char *path, int width,
         return -1;
     }
 
-    FILE *fp = tmpfile();
+    FILE *fp = tam__tmpfile();
     if (!fp) {
-        tam_render_buf_free(&b);
-        return -1;
-    }
-    if (fcntl(fileno(fp), F_SETFD, FD_CLOEXEC) < 0) {
         int err = errno;
-        fclose(fp);
         tam_render_buf_free(&b);
         errno = err;
         return -1;

@@ -22,8 +22,8 @@ extern "C" {
 
 #define TAM_VERSION_MAJOR 0
 #define TAM_VERSION_MINOR 20
-#define TAM_VERSION_PATCH 6
-#define TAM_VERSION_STRING "0.20.6"
+#define TAM_VERSION_PATCH 7
+#define TAM_VERSION_STRING "0.20.7"
 
 const char *tam_version(void);
 
@@ -283,7 +283,9 @@ typedef struct {
 typedef int (*tam_walk_fn)(const tam_walk_entry_t *entry, void *user);
 
 /* 0 when the walk finished, a callback's negative value, or -1 with errno
- * (ELOOP past 256 levels, ENAMETOOLONG past PATH_MAX). */
+ * (ELOOP past 256 levels, ENAMETOOLONG past PATH_MAX). An entry removed
+ * between listing its directory and reading its status is skipped, as if
+ * it had never been there. */
 int    tam_fs_walk(const char *root, int flags, tam_walk_fn fn, void *user);
 
 /* ========================================================================= */
@@ -341,9 +343,9 @@ int    tam_rec_parse(const char *text, size_t len, size_t max_fields,
                      tam_rec_error_t *err);
 
 /* Append one record: fields joined by one space, then a newline. Refuses
- * (returns NULL, leaving `s` unchanged and still owned by the caller) an empty
- * field, any control character, a field other than the last containing a
- * space, or a last field with leading or trailing space. */
+ * (returns NULL with errno EINVAL, leaving `s` unchanged and still owned by
+ * the caller) an empty field, any control character, a field other than the
+ * last containing a space, or a last field with leading or trailing space. */
 tam_str_t tam_rec_cat(tam_str_t s, const char *const fields[], size_t n);
 
 /* ========================================================================= */

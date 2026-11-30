@@ -1,0 +1,2 @@
+/tmp/a.md
+file://example.com/etc/hosts

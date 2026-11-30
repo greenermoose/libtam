@@ -192,7 +192,7 @@ $(PORTAL_LIB): build/tam_portal.o
 build/render:
 	mkdir -p $@
 
-build/render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h build/.flags | build/render
+build/render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h build/.flags | build/render
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) -c $< -o $@
 
 $(RENDER_LIB): $(RENDER_OBJS)
@@ -215,7 +215,7 @@ $(SAN_LIB): $(SAN_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-build/render-san/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h build/.san-flags | build/render-san
+build/render-san/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h build/.san-flags | build/render-san
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) -c $< -o $@
 
 $(RENDER_SAN_LIB): $(RENDER_SAN_OBJS)
@@ -394,7 +394,7 @@ build/cov/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h | build/cov
 
 build/cov/tam_uni.o: src/tam_uni_tables.h
 
-build/cov-render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h | build/cov-render
+build/cov-render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h | build/cov-render
 	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) -c $< -o $@
 
 $(COV_LIB): $(COV_OBJS)

@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <poll.h>
 #include <signal.h>
 #include <time.h>
@@ -50,6 +53,43 @@ static void test_portal(void) {
     tam_portal_file_result_free(NULL);
 
     printf("  [PASS] test_portal\n");
+}
+
+/* tam_portal_uri_to_path on seeded random URIs built from the characters
+ * that matter to it. (tests/fuzz.c stays libc-only, so the portal archive,
+ * which needs D-Bus, is exercised here.) */
+static void test_uri_to_path_random(void) {
+    static const char *const heads[] = {"file://", "file:///", "file://localhost/",
+                                        "file://localhost", "file://host/", "/", ""};
+    static const char alphabet[] = "%%%0aAfF2/x:. \x01\xc3\xa9";
+    uint64_t seed = 0x7a31f00d20261129ull;
+    char uri[96];
+    for (int round = 0; round < 20000; round++) {
+        seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+        const char *head = heads[(seed >> 33) % (sizeof heads / sizeof heads[0])];
+        size_t n = strlen(head);
+        memcpy(uri, head, n);
+        size_t body = (size_t)((seed >> 40) % 48);
+        for (size_t i = 0; i < body; i++) {
+            seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+            uri[n++] = alphabet[(seed >> 33) % (sizeof alphabet - 1)];
+        }
+        uri[n] = '\0';
+        errno = 0;
+        char *path = tam_portal_uri_to_path(uri);
+        bool remote = strncmp(uri, "file://", 7) == 0 && uri[7] != '/' &&
+                      strncmp(uri + 7, "localhost/", 10) != 0;
+        if (remote) assert(path == NULL && errno == EINVAL);
+        if (path) {
+            /* Decoding only shortens, and never yields a NUL byte. */
+            assert(strlen(path) <= n);
+            assert(strncmp(uri, "file://", 7) != 0 || path[0] == '/');
+            free(path);
+        } else {
+            assert(errno == EINVAL || errno == ENOMEM);
+        }
+    }
+    printf("  [PASS] test_uri_to_path_random\n");
 }
 
 /* ---- tam_portal_file_choose against a fake portal ------------------------
@@ -278,6 +318,7 @@ int main(int argc, char **argv) {
     }
     printf("Running libtam-portal tests...\n");
     test_portal();
+    test_uri_to_path_random();
     printf("All libtam-portal tests passed successfully!\n");
     return 0;
 }

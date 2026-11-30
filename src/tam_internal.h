@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
@@ -224,6 +225,29 @@ static inline ssize_t tam__write_nosigpipe(int fd, const void *buf, size_t len) 
     (void)pthread_sigmask(SIG_SETMASK, &old_mask, NULL);
     errno = saved;
     return n;
+}
+
+/* A temporary file, already unlinked and close-on-exec from its first
+ * moment: tmpfile() leaves FD_CLOEXEC to the caller, so a fork in another
+ * thread could inherit it. In /tmp, where tmpfile() puts its files. */
+static inline FILE *tam__tmpfile(void) {
+    int fd = -1;
+#ifdef O_TMPFILE
+    fd = open("/tmp", O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+#endif
+    if (fd < 0) {
+        char path[] = "/tmp/libtam-XXXXXX";
+        fd = mkostemp(path, O_CLOEXEC);
+        if (fd < 0) return NULL;
+        (void)unlink(path);
+    }
+    FILE *fp = fdopen(fd, "w+");
+    if (!fp) {
+        int err = errno;
+        close(fd);
+        errno = err;
+    }
+    return fp;
 }
 
 #endif

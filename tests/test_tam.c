@@ -224,6 +224,14 @@ static int ini_callback(void *user, const char *section, const char *name, const
     return 0;
 }
 
+static int ini_copy_value(void *user, const char *section, const char *name,
+                          const char *value) {
+    (void)section;
+    (void)name;
+    snprintf(user, 32, "%s", value);
+    return 0;
+}
+
 static int ini_stop_at_b(void *user, const char *section, const char *name,
                          const char *value) {
     (void)user; (void)section; (void)value;
@@ -266,6 +274,13 @@ static void test_ini(void) {
     count = 0;
     assert(tam_ini_parse_string(bad, ini_callback, &count) == 3);
     assert(count == 2);
+
+    /* Only ASCII spaces are trimmed: a value's non-breaking space stays. */
+    char nbsp_value[32] = "";
+    assert(tam_ini_parse_string("k = \xc2\xa0x\xc2\xa0\v\n", ini_copy_value, nbsp_value) == 0);
+    assert(strcmp(nbsp_value, "\xc2\xa0x\xc2\xa0") == 0);
+    errno = 0;
+    assert(tam_ini_parse_string(NULL, ini_callback, &count) == -1 && errno == EINVAL);
 
     /* A handler's non-zero return stops at its line. */
     assert(tam_ini_parse_string("a=1\nb=2\n", ini_stop_at_b, NULL) == 2);

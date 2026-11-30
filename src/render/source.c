@@ -1,4 +1,5 @@
 #include "tam_render.h"
+#include "../tam_internal.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -27,17 +28,10 @@ int tam_source_open_file(const char *path)
 
 static int open_spool(struct tam_source *s)
 {
-    s->spool = tmpfile();
+    s->spool = tam__tmpfile();
     if (!s->spool)
         return -1;
     s->fd = fileno(s->spool);
-    if (fcntl(s->fd, F_SETFD, FD_CLOEXEC) < 0) {
-        int err = errno;
-        fclose(s->spool);
-        s->spool = NULL;
-        errno = err;
-        return -1;
-    }
     return 0;
 }
 

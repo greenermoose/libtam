@@ -1,0 +1,2 @@
+/home/fred/doc/readme.md
+../guide/intro.md#Getting%20started

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 static char *render_str_all(enum tam_render_format fmt, const char *input,
@@ -113,8 +114,20 @@ static void test_short_source(void)
     struct tam_source out;
     assert(tam_render_source(&source, "test.md", 80, true, true,
                               &out, NULL, NULL, NULL) == 0);
+    /* The rendered spool is close-on-exec from the start. */
+    assert(fcntl(out.fd, F_GETFD) & FD_CLOEXEC);
     tam_source_close(&out);
     tam_source_close(&source);
+
+    /* So is the spool for a pipe. */
+    int pfd[2];
+    assert(pipe(pfd) == 0);
+    struct tam_source piped;
+    assert(tam_source_open(&piped, pfd[0]) == 0);
+    assert(piped.spool != NULL && (fcntl(piped.fd, F_GETFD) & FD_CLOEXEC));
+    tam_source_close(&piped);
+    close(pfd[0]);
+    close(pfd[1]);
 
     // Regular file that caches block 0 and then shrinks on disk before re-render.
     FILE *reg = tmpfile();

@@ -98,6 +98,10 @@ static int walk_dir(walk_t *w, int dfd, size_t plen, int depth) {
 
         struct stat st;
         if (fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            if (errno == ENOENT) { /* removed since it was listed */
+                w->path[plen] = '\0';
+                continue;
+            }
             result = -1;
             break;
         }

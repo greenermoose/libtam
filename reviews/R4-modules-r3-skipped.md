@@ -171,6 +171,11 @@ settling before the 1.0.0 freeze.
 - The fuzz harness covers ini, rec, key, b64, parse, uni, json and time,
   but no renderer, tam_portal_uri_to_path or tam_uri_resolve_local.
   (Renderers: md, html and mmd targets added in 0.20.3.)
+- **Status:** all fixed in 0.20.7. Fred chose that tam_fs_walk skips a
+  vanished entry and that tam_b64_decode refuses non-canonical input.
+  tam_uri_resolve_local has a uri fuzz target; tam_portal_uri_to_path is
+  checked on seeded random URIs in tests/test_tam_portal.c, since the
+  fuzz binary links only libc.
 
 ## Limits
 

@@ -96,3 +96,4 @@ IN THIS REPOSITORY
   - B4-render-quadratic-scans.md: the HTML, Markdown and Mermaid renderers take quadratic time
   - B5-render-md-nesting-stack-overflow.md: nested Markdown links crash the renderer by stack overflow
   - B6-render-html-nested-table-leak.md: a nested HTML table leaks and drops the outer table
+  - B7-key-timeout-splits-sequences.md: the escape timeout breaks up a sequence split across reads

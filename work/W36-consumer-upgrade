@@ -73,15 +73,47 @@ API MIGRATIONS
 
   - Done: P08 tam 0.72.2. tam_cells_next works on grapheme clusters,
     and the render golden tests/render/clusters checks it.
+  - Done: P05 tam-atom 0.4.9. The tam-loop-proof branch landed on
+    current dev and src/loop/ is gone. Two contracts of the old loop
+    are kept:
+    - atom_loop_timer returns 0 on failure, as callers expect.
+    - atom_main_loop() creates the loop on first use, because callers
+      set timers before atom_init.
+    tam-dock and tam-keys pass against it.
   - Done: P01 tam-open was already on libtam, so nothing to migrate.
   - Not part of this upgrade: P08 libtam-render cluster stepping
     (layout.c, render.c). That changes libtam itself and belongs with
     0.20.8 or later.
-  - Remaining: see HANDOFF.
+  - Not done; waiting for Fred's word to continue:
+    - P08 tam-last: grapheme-cluster cells and DEC mode 2027. Large.
+    - P08 tam-edit and tam-clam: move the cursor and delete by grapheme
+      cluster.
+    - P06 tam-keys src/json.c and tam-edit's JSON5 pair parser. Both
+      parsers are lenient today. tam_json is strict RFC 8259, and
+      JSONC is opt-in. Fred decides whether user catalog, macro, binds
+      and micro-import files that load today may start to fail.
+    - P04 strto*/ato* to tam_parse: about 174 sites in 12 repositories
+      (plans/P04 table). Do it one repository per slice.
 
 
 HANDOFF
 
   - Fix B7 in libtam, then rerun tam-edit's make test-pty and the
     tam-clam pty probe described in B7.
-  - Install to ~/.local and write ~/dev-off.sh (Phase 3 of the plan).
+  - Remaining migrations: see API MIGRATIONS.
+
+
+INSTALLED (2026-11-30)
+
+  Every program above is installed to ~/.local with make install
+  PREFIX=$HOME/.local. Each command name resolves to ~/.local/bin and
+  reports its new version. The files it replaced, and the knowledge and
+  arch-wiki/tam trees that tam's install replaces whole, are kept in
+  ~/.local/share/dev-rollback/2026-11-30-libtam-0.20.7. `sh dev-off.sh`
+  in ~ restores them and removes the 48 new files. Nothing is linked to
+  a shared libtam. tam-pane, tam-dock and tam-hide take effect at the
+  next login or lock.
+
+  Found while checking versions, not caused by libtam:
+  tamlinux/bugs/B3. start reads VERSION and menu.json from the current
+  directory.

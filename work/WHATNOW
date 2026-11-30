@@ -225,9 +225,7 @@ STATE
 NEXT
 
   1. The rest of review R4 (reviews/R4-modules-r3-skipped.md), as Fred
-     approved in W35: 0.20.6 tam_key findings 6-8 together with
-     tam-clam 0.4.4 (its test expects '|' for Ctrl+\), then 0.20.7 the
-     smaller gaps of finding 10.
+     approved in W35: 0.20.7, the smaller gaps of finding 10.
   2. PH07 / P07 0.20.8: man3 reference pages and runnable examples for
      the core modules and the optional archives (libtam-render.a,
      libtam-portal.a).
@@ -245,7 +243,8 @@ WAITING FOR FRED
     review R3 fixes).
   - Review and acceptance of 0.20.3 (W34, renderer fixes B4-B6) and
     0.20.4 (W34, logging on stderr).
-  - Review and acceptance of 0.20.5 (W35, portal).
+  - Review and acceptance of 0.20.5 (W35, portal) and 0.20.6 (W35,
+    tam_key, with tam-clam 0.4.4).
 
 WATCH OUT
 

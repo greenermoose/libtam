@@ -247,7 +247,8 @@ WAITING FOR FRED
   - Review and acceptance of 0.20.3 (W34, renderer fixes B4-B6) and
     0.20.4 (W34, logging on stderr).
   - Review and acceptance of 0.20.5 (W35, portal), 0.20.6 (W35,
-    tam_key, with tam-clam 0.4.4) and 0.20.7 (W35, smaller gaps).
+    tam_key, with tam-clam 0.4.4) and 0.20.7 (W35, smaller gaps). He
+    can try them in sandbox/ (README-sandbox).
 
 WATCH OUT
 
@@ -276,6 +277,13 @@ WATCH OUT
     are listed in ideas/sources (tools/pull-references --list).
   - make test runs under ASan and UBSan; the display suites are make
     test-display test-session.
+  - sandbox/ (README-sandbox) holds play programs Fred uses to try a
+    release by hand: keys, pick, lock and check, built from this tree
+    with `make -C sandbox`; bin/ is ignored. Add a program and a
+    "what to try" section when a release changes something visible.
+    Never run sandbox/bin/pick from an agent, even under
+    dbus-run-session: the real portal is D-Bus activatable and opens a
+    chooser on Fred's screen.
   - The portal bus test takes org.freedesktop.portal.Desktop: run it
     only through tests/portal-bus.sh (dbus-run-session), never on the
     desktop's own bus; the binary refuses --bus without

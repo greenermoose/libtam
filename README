@@ -310,6 +310,8 @@ WHERE THINGS ARE
                        tam_tty.h, tam_portal.h, tam_display*.h, tam_vt.h)
   src/                 C source for core, portal and optional display
   tests/               test suites run by make test and display targets
+  sandbox/             play programs to try libtam by hand
+                       (README-sandbox; nothing is installed)
   docs/                display.md (experimental console display control)
   arch/                architecture notes (README-arch)
   bugs/                defect records (B1, B2, ...)

@@ -115,6 +115,12 @@ DONE
 
 FAILED
 
+  - A smoke test of sandbox/bin/pick under dbus-run-session, meant to
+    show only an error, started the real xdg-desktop-portal there (it is
+    D-Bus activatable) and showed a GTK chooser on Fred's screen for
+    two seconds until the timeout closed it. WHATNOW now warns against
+    running pick from an agent.
+
   - The 0.20.6 commit ran after a record script that stopped partway
     (a stale match in WHATNOW), so it caught WHATNOW half-edited;
     bcf7c7c finished it. Shell steps that edit records now end with
@@ -126,6 +132,14 @@ FAILED
 HANDOFF
 
   - Review R4 is finished: every finding has a Status line.
+  - Fred asked how to test libtam and for a sandbox in the repository:
+    "Call it libtam/sandbox/ ... track the source code you use to build
+    the play structures in the sandbox. I will go there to play in it."
+    sandbox/ has four play programs (keys, pick, lock, check), awkward
+    file names to pick, and README-sandbox with what to try for each of
+    0.20.5-0.20.7; bin/ is ignored. keys was checked through a
+    pseudo-terminal (Ctrl+\, Ctrl+], Ctrl+F1, Alt+[ released), check
+    and lock by hand. VERSION is unchanged: the library did not change.
   - Fred tried Ctrl+\ in tam-clam 0.4.4 installed in ~/.local (built on
     libtam 0.20.7), it worked, and he accepted tam-clam 0.4.4. libtam
     0.20.5-0.20.7 still await his acceptance.

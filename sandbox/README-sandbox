@@ -1,0 +1,112 @@
+SANDBOX
+
+A place to play with libtam by hand. Four small programs call libtam
+directly and show what it does, so you can try the changes in a release
+before accepting it. They are built from this checkout's libtam, so they
+always show the library as it is in this tree. Nothing is installed:
+the programs live in bin/, which Git ignores, and `make clean` removes
+them.
+
+
+BUILD
+
+    cd ~/Code/tamlinux/libtam/sandbox
+    make
+
+make rebuilds libtam's archives first if its source changed.
+
+
+THE PROGRAMS
+
+  bin/keys     press keys; see the bytes the terminal sent and the key
+               libtam decodes. Ctrl+Q quits.
+  bin/pick     open the desktop file chooser and print what came back.
+               Options: --multiple, --dir, --ext "md txt",
+               --timeout SECONDS, --title TEXT.
+  bin/lock     two terminals compete for one lock: `bin/lock hold 10`
+               in one, `bin/lock wait 30` in the other.
+  bin/check    try one function on text you type:
+                 bin/check b64 TEXT      base64 decoding
+                 bin/check num TEXT      number parsing
+                 bin/check footer TEXT   a pager footer label
+                 bin/check walk          a walk while a file disappears
+               In TEXT, \xHH is the byte HH, so control bytes can be
+               typed: bin/check footer 'evil\xc2\x9bname'.
+
+play-files/ holds files with awkward names (spaces, an accent, a
+percent sign, a folder with spaces) to pick in the file chooser.
+
+
+WHAT TO TRY FOR 0.20.5 (THE FILE CHOOSER)
+
+  1. bin/pick, then go to play-files and pick "a file with spaces.md".
+     You should see status 0 and the path with real spaces in it.
+  2. bin/pick --multiple, and pick all three files in play-files. Each
+     path comes back whole: "café notes.txt", "100% done.txt".
+  3. bin/pick, then press Cancel. You should see status 1, nothing
+     picked.
+  4. bin/pick --timeout 5, and leave the chooser alone. After 5 seconds
+     you get status 2 (timed out) and the chooser window closes by
+     itself. Before 0.20.5 it stayed open.
+  5. bin/pick --dir picks a folder; bin/pick --ext md shows only .md
+     files.
+
+  Not visible by hand: the chooser no longer eats a program's own D-Bus
+  messages, and ignores an answer from anything but the portal. The
+  bus test in tests/test_tam_portal.c checks those.
+
+
+WHAT TO TRY FOR 0.20.6 (KEYS)
+
+  Run bin/keys and press:
+
+  - Ctrl+\    shows "^\" and Ctrl+\ (before 0.20.6 it decoded as Ctrl+|).
+  - Ctrl+]    Ctrl+]. Ctrl+^ and Ctrl+_ likewise; most terminals send
+              them for Ctrl+6 and Ctrl+- (or Ctrl+/).
+  - Ctrl+F1, Shift+F2, Alt+F3: the F key with its modifier. Before
+              0.20.6 these were dropped.
+  - Alt+[     shows "ESC [" and then Alt+[ "released: nothing followed
+              for 50 ms". Before 0.20.6 libtam kept waiting, and the
+              next key you pressed was swallowed: Alt+[ then A read as
+              Up.
+  - Esc       on its own: Escape, released after 50 ms.
+
+  Terminals differ: if a key shows bytes but a surprising name, that is
+  worth telling Claude about.
+
+
+WHAT TO TRY FOR 0.20.7 (THE SMALLER GAPS)
+
+  - bin/check b64 QQ==   decodes to "A".
+    bin/check b64 QR==   is refused (before 0.20.7 it also gave "A").
+  - bin/check num 4.9e-324   parses (the smallest double).
+    bin/check num 1e-400     is refused as out of range.
+  - bin/check footer 'evil\xc2\x9b2Jname'   the C1 control (\xc2\x9b,
+    which some terminals take as the start of a command) becomes "?".
+    Before 0.20.7 it went to the terminal as is.
+  - bin/check walk   deletes b while the walk is at a; the walk goes on
+    to c and finishes. Before 0.20.7 it stopped with "No such file or
+    directory".
+  - bin/lock hold 10 in one terminal and bin/lock wait 30 in another:
+    the waiter gets the lock within a quarter of a second after the
+    holder lets go, while waking only about four times a second (it
+    used to wake twenty times).
+
+  Not visible by hand: errno on bad arguments, the tree-removal check,
+  close-on-exec spools, and tam_ini ignoring the locale. The tests in
+  ../tests check those.
+
+
+THE WHOLE TEST SUITE
+
+    cd ~/Code/tamlinux/libtam
+    make test
+
+It takes about 15 seconds and ends with the dependency checks.
+
+
+ADDING TO THE SANDBOX
+
+One program per file in src/, one rule in the Makefile, and a few lines
+here saying what to try. Programs call libtam only through its public
+headers, as a real program would.

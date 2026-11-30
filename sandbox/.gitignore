@@ -1,0 +1,2 @@
+# Built play programs; `make` rebuilds them from src/.
+bin/

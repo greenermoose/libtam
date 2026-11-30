@@ -124,11 +124,11 @@ Linux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.20.0** | API audit (error-convention outliers, `tam_fs` errno fixes, `tam_monotonic_*` moved to `tam_time.h`), 4-distro verification (Arch, Void glibc/musl, Alpine), `gcov` coverage target and error-path tests, `-std=c17` decision | Done (2026-11-29) |
-| **0.20.1** | Review R3 fixes: child stdio with closed fds 0-2 (B2), children reaped elsewhere (B3), shared exec plumbing, one monotonic clock, `tam_json` and `tam_loop` deduplication | Done (2026-11-29) |
-| **0.20.2** | Exec output capture starts at 4 KiB, making the OOM harness count deterministic | Done (2026-11-29) |
-| **0.20.3** | Review R4 renderer fixes: bounded nesting (B5), linear-time HTML, Markdown and Mermaid (B4), HTML tables (B6), renderer fuzz targets | Done (2026-11-29) |
-| **0.20.4** | Logging on stderr with journal priorities, single-write lines, `NO_COLOR` and preserved `errno` | Done (2026-11-29) |
+| **0.20.0** | API audit (error-convention outliers, `tam_fs` errno fixes, `tam_monotonic_*` moved to `tam_time.h`), 4-distro verification (Arch, Void glibc/musl, Alpine), `gcov` coverage target and error-path tests, `-std=c17` decision | Done, accepted by Fred (2026-11-29) |
+| **0.20.1** | Review R3 fixes: child stdio with closed fds 0-2 (B2), children reaped elsewhere (B3), shared exec plumbing, one monotonic clock, `tam_json` and `tam_loop` deduplication | Done, accepted by Fred (2026-11-29) |
+| **0.20.2** | Exec output capture starts at 4 KiB, making the OOM harness count deterministic | Done, accepted by Fred (2026-11-29) |
+| **0.20.3** | Review R4 renderer fixes: bounded nesting (B5), linear-time HTML, Markdown and Mermaid (B4), HTML tables (B6), renderer fuzz targets | Done, accepted by Fred (2026-11-29) |
+| **0.20.4** | Logging on stderr with journal priorities, single-write lines, `NO_COLOR` and preserved `errno` | Done, accepted by Fred (2026-11-29) |
 | **0.20.5** | Review R4 portal fixes: private D-Bus connection, answers only from the portal, no pick without paths, `Request.Close` on timeout | Done, accepted by Fred (2026-11-29) |
 | **0.20.6** | Review R4 `tam_key` fixes: Ctrl with `\ ] ^ _`, partial escape sequences on timeout, modified F1-F4 (with tam-clam 0.4.4) | Done, accepted by Fred (2026-11-29) |
 | **0.20.7** | Review R4 smaller gaps: ASCII `tam_ini` spaces, tree removal and lock waits, walk races, subnormal doubles, C1 in pager footers, canonical base64, close-on-exec spools, `errno` on bad arguments, fuzz targets | Done, accepted by Fred (2026-11-29) |

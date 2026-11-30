@@ -1,0 +1,103 @@
+.TH TAM_UNI 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_uni \- UTF-8 decoding, terminal widths and grapheme clusters
+.SH SYNOPSIS
+.nf
+.B #include <tam_uni.h>
+
+#define TAM_UNICODE_VERSION "17.0.0"
+
+size_t tam_utf8_seq_len(unsigned char first);
+size_t tam_utf8_decode(const char *s, size_t len, uint32_t *cp);
+size_t tam_utf8_encode(uint32_t cp, char out[4]);
+int tam_uni_width(uint32_t cp);
+bool tam_uni_grapheme_break(uint32_t cp1, uint32_t cp2, uint16_t *state);
+size_t tam_uni_grapheme_next(const char *s, size_t len);
+int tam_uni_cluster_width(const char *s, size_t len);
+int tam_uni_str_width(const char *s, size_t len);
+int tam_uni_fit(const char *s, size_t len, int cells, char *out, size_t out_cap);
+size_t tam_utf8_prev(const char *s, size_t pos);
+bool tam_utf8_valid(const char *s, size_t len);
+bool tam_locale_init(void);
+.fi
+.SH DESCRIPTION
+All functions use libtam's own tables pinned to Unicode
+.B TAM_UNICODE_VERSION
+and ignore the C library locale. They allocate nothing and keep no
+state between calls, except the optional grapheme
+.B state
+word supplied by the caller.
+.PP
+.B tam_utf8_seq_len
+reports the expected length from a lead byte, or 0 when the byte
+cannot start a sequence.
+.B tam_utf8_decode
+decodes one sequence, consuming 1 to 4 bytes; invalid or truncated
+input consumes one byte and yields U+FFFD.
+.B tam_utf8_encode
+writes 1 to 4 bytes into a four-byte output array, encoding
+surrogates and values above U+10FFFF as U+FFFD.
+.B tam_utf8_valid
+checks a whole byte range for overlong forms, surrogates and out of
+range values.
+.B tam_utf8_prev
+finds the start of the character ending at a byte offset, always
+making progress even on invalid bytes.
+.PP
+.B tam_uni_width
+gives the cell width of one code point: 0 for controls, combining
+marks, format characters and variation selectors, 2 for East Asian
+Wide, Fullwidth and default-presentation pictographs, and 1 otherwise
+including ambiguous characters and invalid values.
+.B tam_uni_grapheme_break
+tests UAX #29 boundaries; initialise
+.B state
+to zero before the first pair of a stream and pass it unchanged
+thereafter, or pass NULL for a stateless pair check.
+.B tam_uni_grapheme_next
+returns the byte length of the next extended grapheme cluster,
+treating invalid bytes as U+FFFD.
+.B tam_uni_cluster_width
+and
+.B tam_uni_str_width
+measure clusters in cells, with flags, emoji ZWJ sequences and keycaps
+counting as two and all-zero-width clusters counting as zero.
+.B tam_uni_fit
+copies at most
+.B cells
+columns without splitting a cluster or UTF-8 sequence, NUL-terminates
+the result and includes one following zero-width cluster.
+.PP
+.B tam_locale_init
+sets LC_CTYPE from the environment, falling back to C.UTF-8 when the
+locale is not UTF-8, for callers still using libc wide-character
+functions. It does not affect
+.BR tam_uni_width .
+.SH RETURN VALUE
+Length functions return byte counts, with
+.B tam_uni_grapheme_next
+returning 0 only for NULL or empty input.
+.B tam_utf8_seq_len
+returns 0 for an invalid lead byte. Width functions return 0, 1 or 2.
+Boolean functions return true or false;
+.B tam_uni_fit
+returns the width actually used.
+.SH ERRORS
+No errno values are specified by these interfaces.
+.SH EXAMPLE
+From
+.IR examples/terminal.c :
+.PP
+.nf
+    uint32_t cp = 0;
+    size_t used = tam_utf8_decode("A", 1, &cp);
+    printf("decoded %zu byte(s), U+%04X, width %d\\n",
+           used, cp, tam_uni_width(cp));
+    char out[8];
+    int w = tam_uni_fit("hello", 5, 3, out, sizeof out);
+    printf("fitted %d cells: %s\\n", w, out);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_key (3),
+.BR tam_tty (3)

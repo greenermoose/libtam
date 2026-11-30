@@ -1,0 +1,109 @@
+.TH TAM_PROC 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_proc \- locate and start programs, detached or in the foreground
+.SH SYNOPSIS
+.nf
+.B #include <tam_proc.h>
+
+typedef struct {
+    int  stdin_fd;    /* > 0: this descriptor becomes the program's stdin */
+    bool keep_stdio;  /* detached: keep stdout and stderr */
+    int  keep_fd;     /* > 2: detached: leave this descriptor open */
+    const char *const *env; /* NULL-ended "NAME=VALUE" entries to add */
+} tam_proc_opts_t;
+
+char *tam_which(const char *name);
+int tam_spawn_detached(const char *const argv[]);
+int tam_spawn_detached_opts(const char *const argv[],
+                            const tam_proc_opts_t *opts);
+int tam_run_foreground(const char *const argv[], int *exit_code);
+int tam_run_foreground_opts(const char *const argv[],
+                            const tam_proc_opts_t *opts, int *exit_code);
+.fi
+.SH DESCRIPTION
+.B tam_which
+reports the program that
+.B execvp
+would run: a name containing a slash is checked directly, otherwise
+each $PATH entry is tried in order. An empty entry means the current
+directory; unset or empty PATH means /usr/local/bin:/usr/bin:/bin. A
+match must be a regular file the caller may execute. The returned
+path is owned by the caller.
+.PP
+.B tam_spawn_detached
+starts
+.B argv[0]
+in a new session, with standard streams on /dev/null, no blocked
+signals, default signal actions and none of the caller's other
+descriptors. It is not the caller's child and never needs reaping;
+the call waits only until the program has started.
+.B tam_spawn_detached_opts
+takes a zero-initialised options struct:
+.B stdin_fd
+replaces stdin,
+.B keep_stdio
+keeps stdout and stderr for a compositor's log,
+.B keep_fd
+leaves one descriptor open with close-on-exec cleared (for a
+WAYLAND_SOCKET), and
+.B env
+adds or replaces NULL-ended NAME=VALUE entries. With
+.B env ,
+the program is looked up before forking, so a missing program fails
+without starting anything.
+.PP
+.B tam_run_foreground
+runs the program like
+.B system
+but without a shell: it shares the caller's terminal, standard streams
+and process group, starts with clean signals, and makes the caller
+ignore SIGINT and SIGQUIT until the child ends so those keys reach
+only the program. The caller must restore any changed terminal mode
+before calling.
+.B tam_run_foreground_opts
+adds
+.B stdin_fd
+(for example the terminal when the caller's stdin is a pipe) and
+.BR env ;
+.B keep_stdio
+and
+.B keep_fd
+do not apply there.
+.PP
+No environment or argument storage is retained after these calls.
+Use
+.B tam_exec
+instead when output must be captured under a deadline.
+.SH RETURN VALUE
+.B tam_which
+returns an allocated path or NULL with
+.BR errno .
+The start functions return 0 on success; on success
+.B tam_run_foreground
+stores the exit status, or 128 plus the signal, in
+.B exit_code
+when that pointer is not NULL. All four start and run functions
+return \-1 with
+.B errno
+when the program could not be started.
+.SH ERRORS
+ENOENT means the program was not found. Fork and pipe failures are
+reported with their system errno. Other errors come from setting up
+the descriptors or environment.
+.SH EXAMPLE
+From
+.IR examples/system.c :
+.PP
+.nf
+    char *true_path = tam_which("true");
+    if (true_path) {
+        printf("true: %s\\n", true_path);
+        free(true_path);
+    }
+    const char *argv[] = { "/bin/true", NULL };
+    (void)tam_spawn_detached(argv);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_exec (3),
+.BR tam_loop (3)

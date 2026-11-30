@@ -1,0 +1,120 @@
+.TH TAM_PORTAL 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_portal \- desktop file chooser and file URI conversion
+.SH SYNOPSIS
+.nf
+.B #include <tam_portal.h>
+.sp
+typedef struct {
+    const char *title;         /* Dialog title (defaults to "Select file" if NULL) */
+    bool multiple;             /* Allow selecting multiple files */
+    bool directory;            /* Directory chooser mode */
+    const char *extensions;    /* Space-separated file extensions, e.g. "png jpg" */
+    int timeout_ms;            /* Timeout in ms; <= 0 for default 600,000 ms (10 min) */
+} tam_portal_file_options_t;
+
+typedef struct {
+    char **paths;              /* Null-terminated array of file paths */
+    size_t count;              /* Number of paths in array */
+    int status;                /* 0 = success, 1 = nothing picked / cancelled, 2 = failed */
+    char *error_message;       /* Error message if status == 2, else NULL */
+} tam_portal_file_result_t;
+
+tam_portal_file_result_t tam_portal_file_choose(const tam_portal_file_options_t *options);
+void tam_portal_file_result_free(tam_portal_file_result_t *res);
+char *tam_portal_uri_to_path(const char *uri);
+.fi
+.SH DESCRIPTION
+.B libtam-portal.a
+is the desktop portal archive.  It needs
+.B libtam.a
+and D-Bus; it does not use the display archives.  Link it with
+.B "pkg-config --cflags --libs libtam-portal" ,
+which supplies the core archive and D-Bus flags, and link the optional
+archive before
+.BR libtam.a .
+.PP
+.B tam_portal_file_choose
+shows the
+.B org.freedesktop.portal.FileChooser
+dialog and waits for the pick.  It opens its own private session-bus
+connection, so a program's own libdbus connection and the messages queued on
+it are left alone, and it accepts the answer only from the portal that took
+the request.  A NULL
+.I options
+pointer selects the defaults.  Status 0 always carries
+.I count
+local paths, none NULL.  A portal answer containing a URI that is not a
+local
+.B file://
+URI gives status 2.  On timeout the dialog is closed with Request.Close and
+the status is 2.  Release the result with
+.BR tam_portal_file_result_free .
+.PP
+.B tam_portal_uri_to_path
+turns a
+.B file://
+URI with an empty host or
+.B localhost
+into a percent-decoded path the caller frees.  A plain path is also
+accepted.  Another host, or an encoded NUL byte, is rejected.
+.PP
+This archive performs no display inspection or display writes.  The safety
+constraints for the experimental display archives are described in
+.BR tam_display (3).
+.SH RETURN VALUE
+.B tam_portal_file_choose
+returns a
+.B tam_portal_file_result_t
+with
+.I status
+0 for success, 1 for nothing picked or cancelled, and 2 for failure.  On
+failure
+.I error_message
+may describe the problem; on success
+.I paths
+is a NULL-terminated array of
+.I count
+local paths.
+.B tam_portal_uri_to_path
+returns a newly allocated path that the caller frees, or NULL with
+.IR errno .
+.B tam_portal_file_result_free
+returns void.
+.SH ERRORS
+.B EINVAL
+for an invalid URI: a remote host or an encoded NUL byte in
+.BR tam_portal_uri_to_path .
+.B ENOMEM
+covers allocation failure.  Chooser failures are reported with status 2 and,
+when available, a message in
+.I error_message
+rather than through the caller's
+.IR errno ;
+D-Bus connection, dialog and timeout failures take that route.
+.SH EXAMPLE
+The runnable program
+.I examples/portal.c
+converts sample
+.B file://
+URIs and calls the chooser only when
+.B TAM_PORTAL_DEMO_CHOOSER
+is set to 1.  It prompts by default not at all.
+.PP
+.nf
+char *path = tam_portal_uri_to_path("file:///tmp/a%20b.txt");
+if (path) {
+    puts(path);
+    free(path);
+}
+const char *demo = getenv("TAM_PORTAL_DEMO_CHOOSER");
+if (demo && strcmp(demo, "1") == 0) {
+    tam_portal_file_result_t r = tam_portal_file_choose(NULL);
+    tam_portal_file_result_free(&r);
+}
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_render (3),
+.BR tam_display (3),
+.BR tam_vt (3)

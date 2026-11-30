@@ -1,0 +1,150 @@
+.TH TAM_TTY 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_tty \- ANSI terminal control, key input and mode restoration
+.SH SYNOPSIS
+.nf
+.B #include <tam_tty.h>
+
+typedef struct {
+    int  in_fd, out_fd;
+    int  rows, cols;
+    int  colors;       /* 0, 16, 256 or 16777216 */
+    bool truecolor, sync_output, interactive;
+    bool raw, alt_screen, cursor_hidden, mouse_on, paste_on;
+    /* saved termios, resize and signal state omitted */
+} tam_tty_t;
+
+enum tam_tty_read_result {
+    TAM_TTY_EOF = \-2,
+    TAM_TTY_RESIZED = \-3
+};
+
+int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd);
+int tam_tty_raw(tam_tty_t *t, bool enable);
+int tam_tty_cbreak(tam_tty_t *t, bool enable);
+int tam_tty_alt_screen(tam_tty_t *t, bool enable);
+int tam_tty_cursor_visible(tam_tty_t *t, bool visible);
+int tam_tty_mouse(tam_tty_t *t, bool enable);
+int tam_tty_paste(tam_tty_t *t, bool enable);
+int tam_tty_size(tam_tty_t *t, int *rows, int *cols);
+int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms);
+int tam_tty_watch_resize(tam_tty_t *t);
+bool tam_tty_resized(tam_tty_t *t);
+int tam_tty_suspend(tam_tty_t *t);
+int tam_tty_resume(tam_tty_t *t);
+int tam_tty_job_stop(tam_tty_t *t);
+int tam_tty_install_restore(tam_tty_t *t);
+void tam_tty_restore_now(void);
+int tam_tty_write(tam_tty_t *t, const void *buf, size_t len);
+#define TAM_TTY_OSC52_MAX 74994
+int tam_tty_osc52_copy(tam_tty_t *t, const void *data, size_t len);
+int tam_tty_frame_begin(tam_tty_t *t);
+int tam_tty_frame_end(tam_tty_t *t);
+void tam_tty_close(tam_tty_t *t);
+.fi
+.SH DESCRIPTION
+.B tam_tty_open
+records the descriptors and detected capabilities, and changes no
+terminal modes. Both descriptors must be usable.
+.B interactive
+is true when both are terminals. Raw mode disables echo, canonical
+mode and signal generation; cbreak is similar but keeps the job
+control keys and output processing. Raw and cbreak replace each
+other, and
+.B tam_tty_close
+restores the saved settings.
+.B tam_tty_size
+refreshes rows and columns, falling back to 24 by 80.
+.PP
+.B tam_tty_read
+waits up to
+.B timeout_ms
+(a negative value blocks), then reads. It returns a byte count, 0 on
+timeout or interruption,
+.B TAM_TTY_EOF
+at end of input, or
+.B TAM_TTY_RESIZED
+when a resize was watched (rows and columns are already updated).
+.B tam_tty_watch_resize
+returns the read end of a pipe written by SIGWINCH, for programs with
+their own poll loop or a
+.BR tam_loop (3) ;
+call
+.B tam_tty_resized
+when it is readable. Only one terminal per process can use this, and
+.B tam_tty_close
+puts the old SIGWINCH action back.
+.PP
+.B tam_tty_suspend
+and
+.B tam_tty_resume
+leave the terminal as the shell expects it around another program;
+resume turns back on exactly what was on, and both are no-ops when
+repeated.
+.B tam_tty_job_stop
+stops the program as a shell's suspend key would, using SIGTSTP or
+SIGSTOP for an orphaned process group.
+.B tam_tty_install_restore
+puts the terminal back at exit or on common fatal signals; a program
+with its own handlers calls
+.B tam_tty_restore_now
+from them using async-signal-safe calls. Only one terminal per process
+can register restore, and
+.B tam_tty_close
+stops it.
+.PP
+.B tam_tty_write
+writes all bytes with retries.
+.B tam_tty_osc52_copy
+asks the terminal to place bytes on the clipboard; more than
+.B TAM_TTY_OSC52_MAX
+bytes and non-terminal descriptors are refused. Frame helpers wrap a
+frame in DEC synchronized output when supported.
+.B tam_tty_close
+restores every mode this structure enabled and is safe to call twice.
+.SH RETURN VALUE
+The mode, size, write, frame and restore-install functions return 0 or
+\-1 with
+.BR errno .
+.B tam_tty_read
+returns a byte count, 0, or one of the negative
+.B tam_tty_read_result
+values.
+.B tam_tty_watch_resize
+returns a descriptor or \-1 with
+.BR errno ;
+.B tam_tty_resized
+returns true only when the window changed.
+.B tam_tty_close
+and
+.B tam_tty_restore_now
+return no value.
+.SH ERRORS
+.B tam_tty_open
+fails when both descriptors are unusable.
+.B tam_tty_watch_resize
+uses EBUSY when SIGWINCH is blocked, for example by
+.BR tam_loop_add_signal (3) .
+.B tam_tty_osc52_copy
+uses EMSGSIZE above the cap and ENOTTY for a non-terminal descriptor.
+Other errors are the underlying system errors.
+.SH EXAMPLE
+From
+.IR examples/terminal.c ,
+which uses /dev/null and never changes terminal state:
+.PP
+.nf
+    int in = open("/dev/null", O_RDONLY);
+    int out = open("/dev/null", O_WRONLY);
+    tam_tty_t tty;
+    (void)tam_tty_open(&tty, in, out);
+    int rows = 0, cols = 0;
+    (void)tam_tty_size(&tty, &rows, &cols);
+    (void)tam_tty_write(&tty, "demo", 4);
+    tam_tty_close(&tty);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_key (3),
+.BR tam_uni (3),
+.BR tam_loop (3)

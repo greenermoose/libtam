@@ -1,0 +1,126 @@
+.TH TAM_SV 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_sv \- non-owning, zero-copy byte string views
+.SH SYNOPSIS
+.B #include <tam_sv.h>
+.PP
+.nf
+typedef struct {
+    const char *ptr;
+    size_t      len;
+} tam_sv_t;
+
+#define TAM_SV_EMPTY ((tam_sv_t){ NULL, 0u })
+#define TAM_SV_LIT(lit) ((tam_sv_t){ "" lit, sizeof("" lit) - 1u })
+#define TAM_SV_FMT "%.*s"
+#define TAM_SV_ARG(sv) (int)((sv).len > (size_t)INT_MAX ? (size_t)INT_MAX : (sv).len), ((sv).ptr ? (sv).ptr : "")
+
+static inline tam_sv_t tam_sv_from_parts(const char *ptr, size_t len);
+static inline bool tam_sv_is_empty(tam_sv_t sv);
+tam_sv_t tam_sv_from_cstr(const char *s);
+bool     tam_sv_eq(tam_sv_t a, tam_sv_t b);
+bool     tam_sv_eq_cstr(tam_sv_t a, const char *b);
+bool     tam_sv_ieq_ascii(tam_sv_t a, tam_sv_t b);
+int      tam_sv_cmp(tam_sv_t a, tam_sv_t b);
+bool     tam_sv_starts_with(tam_sv_t sv, tam_sv_t prefix);
+bool     tam_sv_ends_with(tam_sv_t sv, tam_sv_t suffix);
+bool     tam_sv_strip_prefix(tam_sv_t *sv, tam_sv_t prefix);
+bool     tam_sv_strip_suffix(tam_sv_t *sv, tam_sv_t suffix);
+tam_sv_t tam_sv_slice(tam_sv_t sv, size_t start, size_t len);
+tam_sv_t tam_sv_trim_left(tam_sv_t sv);
+tam_sv_t tam_sv_trim_right(tam_sv_t sv);
+tam_sv_t tam_sv_trim(tam_sv_t sv);
+tam_sv_t tam_sv_trim_chars(tam_sv_t sv, tam_sv_t chars);
+bool     tam_sv_find_byte(tam_sv_t sv, char c, size_t *out_pos);
+bool     tam_sv_rfind_byte(tam_sv_t sv, char c, size_t *out_pos);
+bool     tam_sv_split_byte(tam_sv_t sv, char delim,
+                           tam_sv_t *out_left, tam_sv_t *out_right);
+bool     tam_sv_next_line(tam_sv_t *sv, tam_sv_t *out_line);
+.fi
+.SH DESCRIPTION
+A
+.B tam_sv_t
+is a lightweight
+.B "{ const char *ptr; size_t len; }"
+value that points into any buffer. The buffer need not be NUL-terminated and may contain embedded NUL bytes; no function here allocates, copies, or takes ownership. The backing bytes must outlive every view into them. All helpers are locale-independent and safe with empty
+.RB ( len
+= 0) or NULL-backed views.
+.PP
+.B TAM_SV_LIT
+builds a view of a string literal; concatenating it with a non-literal pointer is rejected at compile time.
+.B TAM_SV_EMPTY
+is a NULL-backed empty view.
+.BR TAM_SV_FMT " and " TAM_SV_ARG
+format one view with
+.BR printf ,
+clamping the length to
+.B INT_MAX
+and substituting an empty string for a NULL pointer.
+.PP
+.BR tam_sv_from_parts ()
+returns an empty view when
+.I ptr
+is NULL.
+.BR tam_sv_from_cstr ()
+uses
+.BR strlen ()
+and returns
+.B TAM_SV_EMPTY
+for NULL.
+.BR tam_sv_eq ()
+compares bytes exactly; two empty views are equal even with NULL pointers.
+.BR tam_sv_ieq_ascii ()
+uses locale-independent ASCII case folding.
+.BR tam_sv_cmp ()
+is an unsigned-byte lexicographical comparison. Empty prefixes and suffixes always match.
+.PP
+.BR tam_sv_strip_prefix () " and " tam_sv_strip_suffix ()
+remove the matched bytes in place and return true; on failure the view is unchanged.
+.BR tam_sv_slice ()
+clamps out-of-range offsets safely without wrapping.
+.BR tam_sv_trim_left (), " " tam_sv_trim_right ", and " tam_sv_trim ()
+trim ASCII whitespace;
+.BR tam_sv_trim_chars ()
+trims bytes present in
+.IR chars .
+.BR tam_sv_find_byte () " and " tam_sv_rfind_byte ()
+write the index to
+.I out_pos
+when it is non-NULL and the byte is found.
+.BR tam_sv_split_byte ()
+splits on the first delimiter; when none is found it writes the whole view to
+.I out_left
+and an empty view to
+.IR out_right .
+Either output pointer may be NULL or alias the input variable.
+.BR tam_sv_next_line ()
+advances
+.I sv
+by one line, stripping an optional preceding carriage return, and returns false only when the view is empty.
+.SH RETURN VALUE
+Predicates return true or false; comparisons return less than, equal to, or greater than zero; view-producing functions return a
+.BR tam_sv_t .
+No function sets
+.IR errno .
+.SH ERRORS
+No runtime errors are defined; invalid pointers and out-of-range requests are handled by returning empty views, false, or clamped slices.
+.SH EXAMPLE
+See
+.I examples/data.c
+for a complete program.
+.PP
+.nf
+#include <tam_sv.h>
+
+tam_sv_t line = TAM_SV_LIT("key=value");
+tam_sv_t key, value;
+if (tam_sv_split_byte(line, '=', &key, &value))
+    printf("key=" TAM_SV_FMT " value=" TAM_SV_FMT "\\n",
+           TAM_SV_ARG(key), TAM_SV_ARG(value));
+.fi
+.SH SEE ALSO
+.BR tam_parse (3),
+.BR tam_json (3),
+.BR tam_map (3),
+.BR tam_str (3),
+.BR libtam (3)

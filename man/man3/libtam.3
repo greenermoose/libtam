@@ -1,0 +1,178 @@
+.TH LIBTAM 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+libtam \- the Tamlinux C foundation library
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+.B const char *tam_version(void);
+.fi
+.SH DESCRIPTION
+.B libtam
+is a small C17 library for Tamlinux commands, daemons and terminal
+programs. It provides strings, containers, JSON, time and parsing
+helpers, filesystem and process helpers, a poll event loop, Unicode
+decoding, terminal keys and terminal control. The core library needs
+only libc.
+.PP
+Most core declarations are in
+.BR tam.h ,
+which also includes the small core headers
+.IR tam_chk.h ,
+.IR tam_arena.h ,
+.IR tam_sv.h ,
+.IR tam_vec.h ,
+.IR tam_map.h ,
+.IR tam_json.h ,
+.IR tam_time.h ,
+.IR tam_parse.h ,
+.IR tam_io.h ,
+.IR tam_loop.h ,
+.IR tam_watch.h ,
+.IR tam_proc.h ,
+.IR tam_sock.h
+and
+.IR tam_b64.h .
+.I tam_uni.h ,
+.IR tam_key.h ,
+.IR tam_tty.h
+and
+.I tam_pager.h
+are included explicitly by programs that need them.
+.PP
+The public headers set no feature macros. Compile libtam sources and
+programs with
+.B \-std=c17
+and choose a feature set on the compiler command line, for example
+.BR \-D_GNU_SOURCE .
+Public headers are also checked under strict C17 and C23.
+.I tam_tty.h
+alone needs POSIX.1-2008 or GNU extensions and says so in the header.
+.PP
+Diagnostics from
+.BR tam_log_info (3),
+.BR tam_log_warn (3),
+.BR tam_log_error (3)
+and
+.B tam_log_debug
+go to stderr, one line per call, so stdout stays available for a
+program's own output.
+.SH LIBRARIES
+.TP
+.B libtam.a
+The core. It needs only libc. Link with
+.BR \-ltam .
+.TP
+.B libtam-render.a
+Document source, layout and Markdown, HTML and Mermaid rendering. It
+needs
+.B libtam.a
+and
+.BR \-D_FILE_OFFSET_BITS=64 ,
+but no other library. Link it before the core.
+.TP
+.B libtam-portal.a
+Desktop portals over D-Bus. It needs
+.B libtam.a
+and
+.BR dbus-1 .
+Programs that do not call it do not load D-Bus.
+.TP
+.B libtam-display.a
+Experimental console display inspection and owned restoration. It is
+not frozen at 1.0 and needs libdrm for hardware work.
+.TP
+.B libtam-display-session.a
+Experimental logind session observation for an owned VT. It is not
+frozen at 1.0 and needs libsystemd. A caller must already own the VT.
+.PP
+There is no shared library. Installations remove an old
+.I libtam.so
+so programs cannot link it by accident.
+.SH LINKING
+.nf
+cc -std=c17 -D_GNU_SOURCE prog.c \\
+    $(pkg-config --cflags --libs libtam)
+
+cc -std=c17 -D_GNU_SOURCE prog.c \\
+    $(pkg-config --cflags --libs libtam-render)
+
+cc -std=c17 -D_GNU_SOURCE prog.c \\
+    $(pkg-config --cflags --libs libtam-portal)
+.fi
+.PP
+For the experimental archives, link the optional archive before
+.BR libtam.a .
+Use
+.B pkg-config --cflags libdrm
+with
+.B libtam-display
+and both libdrm and libsystemd with
+.BR libtam-display-session .
+Inspection IDs are transient; only an owned display state can restore
+a display after a mutation. The examples in
+.I examples/
+show safe, non-privileged calls only.
+.SH VERSION
+.B tam_version
+returns the library version string. The version macros
+.BR TAM_VERSION_MAJOR ,
+.BR TAM_VERSION_MINOR ,
+.BR TAM_VERSION_PATCH
+and
+.B TAM_VERSION_STRING
+come from the installed header. For libtam 0.20.8 the string is
+.BR 0.20.8 .
+.SH EXAMPLE
+.nf
+#include <tam.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("libtam %s\\n", tam_version());
+    return 0;
+}
+.fi
+.PP
+Build the reference examples with
+.B make examples
+and run them with
+.BR make run-examples .
+.B make check-man
+renders every man page with groff when groff is installed, and
+.B make install
+installs the pages under
+.IR $(PREFIX)/share/man/man3 .
+.SH SEE ALSO
+.BR tam_str (3),
+.BR tam_sv (3),
+.BR tam_vec (3),
+.BR tam_map (3),
+.BR tam_json (3),
+.BR tam_chk (3),
+.BR tam_arena (3),
+.BR tam_parse (3),
+.BR tam_time (3),
+.BR tam_b64 (3),
+.BR tam_term (3),
+.BR tam_fs (3),
+.BR tam_path (3),
+.BR tam_ini (3),
+.BR tam_rec (3),
+.BR tam_sha256 (3),
+.BR tam_io (3),
+.BR tam_proc (3),
+.BR tam_exec (3),
+.BR tam_sock (3),
+.BR tam_loop (3),
+.BR tam_watch (3),
+.BR tam_uni (3),
+.BR tam_key (3),
+.BR tam_tty (3),
+.BR tam_pager (3),
+.BR tam_render (3),
+.BR tam_portal (3),
+.BR tam_display (3),
+.BR tam_vt (3),
+.BR tam_display_session (3)

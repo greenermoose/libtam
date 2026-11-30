@@ -1,0 +1,80 @@
+.TH TAM_SHA256 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_sha256 \- incremental SHA-256 digests for buffers and files
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+#define TAM_SHA256_LEN 32
+#define TAM_SHA256_HEX_LEN 64
+
+typedef struct {
+    uint32_t state[8];
+    uint64_t bytes;
+    uint8_t  block[64];
+    size_t   used;
+} tam_sha256_t;
+
+void tam_sha256_init(tam_sha256_t *ctx);
+void tam_sha256_update(tam_sha256_t *ctx, const void *data, size_t len);
+void tam_sha256_final(tam_sha256_t *ctx, uint8_t digest[TAM_SHA256_LEN]);
+void tam_sha256_hex(const uint8_t digest[TAM_SHA256_LEN],
+                    char out[TAM_SHA256_HEX_LEN + 1]);
+int tam_sha256_fd(int fd, uint8_t digest[TAM_SHA256_LEN]);
+int tam_sha256_file(const char *path, uint8_t digest[TAM_SHA256_LEN]);
+.fi
+.SH DESCRIPTION
+.B tam_sha256_init
+prepares a context that can live on the caller's stack; no memory is
+allocated and nothing is retained after
+.BR tam_sha256_final .
+Call
+.B tam_sha256_update
+zero or more times with successive chunks, then
+.B tam_sha256_final
+to write exactly
+.B TAM_SHA256_LEN
+bytes into the caller's digest array. The context is not reusable
+after finalisation without another init.
+.PP
+.B tam_sha256_hex
+formats a digest as lowercase hexadecimal, NUL-terminated; the output
+array needs
+.B TAM_SHA256_HEX_LEN + 1
+bytes.
+.B tam_sha256_fd
+hashes an open descriptor from its current offset to end of file and
+does not close it.
+.B tam_sha256_file
+opens a path and hashes it, without following a final symbolic link.
+Both write into the caller's digest array.
+.SH RETURN VALUE
+The init, update, final and hex functions return no value.
+.B tam_sha256_fd
+and
+.B tam_sha256_file
+return 0 on success, or \-1 with
+.B errno
+set on failure.
+.SH ERRORS
+No specific errno values are documented; failures come from opening
+or reading the file or descriptor. Buffer and output sizes are the
+caller's responsibility.
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    uint8_t digest[TAM_SHA256_LEN];
+    char hex[TAM_SHA256_HEX_LEN + 1];
+    tam_sha256_t ctx;
+    tam_sha256_init(&ctx);
+    tam_sha256_update(&ctx, buf, len);
+    tam_sha256_final(&ctx, digest);
+    tam_sha256_hex(digest, hex);
+    printf("sha256: %s\\n", hex);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_fs (3),
+.BR tam_io (3)

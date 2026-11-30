@@ -3,13 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-11-30, with W36
+Updated: 2026-11-30, with W37
 
 
 STATE
 
-  Version 0.20.7 on branch dev (the VERSION file is the version's source
-  of truth). Follows the tam-idol 1.5.0 standard (W19). Three static
+  Version 0.20.8 in dev, committed and installed in ~/.local (W37; the
+  VERSION file is the version's source of truth). Follows the tam-idol 1.5.0
+  standard (W19). Three static
   archives by default: libtam.a, the core, which needs only libc;
   libtam-render.a, the document renderers, which needs libtam.a; and
   libtam-portal.a, which needs D-Bus. The optional libtam-display.a and
@@ -18,8 +19,14 @@ STATE
   PH01 (P02, 0.1.0-0.8.0), PH02 (P01, 0.9.2-0.15.2), PH03 (P04,
   0.16.0-0.16.2), PH04 (P08, 0.17.0-0.17.1), PH05 (P05, 0.18.0-0.18.2),
   and PH06 (P06, 0.19.0-0.19.3) are done; PH07 (P07, 0.20.x-1.0.0) is in
-  progress (0.20.7 done; 0.20.8 man3 pages next). Fred accepted
+  progress (0.20.8 developed in W37; not accepted). Fred accepted
   0.20.5-0.20.7 on 2026-11-29 (W35):
+  - 0.20.8 (W37) adds man3 pages and runnable examples for every public
+    module and archive, plus the B7 fix: split CSI, SS3, paste markers
+    and cut UTF-8 wait 1000 ms since the last feed while a lone ESC is
+    still released at the caller's short timeout. make test runs
+    check-man; make run-examples fails if an example reports a
+    failure. tam-edit and tam-clam pass their pty checks on it.
   - 0.20.7 (W35) closed review R4 with its smaller gaps: ASCII spaces
     in tam_ini, the tree-removal top check, lock backoff, walks that
     skip vanished entries, subnormal doubles, C1 in pager footers,
@@ -230,13 +237,9 @@ STATE
 
 NEXT
 
-  1. PH07 / P07 0.20.8: man3 reference pages and runnable examples for
-     the core modules and the optional archives (libtam-render.a,
-     libtam-portal.a).
-  1a. Fix bugs/B7: the escape timeout breaks up a sequence split across
-      reads (found in W36; tam-edit's make test-pty fails until then).
-      Every consumer is on 0.20.7, has its recorded P04/P05/P06/P08
-      migration, and is installed to ~/.local (W36).
+  1. PH07 / P07 0.20.8 is done in dev (W37); it waits for Fred's
+     Test word. Not yet run on it: make test-distros (Podman musl and
+     Void) and the display suites.
   2. P08: libtam-render steps and wraps by grapheme cluster in
      src/render/layout.c and render.c (the consumers are done in W36).
   3. P01/P05 follow-ups are done (W36): tam-open was already on libtam,
@@ -246,8 +249,12 @@ NEXT
 
 WAITING FOR FRED
 
-  Trying the W36 builds installed in ~/.local (`sh dev-off.sh` undoes
-  them); Fred accepted 0.20.0-0.20.7 on 2026-11-29.
+  0.20.8 is in dev only; Fred has not said Test, Run or Release for
+  it. Its development build is installed in ~/.local (headers,
+  archives and man3 pages); reinstalling from ae92394 steps back to
+  0.20.7. The W36 consumer builds are still installed there too, and
+  `sh dev-off.sh` undoes them and removes the man3 pages. Fred
+  accepted 0.20.0-0.20.7 on 2026-11-29.
 
 WATCH OUT
 
@@ -276,6 +283,11 @@ WATCH OUT
     are listed in ideas/sources (tools/pull-references --list).
   - make test runs under ASan and UBSan; the display suites are make
     test-display test-session.
+  - tam_key holds a split CSI, SS3 or cut UTF-8 for
+    TAM_KEY_SEQ_TIMEOUT_MS (B7). Tests and fuzz targets that drain the
+    parser must age p.pending_at first, or they see bytes still held.
+  - Examples must exit non-zero when a demo fails, so make
+    run-examples is a real check, and must leave nothing behind.
   - sandbox/ (README-sandbox) holds play programs Fred uses to try a
     release by hand: keys, pick, lock and check, built from this tree
     with `make -C sandbox`; bin/ is ignored. Add a program and a

@@ -26,6 +26,10 @@ VERSION := $(shell tr -d '[:space:]' < VERSION)
 TAM_VERSION_MAJOR := $(shell echo $(VERSION) | cut -d. -f1)
 TAM_VERSION_MINOR := $(shell echo $(VERSION) | cut -d. -f2)
 TAM_VERSION_PATCH := $(shell echo $(VERSION) | cut -d. -f3)
+MAN3DIR ?= $(PREFIX)/share/man/man3
+MAN3_PAGES = $(wildcard man/man3/*.3)
+EXAMPLE_CFLAGS = $(CFLAGS) -D_FILE_OFFSET_BITS=64
+EXAMPLE_DIR = build/examples
 
 # "make" alone builds the libraries; the version rule below is not the goal.
 .DEFAULT_GOAL := all
@@ -116,7 +120,7 @@ DISPLAY_LIB = build/libtam-display.a
 DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
-.PHONY: all core portal render display test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-terminal clean install install-core install-portal install-render install-display uninstall uninstall-core uninstall-portal uninstall-render uninstall-display FORCE
+.PHONY: all core portal render display test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(RENDER_LIB)
 core: $(CORE_LIB)
@@ -311,7 +315,7 @@ CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_T
                  $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
-test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
+test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) check-man
 	./$(TEST_BIN)
 	./$(FILES_TEST_BIN)
 	./$(PORTAL_TEST_BIN)
@@ -336,6 +340,77 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN)
 	./$(FUZZ_TEST_BIN)
 	CC='$(CC)' sh tests/check-headers.sh $(DBUS_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS)
 	sh tests/deps.sh $(CORE_TEST_BINS)
+
+# Render every reference page. groff is optional: where it is absent the
+# target still checks that the page set and its version stamps exist.
+check-man:
+	@set -e; \
+	test -n "$(MAN3_PAGES)" || { echo "check-man: no man/man3 pages" >&2; exit 1; }; \
+	for page in $(MAN3_PAGES); do \
+		grep -q '^\.TH .* 3 "libtam $(VERSION)"' "$$page" || { \
+			echo "check-man: bad .TH in $$page" >&2; exit 1; \
+		}; \
+	done; \
+	if command -v groff >/dev/null 2>&1; then \
+		for page in $(MAN3_PAGES); do \
+			out=$$(groff -man -Tascii -ww -z "$$page" 2>&1) || exit 1; \
+			test -z "$$out" || { printf '%s\n' "$$out" >&2; exit 1; }; \
+		done; \
+		echo "man pages: rendered $(words $(MAN3_PAGES)) pages with groff"; \
+	else \
+		echo "man pages: groff not found; version stamps checked"; \
+	fi
+
+$(EXAMPLE_DIR):
+	mkdir -p $@
+
+$(EXAMPLE_DIR)/data: examples/data.c $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
+
+$(EXAMPLE_DIR)/containers: examples/containers.c $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
+
+$(EXAMPLE_DIR)/files: examples/files.c $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
+
+$(EXAMPLE_DIR)/system: examples/system.c $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
+
+$(EXAMPLE_DIR)/terminal: examples/terminal.c $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
+
+$(EXAMPLE_DIR)/render: examples/render.c $(RENDER_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $(RENDER_CFLAGS) $< $(RENDER_LIB) $(CORE_LIB) -o $@
+
+$(EXAMPLE_DIR)/portal: examples/portal.c $(PORTAL_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $(DBUS_CFLAGS) $< $(PORTAL_LIB) $(CORE_LIB) \
+		-o $@ $(shell pkg-config --libs dbus-1)
+
+$(EXAMPLE_DIR)/display: examples/display.c $(DISPLAY_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $(DISPLAY_CFLAGS) $< $(DISPLAY_LIB) $(CORE_LIB) \
+		-o $@ $(shell pkg-config --libs libdrm 2>/dev/null)
+
+$(EXAMPLE_DIR)/session: examples/session.c $(SESSION_LIB) $(DISPLAY_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS) $< \
+		$(SESSION_LIB) $(DISPLAY_LIB) $(CORE_LIB) -o $@ $(SESSION_LIBS) \
+		$(shell pkg-config --libs libdrm 2>/dev/null)
+
+CORE_EXAMPLE_BINS = $(EXAMPLE_DIR)/data $(EXAMPLE_DIR)/containers \
+                    $(EXAMPLE_DIR)/files $(EXAMPLE_DIR)/system \
+                    $(EXAMPLE_DIR)/terminal
+OPTIONAL_EXAMPLE_BINS = $(EXAMPLE_DIR)/render $(EXAMPLE_DIR)/portal \
+                        $(EXAMPLE_DIR)/display $(EXAMPLE_DIR)/session
+EXAMPLE_BINS = $(CORE_EXAMPLE_BINS) $(OPTIONAL_EXAMPLE_BINS)
+
+examples: $(EXAMPLE_BINS)
+
+run-examples: examples
+	@for bin in $(EXAMPLE_BINS); do \
+		echo "== $$bin"; \
+		./$$bin || exit 1; \
+	done
+
+check-examples: run-examples
 
 PODMAN ?= podman
 MUSL_IMAGE ?= libtam-musl:alpine-3.23
@@ -442,7 +517,7 @@ clean:
 
 # libtam 0.3.0 and earlier installed a shared libtam.so; install removes it so
 # nothing links it by accident.
-install: install-core install-portal install-render
+install: install-core install-portal install-render install-man
 
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
@@ -483,6 +558,10 @@ install-render: install-core $(RENDER_LIB)
 		'Libs: -L$${libdir} -ltam-render' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-render.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-render.pc
 
+install-man: $(MAN3_PAGES)
+	install -d $(DESTDIR)$(MAN3DIR)
+	install -m 644 $(MAN3_PAGES) $(DESTDIR)$(MAN3DIR)/
+
 install-display: install-core $(DISPLAY_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_display.h include/tam_vt.h $(DESTDIR)$(PREFIX)/include/
@@ -494,7 +573,10 @@ install-display: install-core $(DISPLAY_LIB)
 		'Libs: -L$${libdir} -ltam-display' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-session
+uninstall: uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-session uninstall-man
+
+uninstall-man:
+	rm -f $(foreach page,$(MAN3_PAGES),$(DESTDIR)$(MAN3DIR)/$(notdir $(page)))
 
 uninstall-render:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_render.h $(DESTDIR)$(PREFIX)/lib/libtam-render.a

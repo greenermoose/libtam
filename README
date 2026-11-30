@@ -269,6 +269,21 @@ shell profile:
 
     export PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
+
+DOCUMENTATION AND EXAMPLES
+
+    make check-man       render every man/man3 page with groff, if present
+    make examples        build the small programs in examples/
+    make run-examples    build and run those programs without arguments;
+                         fails if any example reports a failure
+
+make test runs check-man too. make install also installs the reference
+pages in $(PREFIX)/share/man/man3 (or MAN3DIR). Each module has a man3
+page; libtam(3) explains the archive boundaries and how to link them.
+The examples are safe to run: they take no arguments, make no
+privileged calls, and leave nothing behind (examples/system.c uses one
+private temporary directory and removes it).
+
 Usage Example
 
     #include <tam.h>
@@ -309,6 +324,8 @@ WHERE THINGS ARE
   include/             public C headers (tam.h, tam_uni.h, tam_key.h,
                        tam_tty.h, tam_portal.h, tam_display*.h, tam_vt.h)
   src/                 C source for core, portal and optional display
+  man/man3/            reference pages for the public modules and archives
+  examples/            small runnable programs built by make examples
   tests/               test suites run by make test and display targets
   sandbox/             play programs to try libtam by hand
                        (README-sandbox; nothing is installed)
@@ -319,7 +336,8 @@ WHERE THINGS ARE
   plans/               work phase plans (P1, P2, ...)
   reviews/             code and design reviews (R1, R2, ...)
   work/                WHATNOW (read it first), W records and history/
-  Makefile             make, make test, make install, make uninstall,
+  Makefile             make, make test, make check-man, make examples,
+                       make run-examples, make install, make uninstall,
                        make clean
   VERSION              the library version
   ROADMAP.md           milestones and queued requests

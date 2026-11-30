@@ -1,9 +1,9 @@
 # B7: the escape timeout breaks up a sequence split across reads
 
-- **Status:** Confirmed
+- **Status:** Fixed in dev; consumer checks pass; not yet accepted
 - **Severity:** medium
 - **Affected versions:** 0.20.6 and 0.20.7
-- **Fixed in:**
+- **Fixed in:** 0.20.8 (W37)
 - **Reported:** 2026-11-29, Claude Opus 5.5
 - **Found by:** the libtam 0.20.7 consumer upgrade (work/W36), with
   tam-edit's `make test-pty`
@@ -149,3 +149,43 @@ The fix in libtam reaches each of them by rebuilding. None needs its own
 bug record (see IN THIS REPOSITORY in README-bugs).
 
 ## Fix and verification
+
+W37 took the preferred two-timeout fix, without changing the public
+`tam_key_timeout` signature. `tam_key_parser_t` gained a private
+`pending_at` timestamp, set by `tam_key_feed` when bytes are added.
+`include/tam_key.h` exports `TAM_KEY_SEQ_TIMEOUT_MS` as 1000 ms.
+
+`tam_key_timeout` still releases a lone ESC at the caller's short
+timeout. An unfinished CSI or SS3 (`ESC [`, `ESC O`), including a
+paste marker, and a cut UTF-8 sequence are held until 1000 ms have
+passed since the last feed. Before that the call returns 0 and keeps
+the bytes. Consumers already poll while bytes are pending, so they
+need no change.
+
+`tests/test_terminal.c` adds the library reproducer from this record:
+the split paste marker yields PASTE_BEGIN, PASTE and PASTE_END; the
+split `ESC [` then `A` yields Up. It also ages the timestamp directly
+to check that the older Alt+[ and U+FFFD timeout behaviour stays.
+`make test-terminal` passes on 2026-11-30; no real sleep is needed.
+
+`tests/fuzz.c` drains the parser at the end of `fuzz_key`; it now ages
+a held sequence past the timeout before that drain, as the unit test
+does. Without that, `make test` failed on the fuzz assertion that
+nothing stays pending.
+
+The consumers keep polling at 50 ms while `tam_key_pending` is above
+zero (checked in tam-edit, tam-clam, tam-file, tam-knox, tam-view,
+tam-clif and tam-meter), so a held sequence is released on time and no
+consumer needs a change. A buffer filled with an over-long CSI does not
+stall: `tam_key_next` already gives that up as text.
+
+Consumer checks on 2026-11-30, against the 0.20.8 development install
+in `~/.local`:
+
+- tam-edit 1.3.2 (dev `3ab4794`), rebuilt: `make test-pty` passes,
+  including `Standard shortcuts, OSC 52, console clipboard and split
+  paste framing`, the check that failed on 0.20.7. `make test` passes.
+- tam-clam 0.4.7 (dev `84b10ec`), rebuilt: the step 3 pty probe keeps
+  both pasted lines in the buffer and runs nothing. `make test` passes.
+
+The fix is in `dev`, not accepted or shipped.

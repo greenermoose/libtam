@@ -1,0 +1,95 @@
+.TH TAM_REC 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_rec \- parse and write simple line-oriented record files
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+typedef struct {
+    size_t      line;    /* 1-based line of the problem; 0 for whole file */
+    const char *reason;  /* static text */
+    int         format;  /* the format number read, when there was one */
+} tam_rec_error_t;
+
+typedef int (*tam_rec_fn)(void *user, size_t line, int format,
+                          char **fields, size_t nfields);
+
+int tam_rec_parse(const char *text, size_t len, size_t max_fields,
+                  int max_format, tam_rec_fn fn, void *user,
+                  tam_rec_error_t *err);
+tam_str_t tam_rec_cat(tam_str_t s, const char *const fields[], size_t n);
+.fi
+.SH DESCRIPTION
+A record file is UTF-8 text, one record per line, every line ending in
+a newline. A missing final newline means a truncated file and is
+refused. Fields are separated by runs of spaces or tabs; the last of
+up to
+.B max_fields
+fields is the rest of the line, so it may itself contain spaces.
+Blank lines and lines starting with
+.B #
+are skipped. The first record must be
+.I format N
+with N from 1 to
+.BR max_format .
+Any control character other than tab, a carriage return, or a NUL
+byte anywhere refuses the file.
+.PP
+.B tam_rec_parse
+calls
+.B fn
+for each record after the format line. The
+.B fields
+array points into a private copy of the line; the strings stay valid
+until the callback returns, so the callback must copy anything it
+keeps.
+.B user
+is passed through. Return 0 to continue or a positive value to stop
+and have that value returned; returning \-1 is reserved for the
+parser's own errors.
+.B err
+may be NULL; otherwise it is filled on failure with a line number, a
+static reason string and, when one was read, the format number.
+.PP
+.B tam_rec_cat
+appends one record to a dynamic string: the fields joined by a single
+space followed by a newline. As with all
+.B tam_str_t
+appends, the result may have moved, so keep the old pointer until the
+result is checked and then assign it:
+.IR "s = tam_rec_cat(s, fields, n);" .
+Free the final string with
+.BR tam_str_free .
+.SH RETURN VALUE
+.B tam_rec_parse
+returns 0, the callback's nonzero value, or \-1 with
+.B err
+filled.
+.B tam_rec_cat
+returns the updated dynamic string, or NULL with
+.B errno
+set; the original string is unchanged and still owned by the caller
+on failure.
+.SH ERRORS
+.B tam_rec_cat
+sets EINVAL for an empty field, a control character, a space in any
+field except the last, or leading or trailing space in the last field;
+it leaves
+.B s
+untouched. Parsing errors are described by
+.BR tam_rec_error_t ;
+no errno values are specified for them.
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    const char *rec = "format 1\\nname demo one\\n";
+    int rc = tam_rec_parse(rec, strlen(rec), 4, 1, show_rec, NULL, &err);
+    if (rc < 0)
+        printf("line %zu: %s\\n", err.line, err.reason);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_ini (3),
+.BR tam_path (3)

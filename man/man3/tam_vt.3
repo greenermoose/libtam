@@ -1,0 +1,155 @@
+.TH TAM_VT 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_vt \- experimental verification and ownership of a Linux text VT
+.SH SYNOPSIS
+.nf
+.B #include <tam_vt.h>
+.sp
+struct tam_vt {
+    int fd;
+    unsigned number;
+    uid_t uid;
+    pid_t foreground_group;
+    bool claimed;
+    struct vt_mode saved_mode;
+};
+enum tam_display_result tam_vt_open(struct tam_vt *, struct tam_display_error *);
+enum tam_display_result tam_vt_check(const struct tam_vt *, struct tam_display_error *);
+/* Recovery may outlive the UI process group. */
+enum tam_display_result tam_vt_check_restore(const struct tam_vt *, struct tam_display_error *);
+enum tam_display_result tam_vt_claim(struct tam_vt *, struct tam_display_error *);
+enum tam_display_result tam_vt_release(struct tam_vt *, bool handoff, struct tam_display_error *);
+void tam_vt_close(struct tam_vt *);
+
+enum tam_display_result tam_vt_blank(const struct tam_vt *, struct tam_display_error *);
+enum tam_display_result tam_vt_wake(const struct tam_vt *, struct tam_display_error *);
+enum tam_display_result tam_vt_idle_seconds_path(const char *param_path, int *seconds_out);
+enum tam_display_result tam_vt_idle_path(const struct tam_vt *, unsigned minutes,
+    const char *param_path, bool *verified, struct tam_display_error *);
+enum tam_display_result tam_vt_idle(const struct tam_vt *, unsigned minutes,
+    bool *verified, struct tam_display_error *);
+.fi
+.SH DESCRIPTION
+.B tam_vt.h
+is the VT ownership header of the
+.B EXPERIMENTAL
+.B libtam-display.a
+archive, which is not frozen at 1.0.  It includes
+.B tam_display.h
+and
+.BR <linux/vt.h> .
+The archive needs
+.B libtam.a
+and libc only, not libsystemd.  Link the optional archive before
+.BR libtam.a ;
+use
+.B "pkg-config --cflags --libs libtam-display" .
+.PP
+.B tam_vt_open
+resolves
+.B /dev/tty
+to a borrowed, owned-by-uid real Linux VT.  It rejects PTYs, foreign
+ownership, graphical mode, inactive VTs and background process groups.  It
+never changes KD mode, keyboard mode or terminal settings, and it never
+activates another VT.  The foreground group is captured in the UI before
+forking a recovery guard.
+.PP
+.B tam_vt_check
+accepts that captured foreground group, so a recovery worker in a separate
+process group can still verify the same owned, active text VT.
+.B tam_vt_check_restore
+allows the login shell to regain the foreground after UI death while still
+requiring that same VT and session.
+.PP
+.B tam_vt_claim
+accepts only VT_AUTO and then owns VT_PROCESS handoff with blocked SIGUSR1 and
+SIGUSR2; the caller stays in its controlling terminal session.  Displays must
+be restored and DRM master dropped before
+.B tam_vt_release
+acknowledges a pending handoff.
+.BR tam_vt_close
+releases the descriptor.
+.PP
+.B tam_vt_blank
+and
+.B tam_vt_wake
+apply whole-VT TIOCLINUX blank and wake only to the caller's owned active
+foreground text VT.
+.B tam_vt_idle_seconds_path
+reads the runtime consoleblank idle timer from an explicit parameter path;
+.B tam_vt_idle_path
+and
+.B tam_vt_idle
+set a value from 0 to 60 minutes and report whether it was verified.
+.SH SECURITY
+Inspection IDs are transient, and only an owned display state can restore
+displays; VT verification grants no display restoration authority by itself.
+.PP
+An independent recovery owner must be armed before any display mutation, and
+the display access callback must be installed before a real commit.  This API
+does not change KD_GRAPHICS and never uses TakeControl or TakeDevice; logind
+controller setup would enter KD_GRAPHICS, mute the keyboard and reset VT
+ownership on release.
+.PP
+None of the example programs performs a privileged VT operation or real
+hardware change: no claim, release, blank, wake or idle call is made.  The
+example source shows the correct sequence in comments only.
+.SH RETURN VALUE
+All verification, claim, release, blank, wake and idle functions return an
+.I enum tam_display_result ,
+with
+.B TAM_DISPLAY_OK
+for success.  On failure the optional
+.B tam_display_error
+carries the code, a related
+.I system_errno
+and a short
+.IR message .
+.B tam_vt_idle_seconds_path
+writes the current seconds value through
+.I seconds_out ;
+.B tam_vt_idle_path
+and
+.B tam_vt_idle
+write a verification flag through
+.IR verified .
+.B tam_vt_close
+returns void.
+.SH ERRORS
+.B TAM_DISPLAY_INVALID
+for a missing or unsuitable VT, descriptor or argument.
+.B TAM_DISPLAY_PERMISSION
+when the VT is owned by another uid or the caller lacks foreground access.
+.B TAM_DISPLAY_IO
+for a failed VT ioctl, with the system code in
+.IR system_errno .
+.B TAM_DISPLAY_INACTIVE
+when the VT is not active or the process group is in the background.
+.B TAM_DISPLAY_UNSUPPORTED
+when the VT mode or kernel facility is not supported.
+.B TAM_DISPLAY_BUSY
+when a handoff is already owned.
+Other codes from
+.B enum tam_display_result
+follow the meanings in
+.BR tam_display (3).
+.SH EXAMPLE
+The runnable program
+.I examples/session.c
+makes no privileged calls; its source keeps a commented open, check and close
+sequence that includes the VT steps.
+.PP
+.nf
+struct tam_vt vt = {0};
+struct tam_display_error error;
+if (tam_vt_open(&vt, &error) != TAM_DISPLAY_OK) return 1;
+if (tam_vt_claim(&vt, &error) != TAM_DISPLAY_OK) {
+    tam_vt_close(&vt);
+    return 1;
+}
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_display (3),
+.BR tam_display_session (3),
+.BR tam_portal (3)

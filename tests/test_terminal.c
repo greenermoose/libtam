@@ -87,6 +87,12 @@ static void check_key(tam_key_parser_t *p, tam_key_type_t type,
     }
 }
 
+/* Age a parser's pending sequence without waiting a second in the test. */
+static void expire_key_sequence(tam_key_parser_t *p)
+{
+    p->pending_at = tam_monotonic_ms() - TAM_KEY_SEQ_TIMEOUT_MS - 1;
+}
+
 static void test_keys(void)
 {
     tam_key_parser_t p;
@@ -175,7 +181,7 @@ static void test_keys(void)
     assert(tam_key_feed(&p, "\xc3\xa9", 2) == (int)(2));
     check_key(&p, TAM_KEY_CHAR, 0x00E9, 0, "e acute");
 
-    /* A lone ESC becomes ESC only after the timeout. */
+    /* A lone ESC becomes ESC at the caller's short timeout. */
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1b", 1) == (int)(1));
     tam_key_event_t ev;
@@ -184,11 +190,30 @@ static void test_keys(void)
     assert(ev.type == TAM_KEY_ESC);
     assert(tam_key_timeout(&p, &ev) == 0 && tam_key_pending(&p) == 0);
 
-    /* An escape sequence that never finished is released on timeout, so
-     * Alt+[ then A is not read as Up. */
+    /* B7: a CSI split across reads is held until the rest arrives. */
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1b[", 2) == 2);
     assert(tam_key_next(&p, &ev) == 0);
+    assert(tam_key_timeout(&p, &ev) == 0 && tam_key_pending(&p) == 2);
+    assert(tam_key_feed(&p, "A", 1) == 1);
+    check_key(&p, TAM_KEY_UP, 0, 0, "split up");
+
+    /* B7: a bracketed-paste marker split across reads keeps its framing. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1b[20", 4) == 4);
+    assert(tam_key_timeout(&p, &ev) == 0 && tam_key_pending(&p) == 4);
+    assert(tam_key_feed(&p, "0~hi\x1b[201~", 10) == 10);
+    assert(tam_key_next(&p, &ev) == 1 && ev.type == TAM_KEY_PASTE_BEGIN);
+    assert(tam_key_next(&p, &ev) == 1 && ev.type == TAM_KEY_PASTE &&
+           ev.len == 2 && memcmp(ev.text, "hi", 2) == 0);
+    assert(tam_key_next(&p, &ev) == 1 && ev.type == TAM_KEY_PASTE_END);
+    assert(tam_key_pending(&p) == 0);
+
+    /* After the sequence timeout the Alt+[ behaviour from R4 stays. */
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\x1b[", 2) == 2);
+    assert(tam_key_next(&p, &ev) == 0);
+    expire_key_sequence(&p);
     assert(tam_key_timeout(&p, &ev) == 1);
     assert(ev.type == TAM_KEY_CHAR && ev.codepoint == '[' && ev.mods == TAM_MOD_ALT);
     assert(tam_key_feed(&p, "A", 1) == 1);
@@ -197,6 +222,8 @@ static void test_keys(void)
     /* The parameters of a cut-off CSI come out as text, one per call. */
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1b[1;5", 5) == 5);
+    assert(tam_key_timeout(&p, &ev) == 0);
+    expire_key_sequence(&p);
     assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == '[' && ev.mods == TAM_MOD_ALT);
     assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == '1' && ev.mods == 0);
     assert(tam_key_timeout(&p, &ev) == 1 && ev.codepoint == ';');
@@ -205,16 +232,28 @@ static void test_keys(void)
 
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1bO", 2) == 2);
+    assert(tam_key_timeout(&p, &ev) == 0);
+    expire_key_sequence(&p);
     assert(tam_key_timeout(&p, &ev) == 1);
     assert(ev.type == TAM_KEY_CHAR && ev.codepoint == 'O' && ev.mods == TAM_MOD_ALT);
 
-    /* ESC before a cut-short UTF-8 character, and that character alone. */
+    /* ESC before a cut-short UTF-8 character: ESC is prompt, the remaining
+     * lead byte waits for the sequence timeout. A lone cut byte waits too. */
     tam_key_init(&p);
     assert(tam_key_feed(&p, "\x1b\xc3", 2) == 2);
     assert(tam_key_next(&p, &ev) == 0);
     assert(tam_key_timeout(&p, &ev) == 1 && ev.type == TAM_KEY_ESC);
+    assert(tam_key_timeout(&p, &ev) == 0);
+    expire_key_sequence(&p);
     assert(tam_key_timeout(&p, &ev) == 1 && ev.type == TAM_KEY_CHAR && ev.codepoint == 0xFFFD);
     assert(tam_key_pending(&p) == 0);
+
+    tam_key_init(&p);
+    assert(tam_key_feed(&p, "\xc3", 1) == 1);
+    assert(tam_key_next(&p, &ev) == 0);
+    assert(tam_key_timeout(&p, &ev) == 0);
+    expire_key_sequence(&p);
+    assert(tam_key_timeout(&p, &ev) == 1 && ev.type == TAM_KEY_CHAR && ev.codepoint == 0xFFFD);
 
     /* Unknown sequences are consumed without wedging the stream. */
     tam_key_init(&p);

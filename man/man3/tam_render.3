@@ -1,0 +1,183 @@
+.TH TAM_RENDER 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_render \- buffered document source and in-memory document rendering
+.SH SYNOPSIS
+.nf
+.B #include <tam_render.h>
+.sp
+#define TAM_SOURCE_BLOCK (64 * 1024)
+
+enum tam_render_result {
+    TAM_RENDER_ERROR = -3,
+    TAM_RENDER_WAIT = -2,
+    TAM_RENDER_EOF = -1,
+    TAM_RENDER_ROW = 0
+};
+
+struct tam_source {
+    int input, fd; FILE *spool;
+    bool eof, bounded;
+    off_t size, block; size_t used;
+    /* unsigned char data[TAM_SOURCE_BLOCK] */
+};
+
+int tam_source_open(struct tam_source *s, int input);
+int tam_source_open_file(const char *path);
+int tam_source_snapshot(struct tam_source *s, int input);
+void tam_source_close(struct tam_source *s);
+int tam_source_pump(struct tam_source *s);
+int tam_source_byte(struct tam_source *s, off_t offset);
+off_t tam_source_size(struct tam_source *s);
+int tam_source_refresh(struct tam_source *s, off_t *new_size);
+
+enum tam_render_format {
+    TAM_RENDER_FORMAT_RAW = 0,
+    TAM_RENDER_FORMAT_MARKDOWN,
+    TAM_RENDER_FORMAT_HTML,
+    TAM_RENDER_FORMAT_MERMAID
+};
+
+struct tam_render_buf {
+    char *data; size_t len; size_t cap;
+    struct tam_render_styles styles;
+    struct tam_render_links links;
+    /* remaining fields belong to the renderers */
+};
+
+void tam_render_buf_init(struct tam_render_buf *b);
+void tam_render_buf_clear(struct tam_render_buf *b);
+void tam_render_buf_free(struct tam_render_buf *b);
+const struct tam_render_box *tam_render_box_chars(bool ascii);
+
+void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
+                      int width, bool ascii);
+void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
+                  int width, bool ascii);
+void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
+                     int width, bool ascii);
+
+enum tam_render_format tam_render_detect_format(const char *path, struct tam_source *s,
+                                     bool force_render);
+int tam_render_source(struct tam_source *raw, const char *path, int width,
+    bool ascii, bool force_render, struct tam_source *out,
+    struct tam_render_styles *styles_out, struct tam_render_links *links_out,
+    enum tam_render_format *fmt_out);
+
+_Static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64");
+.fi
+.SH DESCRIPTION
+.B libtam-render.a
+is the document rendering archive moved from
+.B tam-view
+in libtam 0.13.0: buffered input, UTF-8 row layout with styles and
+hyperlinks, and renderers for Markdown, HTML and Mermaid.
+.PP
+The archive needs
+.B libtam.a
+only, neither D-Bus nor the display archives.  Link it with
+.B "pkg-config --cflags --libs libtam-render" ,
+and link the optional archive before
+.BR libtam.a .
+Structures carrying
+.B off_t
+require 64-bit
+.BR off_t ;
+the header enforces this with a static assertion, so compile with
+.BR -D_FILE_OFFSET_BITS=64 .
+.PP
+.B tam_render_markdown,
+.B tam_render_html
+and
+.B tam_render_mermaid
+fill a caller-initialized buffer at the requested width;
+.I ascii
+true draws with ASCII only.  Only
+.IR b->data ,
+.IR b->len ,
+.IR b->styles
+and
+.IR b->links
+are for callers.  Initialize with
+.B tam_render_buf_init ,
+check
+.I b->oom
+after rendering, and release with
+.BR tam_render_buf_free .
+Renderer input is capped at
+.BR TAM_RENDER_MAX_INPUT ,
+16 MiB.
+.PP
+.B tam_source_open
+adopts an already open descriptor; the caller still owns
+.IR input ,
+and
+.B tam_source_close
+releases the spool, not that descriptor.
+.B tam_source_snapshot
+copies a seekable descriptor to a spooled snapshot and reports ESPIPE for
+pipes.  Row layout, style and link helpers and styled dumps are also declared
+in
+.BR tam_render.h .
+This archive performs no display inspection or writes; see
+.BR tam_display (3).
+.SH RETURN VALUE
+.BR tam_source_open ,
+.BR tam_source_open_file ,
+.BR tam_source_snapshot ,
+.BR tam_source_pump ,
+.BR tam_source_refresh
+and
+.B tam_render_source
+return 0 or \-1 with
+.IR errno .
+.B tam_source_byte
+returns a byte value (0 to 255) or
+.IR TAM_RENDER_EOF ,
+.I TAM_RENDER_WAIT
+or
+.IR TAM_RENDER_ERROR .
+Row functions return
+.I TAM_RENDER_ROW
+or one of those three codes.  In-memory renderers return void; check
+.IR b->oom .
+Boolean helpers return true on success, false on out-of-memory;
+.B tam_render_links_add_item
+returns an index or \-1.  Format detection returns an
+.I enum tam_render_format
+value.
+.SH ERRORS
+.B EINVAL
+for invalid arguments,
+.B ESPIPE
+when snapshotting a pipe,
+.B ENOMEM
+for allocation failure and
+.B EFBIG
+when buffered input exceeds
+.B off_t
+bounds.  Other failures are the
+.I errno
+values from read, pread, write, fstat or open calls.  Render-into-memory
+functions set
+.I b->oom
+instead of returning an error code.
+.SH EXAMPLE
+The runnable program
+.I examples/render.c
+renders a Markdown and an HTML fragment into memory and prints the first
+lines; it writes no files.
+.PP
+.nf
+struct tam_render_buf b;
+const char md[] = "Hello *world*.";
+tam_render_buf_init(&b);
+tam_render_markdown(&b, md, strlen(md), 72, false);
+if (!b.oom)
+    printf("%.*s", (int)b.len, b.data);
+tam_render_buf_free(&b);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_portal (3),
+.BR tam_display (3),
+.BR tam_vt (3)

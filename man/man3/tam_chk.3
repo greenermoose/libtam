@@ -1,0 +1,147 @@
+.TH TAM_CHK 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_chk \- checked arithmetic, safe allocation, memory hygiene and randomness
+.SH SYNOPSIS
+.B #include <tam_chk.h>
+.PP
+.nf
+/* Checked helpers: return true on overflow, false when exact. */
+bool tam_chk_add_size(size_t a, size_t b, size_t *out);
+bool tam_chk_sub_size(size_t a, size_t b, size_t *out);
+bool tam_chk_mul_size(size_t a, size_t b, size_t *out);
+bool tam_chk_add_u32(uint32_t a, uint32_t b, uint32_t *out);
+bool tam_chk_sub_u32(uint32_t a, uint32_t b, uint32_t *out);
+bool tam_chk_mul_u32(uint32_t a, uint32_t b, uint32_t *out);
+bool tam_chk_add_u64(uint64_t a, uint64_t b, uint64_t *out);
+bool tam_chk_sub_u64(uint64_t a, uint64_t b, uint64_t *out);
+bool tam_chk_mul_u64(uint64_t a, uint64_t b, uint64_t *out);
+bool tam_chk_add_i32(int32_t a, int32_t b, int32_t *out);
+bool tam_chk_sub_i32(int32_t a, int32_t b, int32_t *out);
+bool tam_chk_mul_i32(int32_t a, int32_t b, int32_t *out);
+bool tam_chk_add_i64(int64_t a, int64_t b, int64_t *out);
+bool tam_chk_sub_i64(int64_t a, int64_t b, int64_t *out);
+bool tam_chk_mul_i64(int64_t a, int64_t b, int64_t *out);
+
+/* The same add/sub/mul trio also exists as tam_chk_{add,sub,mul}_suffix
+ * for suffix _int, _uint, _long, _ulong, _llong and _ullong. */
+#define tam_add_overflow(a, b, out) __builtin_add_overflow((a), (b), (out))
+#define tam_sub_overflow(a, b, out) __builtin_sub_overflow((a), (b), (out))
+#define tam_mul_overflow(a, b, out) __builtin_mul_overflow((a), (b), (out))
+
+size_t tam_size_add(size_t a, size_t b);
+size_t tam_size_mul(size_t a, size_t b);
+#define tam_struct_size(p, member, count) tam_size_add(sizeof(*(p)), tam_size_mul(sizeof((p)->member[0]), (size_t)(count)))
+#define TAM_ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
+
+void  *tam_reallocarray(void *ptr, size_t nmemb, size_t size);
+void   tam_memzero(void *ptr, size_t len);
+bool   tam_timingsafe_eq(const void *a, const void *b, size_t len);
+int    tam_random_bytes(void *buf, size_t len);
+.fi
+.SH DESCRIPTION
+The
+.B tam_chk_*
+inline helpers compute the named operation on
+.I a
+and
+.I b
+and write the result to
+.IR out ,
+returning true on overflow and false when exact. On overflow the result is wrapped and must not be used as arithmetic. Builtins are used where available; defining
+.B TAM_CHK_FORCE_FALLBACK
+selects the portable fallback.
+.PP
+The type-generic
+.BR tam_add_overflow (), " " tam_sub_overflow ", and " tam_mul_overflow ()
+dispatch on the type of
+.I out
+with the same semantics. The portable fallback uses C
+.B _Generic
+(C only); typed helpers also work in C++.
+.PP
+.BR tam_size_add () " and " tam_size_mul ()
+are saturating: they return
+.B SIZE_MAX
+on overflow, which makes them suitable for allocation sizes.
+.B tam_struct_size
+computes the size of a struct with a trailing flexible array member of
+.I count
+elements;
+.I p
+is used only inside
+.BR sizeof ,
+so a NULL pointer is fine.
+.B TAM_ARRAY_LEN
+is the element count of a real array; on GCC and Clang in C a pointer argument is rejected at compile time.
+.PP
+.BR tam_reallocarray ()
+reallocates
+.I ptr
+for
+.I nmemb
+elements of
+.I size
+bytes, checking the multiplication. On overflow or out of memory it returns NULL with
+.I errno
+set and leaves
+.I ptr
+untouched. When either argument is zero it allocates one byte so the result is always a non-NULL pointer that
+.BR free ()
+can release.
+.PP
+.BR tam_memzero ()
+wipes
+.I len
+bytes in a way the compiler will not optimize away; NULL pointers and zero lengths are safe.
+.BR tam_timingsafe_eq ()
+compares
+.I len
+bytes in constant time and returns true for equal bytes, including when
+.I len
+is zero.
+.BR tam_random_bytes ()
+fills
+.I buf
+with cryptographically random bytes from
+.BR getrandom (2),
+retrying on interruption and short reads. It never silently falls back to another source.
+.SH RETURN VALUE
+Checked arithmetic helpers and the generic macros return bool: true for overflow, false for exact.
+.BR tam_size_add () " and " tam_size_mul ()
+return a byte count or
+.BR SIZE_MAX .
+.BR tam_reallocarray ()
+returns an allocation or NULL.
+.BR tam_timingsafe_eq ()
+returns bool.
+.BR tam_random_bytes ()
+returns 0 on success or \-1 on failure, wiping any partial bytes written.
+.SH ERRORS
+.B ENOMEM
+is the only error set by
+.BR tam_reallocarray (),
+for multiplication overflow or allocation failure. The checked arithmetic helpers and saturating helpers do not set
+.IR errno .
+.BR tam_random_bytes ()
+sets
+.I errno
+to the underlying failure on error.
+.SH EXAMPLE
+See
+.I examples/data.c
+for a complete program.
+.PP
+.nf
+#include <tam_chk.h>
+
+size_t bytes = 0;
+if (tam_chk_mul_size(1000, 64, &bytes)) return 1;
+unsigned int sum = 0;
+if (tam_add_overflow(1u, 2u, &sum)) return 1;
+printf("%zu %u\\n", bytes, sum);
+.fi
+.SH SEE ALSO
+.BR tam_vec (3),
+.BR tam_arena (3),
+.BR tam_str (3),
+.BR libtam (3)

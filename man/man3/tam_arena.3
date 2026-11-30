@@ -1,0 +1,108 @@
+.TH TAM_ARENA 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_arena \- chained-block bump allocator with rewindable marks
+.SH SYNOPSIS
+.B #include <tam_arena.h>
+.PP
+.nf
+#define TAM_ARENA_DEFAULT_BLOCK_SIZE 4096u
+
+typedef struct tam_arena tam_arena_t;
+
+typedef struct {
+    void  *block_;
+    size_t used_;
+} tam_arena_mark_t;
+
+tam_arena_t     *tam_arena_new(size_t block_size);
+void             tam_arena_free(tam_arena_t *a);
+void             tam_arena_reset(tam_arena_t *a);
+void            *tam_arena_alloc(tam_arena_t *a, size_t size);
+void            *tam_arena_alloc_zero(tam_arena_t *a, size_t size);
+void            *tam_arena_dup(tam_arena_t *a, const void *src, size_t len);
+char            *tam_arena_strdup(tam_arena_t *a, const char *s);
+char            *tam_arena_strndup(tam_arena_t *a, const char *s, size_t max_len);
+tam_arena_mark_t tam_arena_mark(const tam_arena_t *a);
+void             tam_arena_rewind(tam_arena_t *a, tam_arena_mark_t mark);
+.fi
+.SH DESCRIPTION
+.B tam_arena_t
+is an opaque chained-block region allocator. Blocks are allocated lazily on first use, each allocation is aligned to
+.B max_align_t
+, and all size arithmetic is overflow-checked with
+.BR tam_chk (3).
+There is no per-allocation free; storage is released by rewinding to a mark, resetting the arena, or freeing it.
+.PP
+.BR tam_arena_new ()
+creates an arena whose default block payload is
+.I block_size
+bytes; 0 selects
+.BR TAM_ARENA_DEFAULT_BLOCK_SIZE .
+.BR tam_arena_free ()
+releases every block and the handle, and is safe with NULL.
+.BR tam_arena_reset ()
+frees overflow blocks, keeps the oldest base block at offset zero for reuse, and re-poisons unused space under AddressSanitizer; it is also safe with NULL.
+.PP
+.BR tam_arena_alloc ()
+returns
+.I size
+bytes of uninitialized memory, while
+.BR tam_arena_alloc_zero ()
+zero-initializes them. A size of zero returns a unique non-NULL aligned pointer so NULL unambiguously signals an error.
+.BR tam_arena_dup ()
+copies
+.I len
+bytes,
+.BR tam_arena_strdup ()
+duplicates a NUL-terminated string, and
+.BR tam_arena_strndup ()
+copies at most
+.I max_len
+bytes, stopping at the first NUL and appending a terminator. All returned pointers belong to the arena; do not pass them to
+.BR free ().
+.PP
+.BR tam_arena_mark ()
+captures the current position;
+.BR tam_arena_rewind ()
+restores it, freeing blocks allocated after the mark and poisoning the unused tail under AddressSanitizer. Treat the mark fields as internal. A mark stays valid only until
+.BR tam_arena_reset ()
+or a rewind to an earlier mark; passing a stale mark is a caller error because its block address may have been reused. A NULL arena, or a mark matching no live block, is a no-op.
+.PP
+Every allocation leaves existing arena allocations intact on failure.
+.SH RETURN VALUE
+.BR tam_arena_new ()
+returns a handle or NULL.
+.BR tam_arena_mark ()
+returns a position snapshot (empty for NULL).
+.BR tam_arena_alloc (), " " tam_arena_alloc_zero ", " tam_arena_dup ", " tam_arena_strdup ", and " tam_arena_strndup ()
+return arena-owned pointers or NULL.
+The remaining functions return no value.
+.SH ERRORS
+.B ENOMEM
+is set for overflow or failed allocation, and
+.B EINVAL
+when the arena is NULL or when
+.BR tam_arena_dup ()
+is given NULL with nonzero length, or
+.BR tam_arena_strdup () " or " tam_arena_strndup ()
+is given NULL.
+.SH EXAMPLE
+See
+.I examples/containers.c
+for a complete program.
+.PP
+.nf
+#include <tam_arena.h>
+
+tam_arena_t *a = tam_arena_new(0);
+tam_arena_mark_t m = tam_arena_mark(a);
+char *s = tam_arena_strdup(a, "temporary");
+printf("%s\\n", s);
+tam_arena_rewind(a, m);
+tam_arena_free(a);
+.fi
+.SH SEE ALSO
+.BR tam_chk (3),
+.BR tam_json (3),
+.BR tam_vec (3),
+.BR libtam (3)

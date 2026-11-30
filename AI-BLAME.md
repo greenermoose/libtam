@@ -62,3 +62,20 @@ console blank/wake ioctls (display API 0.4.0).
 [Session](work/history/2026-10-26-console-fb-and-wake.md).
 
 2026-10-27: Codex CLI `0.164.0` (`gpt-6.1-terra`) worked on display recovery classification. [Session](work/history/2026-10-27-monitor-integration.md).
+
+## Since 2026-11-17
+
+Harness and model are checked at the time of each session; session records
+in `work/` carry the prompts and the outcome.
+
+2026-11-30: OpenCode `2.2.5` (`big-pickle`) develops libtam 0.20.8:
+`man3` reference pages and runnable examples for the public modules and
+archives, plus the B7 split-key timeout fix. Three OpenCode general
+subagents wrote disjoint page and example groups under the parent
+session's instructions. [Record](work/W37-0.20.8).
+
+2026-11-30: Claude Code `2.1.332` (Claude Opus 5.5) took over the 0.20.8
+session when OpenCode ran out of tokens: wrote the missing terminal
+example, fixed the system example and a man page, aged held key
+sequences in the fuzz target, installed the build and ran the consumer
+checks. [Record](work/W37-0.20.8).

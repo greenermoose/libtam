@@ -1,0 +1,168 @@
+.TH TAM_DISPLAY 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_display \- experimental owned DRM display inspection and restoration
+.SH SYNOPSIS
+.nf
+.B #include <tam_display.h>
+.sp
+#define TAM_DISPLAY_API_VERSION "0.4.1"
+#define TAM_DISPLAY_MAX_OBJECTS 128
+#define TAM_DISPLAY_MAX_PROPERTIES 128
+
+enum tam_display_result {
+    TAM_DISPLAY_OK, TAM_DISPLAY_INVALID, TAM_DISPLAY_IO,
+    TAM_DISPLAY_LIMIT, TAM_DISPLAY_STALE, TAM_DISPLAY_UNSUPPORTED,
+    TAM_DISPLAY_NOT_FOUND, TAM_DISPLAY_AMBIGUOUS,
+    TAM_DISPLAY_PERMISSION, TAM_DISPLAY_INACTIVE, TAM_DISPLAY_BUSY,
+    TAM_DISPLAY_RESTORE_FAILED
+};
+
+struct tam_display_error {
+    enum tam_display_result code;
+    int system_errno;
+    char message[160];
+};
+
+struct tam_display_property { uint32_t id, flags; uint64_t value; char name[32]; };
+struct tam_display_object {
+    uint32_t id; size_t property_count;
+    struct tam_display_property properties[TAM_DISPLAY_MAX_PROPERTIES];
+};
+struct tam_display_connector {
+    struct tam_display_object object; char name[40];
+    uint32_t connection; /* DRM: 1 connected, 2 disconnected, 3 unknown */
+    uint32_t encoder_id, crtc_id;
+};
+struct tam_display_crtc {
+    struct tam_display_object object;
+    uint32_t framebuffer_id, x, y, width, height; bool mode_valid;
+};
+struct tam_display_plane {
+    struct tam_display_object object;
+    uint32_t crtc_id, framebuffer_id, possible_crtcs;
+};
+struct tam_display_topology {
+    char driver[64]; size_t connector_count, crtc_count, plane_count;
+    /* connector, crtc and plane arrays of TAM_DISPLAY_MAX_OBJECTS */
+};
+
+enum tam_display_result tam_display_inspect_fd(int fd,
+    struct tam_display_topology **out, struct tam_display_error *error);
+
+struct tam_display_plan {
+    uint32_t keep_connector;
+    size_t detach_count, disable_crtc_count, disable_plane_count;
+    /* detach arrays of TAM_DISPLAY_MAX_OBJECTS */
+};
+enum tam_display_result tam_display_plan_keep(
+    const struct tam_display_topology *topology, const char *connector,
+    struct tam_display_plan *out, struct tam_display_error *error);
+
+struct tam_console_fb {
+    unsigned vt_number, fb_index, card;
+    uint32_t width, height, stride, bits_per_pixel, drm_fb_id;
+    bool con2fb_verified;
+    char fb_name[64];
+};
+enum tam_display_result tam_display_map_console_fb(unsigned vt_number,
+    struct tam_console_fb *out, struct tam_display_error *error);
+enum tam_display_result tam_display_map_console_fb_root(unsigned vt_number,
+    const char *sysfs_root, const char *dev_root,
+    struct tam_console_fb *out, struct tam_display_error *error);
+enum tam_display_result tam_display_verify_console_fb(
+    const struct tam_display_topology *topology, struct tam_console_fb *fb,
+    struct tam_display_error *error);
+
+struct tam_display_state;
+enum tam_display_result tam_display_capture_fd(int fd,
+    struct tam_display_state **out, struct tam_display_error *error);
+typedef enum tam_display_result (*tam_display_access_check)(void *, bool restoring,
+    struct tam_display_error *);
+void tam_display_state_set_access_check(struct tam_display_state *, tam_display_access_check, void *);
+enum tam_display_result tam_display_state_keep(struct tam_display_state *,
+    const char *connector, struct tam_display_error *error);
+bool tam_display_state_recovery_required(const struct tam_display_state *);
+enum tam_display_result tam_display_state_restore(struct tam_display_state *,
+    struct tam_display_error *error);
+void tam_display_state_free(struct tam_display_state *);
+
+void tam_display_connector_name(uint32_t type, uint32_t number,
+    char *buffer, size_t capacity);
+.fi
+.SH DESCRIPTION
+\fBlibtam-display.a\fP is an \fBEXPERIMENTAL\fP display API, not frozen at 1.0.
+It needs \fBlibtam.a\fP and libc only; link the optional archive before
+\fBlibtam.a\fP with \fBpkg-config --cflags --libs libtam-display\fP.  The
+related \fBlibtam-display-session.a\fP needs libsystemd; see
+\fBtam_display\fP(3).
+.PP
+\fBtam_display_inspect_fd\fP takes a borrowed descriptor whose caller already
+has legitimate session and device access.  It enables atomic and universal-plane
+visibility and enumerates bounded topology state; it is an observation, not an
+atomic hardware snapshot.  Free the returned topology.
+\fBtam_display_plan_keep\fP is pure routing analysis, not permission to apply
+anything; a shared retained CRTC and its planes stay enabled.
+.PP
+\fBtam_display_map_console_fb\fP and its \fB_root\fP variant map a Linux VT
+(1 to 63) to its bound fbcon framebuffer and primary DRM card; the \fB_root\fP
+variant takes explicit roots for contained tests.  They refuse unbound fbcon,
+inactive or non-DRM framebuffers and ambiguous mappings.
+\fBtam_display_connector_name\fP formats a kernel-style name such as DP-1.
+.PP
+\fBtam_display_capture_fd\fP duplicates an authorized primary descriptor and
+retains owned blob and framebuffer references; the full restore request must
+pass an atomic TEST_ONLY first.  \fBtam_display_state_keep\fP and
+\fBtam_display_state_restore\fP perform tested single-device transactions with
+those references; \fBtam_display_state_free\fP releases them but does not restore.
+.SH SECURITY
+Inspection IDs are transient: identities from one observation cannot be
+assumed stable across a later enumeration.  Only an owned state can restore
+displays; a borrowed observation has no restoration authority.
+.PP
+Arm an independent recovery owner and install
+\fBtam_display_state_set_access_check\fP before any real mutation; writes
+without it fail.  After a failed atomic ioctl,
+\fBtam_display_state_recovery_required\fP says the effect may be uncertain;
+stop new mutations.
+.PP
+No TakeControl, TakeDevice or KD_GRAPHICS operation is part of this API.
+The example makes no real hardware changes: no card ioctl, capture, blank,
+wake or restore call.  Physical monitor and handoff gates remain open.
+.SH RETURN VALUE
+Operations return an \fIenum tam_display_result\fP: \fBTAM_DISPLAY_OK\fP for
+success, a nonzero value for failure.  The optional \fBtam_display_error\fP
+then carries the code, a related \fIsystem_errno\fP and a short message.  The
+boolean query returns true for the queried condition; the access callback
+returns an \fIenum tam_display_result\fP.  Free, setter and name formatter
+return void.
+.SH ERRORS
+\fBTAM_DISPLAY_INVALID\fP: invalid arguments or missing state.
+\fBTAM_DISPLAY_IO\fP: I/O failure, system code in \fIsystem_errno\fP.
+\fBTAM_DISPLAY_LIMIT\fP: a bounded size or count was exceeded.
+\fBTAM_DISPLAY_STALE\fP: identities or topology changed.
+\fBTAM_DISPLAY_UNSUPPORTED\fP: capability or device unsupported.
+\fBTAM_DISPLAY_NOT_FOUND\fP: missing connector or object.
+\fBTAM_DISPLAY_AMBIGUOUS\fP: mapping is not unique.
+\fBTAM_DISPLAY_PERMISSION\fP: authorization absent.
+\fBTAM_DISPLAY_INACTIVE\fP: output or session inactive.
+\fBTAM_DISPLAY_BUSY\fP: device occupied.
+\fBTAM_DISPLAY_RESTORE_FAILED\fP: restoration failed.
+.SH EXAMPLE
+The runnable program
+.I examples/display.c
+formats connector names and calls the mapping function with nonexistent
+sysfs and device roots so that it fails cleanly; it touches no real card.
+.PP
+.nf
+char name[64];
+tam_display_connector_name(11, 1, name, sizeof(name)); /* HDMI-A-1 */
+struct tam_console_fb fb;
+struct tam_display_error error;
+enum tam_display_result rc = tam_display_map_console_fb_root(
+    1, "/nonexistent/sysfs", "/nonexistent/dev", &fb, &error);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_vt (3),
+.BR tam_display_session (3),
+.BR tam_portal (3)

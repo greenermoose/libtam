@@ -1,0 +1,123 @@
+.TH TAM_PAGER 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_pager \- pager styling, OSC 8 links, footers and URI helpers
+.SH SYNOPSIS
+.nf
+.B #include <tam_pager.h>
+
+const char *tam_pager_attention_sgr(bool linux_vt);
+const char *tam_pager_link_focus_sgr(bool linux_vt);
+bool tam_osc8_url_safe(const char *url, size_t max_len);
+size_t tam_osc8_open(char *out, size_t cap, const char *url);
+size_t tam_osc8_close(char *out, size_t cap);
+
+typedef struct {
+    const char *label;
+    bool        has_attn;
+    size_t      attn_line, top_line, bot_line, total_lines;
+    bool        total_known;
+    const char *link_hint;
+    const char *version;
+} tam_pager_footer_t;
+
+size_t tam_pager_format_footer(char *out, size_t cap, int width,
+                               const tam_pager_footer_t *f);
+
+typedef enum {
+    TAM_URI_INVALID = 0,
+    TAM_URI_ANCHOR,
+    TAM_URI_EXTERNAL,
+    TAM_URI_LOCAL
+} tam_uri_kind_t;
+
+tam_uri_kind_t tam_uri_classify(const char *url);
+size_t tam_uri_percent_decode(const char *src, size_t len,
+                              char *out, size_t cap);
+int tam_uri_resolve_local(const char *base_path, const char *href,
+                          char *path_out, size_t path_cap,
+                          char *frag_out, size_t frag_cap);
+size_t tam_uri_slugify(const char *text, size_t len, char *out, size_t cap);
+int tam_uri_open_external(const char *url);
+.fi
+.SH DESCRIPTION
+Except for
+.BR tam_uri_open_external ,
+these helpers are pure libc and produce or inspect strings in
+caller-supplied buffers; nothing is allocated or retained.
+.PP
+The SGR helpers return static escape sequences for the highlighted
+attention row, reverse video on a Linux VT and white on dark gray on
+256-colour ANSI terminals, plus the sequence for the focused link on
+that row.
+.B tam_osc8_url_safe
+accepts a non-empty URL of printable ASCII bytes, limited to
+.B max_len
+bytes when that is positive.
+.B tam_osc8_open
+and
+.B tam_osc8_close
+write opening and closing OSC 8 sequences when the URL is safe and
+the sequence fits with a trailing NUL.
+.PP
+.B tam_pager_format_footer
+formats
+.I label | L<attn> <top>-<bot>/<total>  v<version>
+within a number of terminal cells, truncating the label and link hint
+on narrow terminals while keeping line numbers and version visible.
+.B has_attn
+selects the form with the attention line; a false
+.B total_known
+prints a question mark.
+.PP
+.B tam_uri_classify
+distinguishes anchors, external http, https and mailto targets, local
+file paths and file:// URLs, and invalid targets such as control
+characters, javascript: or data:. Percent decoding skips NUL escapes.
+.B tam_uri_resolve_local
+resolves a relative path, absolute path or file:// href, with optional
+query and fragment, against a base path, writing an empty path for a
+pure anchor and an empty fragment when absent.
+.B tam_uri_slugify
+produces a lowercase GitHub-style anchor slug.
+.B tam_uri_open_external
+starts xdg-open through
+.BR tam_spawn_detached (3) ,
+with no shell and no inherited descriptors; callers should confirm
+with the user first.
+.SH RETURN VALUE
+The SGR helpers return a static string. Boolean and classification
+helpers return their documented state. The open, close, decode,
+footer and slugify functions return the number of bytes written,
+excluding the NUL, or 0 when skipped or too small.
+.B tam_uri_resolve_local
+and
+.B tam_uri_open_external
+return 0 on success, or \-1 with
+.B errno
+on failure.
+.SH ERRORS
+.B tam_uri_open_external
+uses EINVAL for a URL that is not external, ENOENT when xdg-open is
+missing, and reports fork failures.
+.B tam_uri_resolve_local
+fails for non-local file:// hosts and truncated outputs. Other string
+helpers report no errno.
+.SH EXAMPLE
+From
+.IR examples/terminal.c :
+.PP
+.nf
+    tam_pager_footer_t f = {0};
+    f.label = "notes.md";
+    f.has_attn = true;
+    f.attn_line = 3; f.top_line = 1; f.bot_line = 9;
+    f.total_lines = 20; f.total_known = true;
+    f.version = "0.4.0";
+    char out[160];
+    size_t n = tam_pager_format_footer(out, sizeof out, 80, &f);
+    printf("footer: %zu bytes\\n", n);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_tty (3),
+.BR tam_proc (3)

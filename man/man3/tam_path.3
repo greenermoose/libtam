@@ -1,0 +1,132 @@
+.TH TAM_PATH 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_path, tam_xdg_path, tam_runtime_dir \- join safe paths and find XDG directories
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+char *tam_path_join(const char *dir, const char *rest);
+char *tam_path_join_under(const char *root, const char *rel);
+bool tam_path_is_safe_rel(const char *rel);
+
+typedef enum {
+    TAM_XDG_STATE,
+    TAM_XDG_CACHE,
+    TAM_XDG_DATA,
+    TAM_XDG_CONFIG,
+    TAM_XDG_RUNTIME
+} tam_xdg_kind_t;
+
+char *tam_xdg_path(tam_xdg_kind_t kind, const char *command, const char *leaf,
+                   bool create);
+char *tam_xdg_base(tam_xdg_kind_t kind);
+
+typedef int (*tam_xdg_dir_fn)(const char *dir, void *user);
+int tam_xdg_search(tam_xdg_kind_t kind, tam_xdg_dir_fn fn, void *user);
+
+char *tam_runtime_dir(const char *name);
+.fi
+.SH DESCRIPTION
+.B tam_path_join
+joins two components with exactly one slash between them.
+.B tam_path_join_under
+joins a relative path under a root, refusing an empty or absolute
+.B rel
+or any
+.B ..
+component. That check is purely lexical: it does not resolve symbolic
+links, so callers that open user-supplied paths still need to use
+directory descriptors or check the result.
+.B tam_path_is_safe_rel
+reports whether a path is non-empty and relative with no empty,
+.B .
+or
+.B ..
+component, no leading or trailing slash, and no control character:
+the form a record file may name inside a tree.
+.PP
+The XDG helpers use the standard environment variables.
+.B TAM_XDG_STATE
+uses $XDG_STATE_HOME or ~/.local/state,
+.B TAM_XDG_CACHE
+uses $XDG_CACHE_HOME or ~/.cache,
+.B TAM_XDG_DATA
+uses $XDG_DATA_HOME or ~/.local/share,
+.B TAM_XDG_CONFIG
+uses $XDG_CONFIG_HOME or ~/.config, and
+.B TAM_XDG_RUNTIME
+uses $XDG_RUNTIME_DIR with no fallback. A base variable that is unset
+or not absolute is ignored and the fallback is used.
+.PP
+.B tam_xdg_path
+builds
+.IR base /tamlinux/ command / leaf ,
+where
+.B leaf
+may be NULL for the directory itself. With
+.B create
+true, the directory (never the leaf) is made with mode 0700 where
+missing.
+.B tam_xdg_base
+returns just the base directory, for programs keeping their own
+layout.
+.B tam_xdg_search
+visits the searched directories, most important first: the data or
+config home, then the absolute entries of $XDG_DATA_DIRS (default
+/usr/local/share:/usr/share) or $XDG_CONFIG_DIRS (default /etc/xdg).
+Other kinds visit only their base. A non-zero callback return stops
+the walk and is returned; the
+.B dir
+pointer is valid during the callback only.
+.PP
+.B tam_runtime_dir
+builds a private $XDG_RUNTIME_DIR/name directory for sockets and
+other per-session files, creating it with mode 0700 where missing.
+.B name
+is one path component. Both it and $XDG_RUNTIME_DIR must be real
+directories, not links, owned by the caller and closed to group and
+others.
+.PP
+Every returned string is owned by the caller and must be freed.
+.SH RETURN VALUE
+.B tam_path_join
+and
+.B tam_xdg_path
+return an allocated path or NULL with
+.BR errno .
+.B tam_path_join_under
+and
+.B tam_runtime_dir
+return an allocated path or NULL when refused.
+.B tam_xdg_base
+returns an allocated path or NULL with errno set to ENOENT.
+.B tam_path_is_safe_rel
+returns true for a safe relative path.
+.B tam_xdg_search
+returns a callback's nonzero value, or 0 when every directory was
+visited.
+.SH ERRORS
+.B tam_xdg_base
+reports ENOENT when no base is known.
+.B tam_runtime_dir
+reports ENOENT when there is no runtime directory, EPERM for wrong
+owner or mode, ENOTDIR or EINVAL for an invalid name or path.
+.B tam_xdg_path
+fails when no base is known or the directory cannot be made. Other
+failures are allocation or system errors.
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    char *joined = tam_path_join("/etc", "hostname");
+    char *under = tam_path_join_under("/etc", "hostname");
+    if (tam_path_join_under("/etc", "../shadow") == NULL)
+        puts("escape refused, as expected");
+    free(joined);
+    free(under);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_fs (3),
+.BR tam_sock (3)

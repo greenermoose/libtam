@@ -1,0 +1,178 @@
+.TH TAM_FS 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_fs, tam_fs_walk \- read files, write atomically, and walk directory trees
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+bool tam_fs_file_exists(const char *path);
+char *tam_fs_read(const char *path, size_t max, size_t *out_len);
+char *tam_fd_read_all(int fd, size_t max, size_t *out_len);
+
+enum tam_fs_write_flags {
+    TAM_FS_KEEP_MODE    = 1,
+    TAM_FS_REPLACE_LINK = 2
+};
+int tam_fs_write_atomic(const char *path, const void *data, size_t len,
+                        int flags, mode_t mode);
+bool tam_fs_mkdir_p(const char *path, mode_t mode);
+bool tam_fs_sync_dir(const char *path);
+bool tam_fs_sync_dirat(int dirfd, const char *name);
+
+int tam_fs_exchange(int olddirfd, const char *oldname,
+                    int newdirfd, const char *newname);
+int tam_fs_clone_or_copy(int srcfd, int dstfd, bool *cloned);
+int tam_fs_remove_tree(int dirfd, const char *name);
+int tam_fs_lock(const char *path, int timeout_ms);
+void tam_fs_unlock(int fd);
+
+enum tam_walk_result { TAM_WALK_CONTINUE = 0, TAM_WALK_SKIP = 1 };
+enum tam_walk_flags { TAM_WALK_ONE_DEVICE = 1 };
+
+typedef struct {
+    const char        *path;   /* relative to root */
+    const char        *name;   /* last component */
+    int                dirfd;  /* directory holding name */
+    int                depth;  /* 1 for the root's own entries */
+    const struct stat *st;     /* lstat-style */
+} tam_walk_entry_t;
+
+typedef int (*tam_walk_fn)(const tam_walk_entry_t *entry, void *user);
+int tam_fs_walk(const char *root, int flags, tam_walk_fn fn, void *user);
+.fi
+.SH DESCRIPTION
+Functions returning
+.B bool
+leave
+.B errno
+set when they return false; functions returning
+.B int
+give \-1 with
+.BR errno .
+.PP
+.B tam_fs_read
+opens a regular file close-on-exec and without blocking, reads to end
+of file and returns a NUL-terminated buffer the caller frees. FIFOs,
+devices and directories are refused rather than stalling. Files in
+/proc and sysfs work because the read continues to EOF. The
+.B max
+argument caps the size in bytes; zero means no cap. An optional
+.B out_len
+receives the byte count.
+.B tam_fd_read_all
+does the same for an already open descriptor, such as a pipe, stdin or
+a socket, and leaves the descriptor open.
+.PP
+.B tam_fs_write_atomic
+writes to a temporary name in the same directory, syncs the file,
+renames it over the destination and syncs the directory, so after a
+crash the destination has either the old or the new contents. By
+default the final symbolic link is followed;
+.B TAM_FS_REPLACE_LINK
+replaces the link itself. New contents get
+.B mode
+(zero means 0600), or the existing file's bits with
+.BR TAM_FS_KEEP_MODE .
+.PP
+.B tam_fs_mkdir_p
+creates missing parents with the given mode and is true when the
+directory exists afterwards. The sync functions make names created,
+renamed or removed in a directory durable.
+.B tam_fs_exchange
+swaps two names on one filesystem in a single
+.B renameat2
+step, including non-empty directories; the caller syncs the parents.
+.B tam_fs_clone_or_copy
+copies an open regular file from offset zero to another descriptor,
+using shared extents, copy_file_range, or read and write in that
+order; the optional
+.B cloned
+flag reports which path was used and the destination is left the size
+of the source.
+.B tam_fs_remove_tree
+removes a name and everything under it, never following symbolic links
+and never entering another filesystem.
+.B tam_fs_lock
+takes an exclusive flock, creating the file 0600 if needed, and holds
+it until
+.B tam_fs_unlock
+or process exit.
+.PP
+.B tam_fs_walk
+visits each entry under
+.B root
+in a fixed order: directory entries sorted bytewise by name, a
+directory before its contents, no
+.B .
+or
+.B ..
+entries and no report of the root itself. Symbolic links are reported
+but never followed. Each entry's
+.B path
+is relative to the root;
+.B dirfd
+and
+.B name
+let the callback open it without resolving the path again. Entry
+pointers are valid only while the callback runs. Return
+.B TAM_WALK_CONTINUE
+to carry on,
+.B TAM_WALK_SKIP
+to avoid entering a directory, or a negative value to stop.
+.B TAM_WALK_ONE_DEVICE
+refuses to enter another filesystem. An entry removed between listing
+and statting is skipped.
+.SH RETURN VALUE
+.B tam_fs_read
+and
+.B tam_fd_read_all
+return an allocated buffer or NULL with
+.BR errno .
+.B tam_fs_write_atomic
+returns 0 when written and synced, 1 when the file was replaced but
+the directory could not be synced (errno set, new contents in place),
+and \-1 when nothing was replaced.
+.B tam_fs_walk
+returns 0 for a complete walk, a callback's negative value, or \-1
+with
+.BR errno .
+The other int functions return 0 on success and \-1 with
+.BR errno ;
+the bool functions return true on success and set
+.B errno
+on false.
+.B tam_fs_lock
+returns a descriptor, or \-1 with
+.BR errno .
+.SH ERRORS
+.B tam_fs_read
+and
+.B tam_fd_read_all
+use EINVAL or EISDIR for unsuitable file types and EFBIG when the
+size cap is exceeded.
+.B tam_fs_exchange
+uses ENOENT, EXDEV (including Btrfs subvolumes), EINVAL or ENOSYS.
+.B tam_fs_remove_tree
+stops at EXDEV on another filesystem.
+.B tam_fs_lock
+uses EWOULDBLOCK on timeout.
+.B tam_fs_walk
+uses ELOOP past 256 levels and ENAMETOOLONG past PATH_MAX. Further
+errors are the underlying system errors.
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    size_t len = 0;
+    char *buf = tam_fs_read("/etc/hostname", 4096, &len);
+    if (buf) {
+        tam_log_info("hostname: %s", buf);
+        free(buf);
+    }
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_io (3),
+.BR tam_path (3),
+.BR tam_watch (3)

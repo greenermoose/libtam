@@ -1,0 +1,119 @@
+.TH TAM_MAP 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_map \- keyed hash map with binary-safe string keys
+.SH SYNOPSIS
+.B #include <tam_map.h>
+.PP
+.nf
+typedef struct tam_map tam_map_t;
+
+typedef struct {
+    size_t index_;
+} tam_map_iter_t;
+
+#define TAM_MAP_ITER_INIT ((tam_map_iter_t){ 0u })
+
+uint64_t tam_siphash13(const void *data, size_t len,
+                       uint64_t k0, uint64_t k1);
+tam_map_t *tam_map_new(size_t initial_cap);
+tam_map_t *tam_map_new_seeded(size_t initial_cap, uint64_t k0, uint64_t k1);
+void       tam_map_free(tam_map_t *m);
+void       tam_map_clear(tam_map_t *m);
+size_t     tam_map_len(const tam_map_t *m);
+size_t     tam_map_cap(const tam_map_t *m);
+int        tam_map_reserve(tam_map_t *m, size_t min_entries);
+int        tam_map_put(tam_map_t *m, tam_sv_t key, void *val, void **out_prev);
+bool       tam_map_get(const tam_map_t *m, tam_sv_t key, void **out_val);
+bool       tam_map_del(tam_map_t *m, tam_sv_t key, void **out_val);
+int        tam_map_put_cstr(tam_map_t *m, const char *key, void *val,
+                            void **out_prev);
+bool       tam_map_get_cstr(const tam_map_t *m, const char *key, void **out_val);
+bool       tam_map_del_cstr(tam_map_t *m, const char *key, void **out_val);
+bool       tam_map_next(const tam_map_t *m, tam_map_iter_t *it,
+                        tam_sv_t *out_key, void **out_val);
+.fi
+.SH DESCRIPTION
+.B tam_map_t
+is a SipHash-1-3 keyed, open-addressing hash map using power-of-two capacity, linear probing and backward-shift deletion, so no tombstones accumulate. Keys are binary-safe
+.BR tam_sv_t (3)
+slices copied on insertion and stored NUL-terminated; they are freed on delete, clear, or free. Values are opaque
+.B void *
+pointers that the map never dereferences or frees, and NULL is a valid stored value.
+.PP
+.BR tam_map_new ()
+seeds SipHash-1-3 from
+.BR tam_random_bytes ()
+to resist hash-flooding;
+.BR tam_map_new_seeded ()
+accepts an explicit 128-bit seed for deterministic tests.
+.I initial_cap
+is the expected entry count; zero allocates buckets lazily on the first insert.
+.BR tam_map_free ()
+is safe with NULL.
+.BR tam_map_clear ()
+removes all entries and frees their copied keys but keeps the bucket array and seed for reuse.
+.BR tam_map_len () " and " tam_map_cap ()
+return 0 for NULL.
+.BR tam_map_reserve ()
+pre-sizes buckets for at least
+.I min_entries
+without resizing.
+.PP
+.BR tam_map_put ()
+inserts or updates a key. A successful insert returns 1; replacing an existing value returns 0 and writes the previous value to
+.I out_prev
+when it is non-NULL.
+.BR tam_map_get ()
+and
+.BR tam_map_del ()
+report found with true and write the value to
+.I out_val
+when requested; deletion uses backward-shift deletion.
+The
+.B _cstr
+variants take NUL-terminated keys and return \-1 with
+.B EINVAL
+for NULL on put, or false on get and delete. A key view with a NULL pointer and nonzero length is likewise invalid.
+.PP
+Iterate with a stack cursor initialized to
+.BR TAM_MAP_ITER_INIT :
+.BR tam_map_next ()
+returns the next occupied entry and writes its NUL-terminated key and value when the output pointers are non-NULL, then returns false when exhausted. Treat
+.I index_
+as internal. Mutating the map invalidates active iterators; the key view remains valid only until the next mutation or free.
+.SH RETURN VALUE
+.BR tam_map_new () " and " tam_map_new_seeded ()
+return a map or NULL.
+.BR tam_map_put () " and " tam_map_put_cstr ()
+return 1 for a new key, 0 for a replaced key, and \-1 on failure.
+.BR tam_map_get (), " " tam_map_del ", and their " _cstr " variants and " tam_map_next ()
+return bool.
+.BR tam_map_reserve ()
+returns 0 or \-1.
+.SH ERRORS
+.B EINVAL
+means a NULL map, a NULL or invalid key, or a NULL iterator.
+.B ENOMEM
+means overflow or failed allocation, and leaves the map unchanged. Lookup and delete of a missing key return false without setting an error.
+.SH EXAMPLE
+See
+.I examples/containers.c
+for a complete program.
+.PP
+.nf
+#include <tam_map.h>
+
+tam_map_t *m = tam_map_new(0);
+int count = 3;
+tam_map_put_cstr(m, "count", &count, NULL);
+int *v = NULL;
+if (tam_map_get_cstr(m, "count", (void **)&v))
+    printf("%d\\n", *v);
+tam_map_free(m);
+.fi
+.SH SEE ALSO
+.BR tam_sv (3),
+.BR tam_chk (3),
+.BR tam_vec (3),
+.BR tam_json (3),
+.BR libtam (3)

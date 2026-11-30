@@ -1,0 +1,146 @@
+W37 0.20.8: MAN3 PAGES, EXAMPLES AND THE B7 FIX
+
+Date: 2026-11-30
+AI harness: OpenCode 2.2.5
+AI model: big-pickle
+Continues: W36
+
+
+GUIDANCE
+
+  Fred: "Do the work for libtam 0.20.8."
+  Fred: "Make it so."
+
+  He chose the tasks "Develop candidate, Package and Test, Finish
+  release work, Investigate status". DEVELOP is the only one in force:
+  there is no Test, Run or Release word for 0.20.8.
+
+
+DONE
+
+  - Investigated status. dev was clean at ae92394 with VERSION 0.20.7.
+    W36 hands off B7; plans/P07-api-freeze.md and ROADMAP.md set the
+    0.20.8 slice as man3 reference pages and runnable examples.
+
+  - Fixed bugs/B7 without changing the public API. tam_key_parser_t
+    gained a private pending_at timestamp, set on each feed with new
+    bytes. TAM_KEY_SEQ_TIMEOUT_MS is 1000 in tam_key.h. tam_key_timeout
+    still releases a lone ESC at the caller's short timeout, but holds
+    an unfinished CSI, SS3, bracketed-paste prefix or cut UTF-8 until
+    the sequence has waited that long since the last feed. Alt+[ and
+    U+FFFD still come out after the longer wait, so R4 finding 7 stays
+    fixed.
+
+  - Added B7 reproducers to tests/test_terminal.c. A timestamp helper
+    ages a pending sequence so the suite needs no real sleep. The
+    split paste marker yields PASTE_BEGIN, PASTE and PASTE_END; split
+    ESC [ then A yields Up. make test-terminal passes.
+
+  - Wrote the man3 reference set: an overview (libtam.3), pages for
+    every core module, and pages for the render, portal, display, VT
+    and display-session archives. Three OpenCode general subagents
+    wrote disjoint page and example groups under the parent session's
+    instructions; the parent wrote the overview, Makefile and records.
+
+  - Added runnable examples for the same boundaries. They take no
+    arguments, avoid real terminal state and privileged calls, and
+    free what they allocate.
+
+  - Makefile gained check-man (groff render when present, always a
+    .TH version check), examples, run-examples and check-examples.
+    install and uninstall now include the man3 pages under MAN3DIR,
+    defaulting to $(PREFIX)/share/man/man3.
+
+  - Bumped VERSION to 0.20.8 and regenerated the macros in tam.h.
+    Updated the plan, roadmap, README, AI-BLAME, bugs/B7 and WHATNOW.
+
+
+FAILED
+
+  - The first paste reproducer clipped the final ~ because it fed 9
+    bytes instead of 10. Fixed; the suite passed on the next run.
+
+  - A tam-work begin attempt placed TAM_WORK_OWNER/TAM_WORK_SESSION in
+    an export with the wrong shell quoting. Re-ran it with env before
+    the command; the existing claim resumed with the right owner.
+
+
+TAKEOVER
+
+  AI harness: Claude Code 2.1.332
+  AI model: Claude Opus 5.5 (claude-opus-5-5)
+
+  Fred: "opencode ran out of tokens in the middle of what it was
+  doing. Take over its work claim and finish the libtam work."
+
+  OpenCode stopped before verification. Claude released its claim
+  (opencode-libtam-0.20.8) on Fred's word and claimed the same paths.
+
+
+DONE AFTER THE TAKEOVER
+
+  - Reviewed the B7 change. It matches the preferred fix in bugs/B7.
+    Every consumer polls at 50 ms while bytes are pending, so a held
+    sequence is released on time without consumer changes. A buffer
+    filled by an over-long CSI does not stall: tam_key_next already
+    gives that up as text.
+
+  - Wrote examples/terminal.c. The Makefile built it and the tam_key,
+    tam_tty, tam_uni and tam_pager pages quote it, but the file did not
+    exist, so make examples failed. It covers whole and split key
+    sequences, bracketed paste, key names, a tty on /dev/null, widths,
+    and the pager footer.
+
+  - Fixed examples/system.c. mkdtemp's template was scoped to an inner
+    block, so the directory pointer dangled; the watch file was never
+    created and the directory was left in /tmp. The socket callback
+    also quit the loop before the async exec and the watch finished.
+    The loop now quits when all three demos finish, a 2 s timer is the
+    fallback, and the program exits 1 if any demo did not finish, so
+    make run-examples catches a failure.
+
+  - Fixed man/man3/tam_key.3: a text line began with ', which troff
+    reads as a control line, so make check-man failed.
+
+  - tests/fuzz.c ages a held sequence before fuzz_key's final drain;
+    make test failed on its "nothing pending" assertion after the B7
+    change.
+
+  - Verified: make test (which now runs check-man), make run-examples,
+    and the five core examples rebuilt under ASan and UBSan all pass.
+    Installed 0.20.8 to ~/.local (make install PREFIX=$HOME/.local),
+    including the 32 man3 pages; man tam_key finds them.
+
+  - Consumer checks against that install: tam-edit 1.3.2 make test-pty
+    passes, including the split paste test that failed on 0.20.7, and
+    make test passes; tam-clam 0.4.7 passes the bugs/B7 pty probe and
+    make test. Neither tree changed.
+
+
+FAILED
+
+  - The first run of the old examples/system.c left an empty
+    /tmp/libtam-system-* directory (the dangling pointer above).
+    Removed it; the fixed program leaves nothing.
+
+  - The tam-clam probe's teardown sent Ctrl+U and exit, which cleared
+    only the last line of the held paste and then ran it, creating
+    FILE in the scratch directory. The probe had already checked
+    before teardown; the scratch directory was removed.
+
+  - Not run: the Podman musl and Void builds (make test-distros) and
+    the display suites. The B7 change uses only tam_monotonic_ms, which
+    is already in the core.
+
+
+ROLLBACK
+
+  libtam in ~/.local: reinstall from ae92394 (0.20.7). The man3 pages
+  are added to the record that `sh ~/dev-off.sh` removes.
+
+
+HANDOFF
+
+  - 0.20.8 is committed to dev and waits for Fred's Test word.
+  - Next planned code slice is P08 renderer grapheme stepping in
+    src/render/layout.c and render.c.

@@ -1,0 +1,74 @@
+.TH TAM_B64 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_b64 \- RFC 4648 standard base64 encoding and decoding
+.SH SYNOPSIS
+.B #include <tam_b64.h>
+.PP
+.nf
+size_t tam_b64_encoded_len(size_t len);
+size_t tam_b64_encode(const void *data, size_t len, char *out);
+unsigned char *tam_b64_decode(const char *s, size_t len, size_t *out_len);
+.fi
+.SH DESCRIPTION
+These functions use the RFC 4648 standard alphabet with
+.B =
+padding, the form terminals use for OSC 52 clipboard transfers.
+.PP
+.BR tam_b64_encoded_len ()
+returns the number of encoded characters for
+.I len
+input bytes, excluding a terminating NUL.
+.BR tam_b64_encode ()
+writes the encoded characters and a trailing NUL to
+.IR out ,
+which must have room for
+.B tam_b64_encoded_len(len)
+characters plus that NUL, and returns the encoded length.
+.I data
+may be NULL when
+.I len
+is zero.
+.PP
+.BR tam_b64_decode ()
+decodes exactly
+.I len
+characters and writes the byte count to
+.IR out_len .
+Padding may be left off, so "Zm9vYg" and "Zm9vYg==" both decode to four bytes. The result is a newly allocated, NUL-terminated buffer that the caller releases with
+.BR free ().
+Only canonical encodings are accepted: a length that no encoding has, a non-alphabet character, or non-zero unused bits in the last character is refused, so "QQ==" decodes but "QR==" does not.
+.SH RETURN VALUE
+.BR tam_b64_encoded_len ()
+returns a length in bytes.
+.BR tam_b64_encode ()
+returns the number of characters written, not counting the NUL.
+.BR tam_b64_decode ()
+returns an allocated buffer or NULL on failure.
+.SH ERRORS
+.BR tam_b64_decode ()
+sets
+.B EINVAL
+for invalid input and
+.B ENOMEM
+for failed allocation. The length and encode functions do not report errors.
+.SH EXAMPLE
+See
+.I examples/data.c
+for a complete program.
+.PP
+.nf
+#include <tam_b64.h>
+
+char enc[16];
+size_t n = tam_b64_encode("foo", 3, enc);
+size_t len = 0;
+unsigned char *back = tam_b64_decode(enc, n, &len);
+if (back) {
+    printf("%.*s (%zu)\\n", (int)len, back, len);
+    free(back);
+}
+.fi
+.SH SEE ALSO
+.BR tam_str (3),
+.BR tam_chk (3),
+.BR libtam (3)

@@ -1,0 +1,66 @@
+.TH TAM_IO 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_io \- write all bytes and read one line from a small file
+.SH SYNOPSIS
+.nf
+.B #include <tam_io.h>
+
+int tam_write_all(int fd, const void *buf, size_t len);
+int tam_read_line(const char *path, char *buf, size_t size);
+.fi
+.SH DESCRIPTION
+.B tam_write_all
+writes all
+.B len
+bytes from
+.B buf
+to
+.BR fd .
+It retries on EINTR and waits with poll when a non-blocking descriptor
+would block. A write that reports zero bytes is treated as EIO. Some
+bytes may already have been written when an error is returned; the
+caller chooses whether to retry or give up.
+.PP
+.B tam_read_line
+reads the first line of a small regular file, such as a sysfs or /proc
+attribute, into the caller's
+.B buf .
+The newline is removed and spaces, tabs and carriage returns are
+trimmed at both ends. An empty first line produces an empty string.
+The caller supplies the storage of
+.B size
+bytes; nothing is truncated to make it fit. No buffers are retained
+after either call.
+.PP
+These helpers are part of libtam.a and are also visible through
+.BR tam.h .
+.SH RETURN VALUE
+Both functions return 0 on success, or \-1 with
+.B errno
+set on failure.
+.B tam_read_line
+always leaves a NUL-terminated string in
+.B buf
+on success.
+.SH ERRORS
+.B tam_write_all
+uses EIO for a zero-byte write, plus the underlying write or poll
+errors.
+.B tam_read_line
+uses ERANGE when the line does not fit, EINVAL for a FIFO, device or
+directory, and otherwise reports the open or read error.
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    char line[256];
+    if (tam_read_line("/proc/sys/kernel/ostype", line, sizeof line) == 0)
+        printf("ostype: %s\\n", line);
+    const char msg[] = "io demo\\n";
+    (void)tam_write_all(STDOUT_FILENO, msg, sizeof msg \- 1);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_fs (3),
+.BR tam_term (3)

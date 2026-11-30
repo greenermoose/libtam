@@ -1,0 +1,147 @@
+.TH TAM_DISPLAY_SESSION 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_display_session \- experimental logind seat observation for display sessions
+.SH SYNOPSIS
+.nf
+.B #include <tam_display_session.h>
+.sp
+struct tam_display_session;
+enum tam_display_session_event {
+    TAM_DISPLAY_SESSION_RUNNING, TAM_DISPLAY_SESSION_LOST
+};
+enum tam_display_result tam_display_session_open(const struct tam_vt *,
+    unsigned card, struct tam_display_session **, struct tam_display_error *);
+enum tam_display_result tam_display_session_open_console(const struct tam_vt *,
+    struct tam_console_fb *fb, struct tam_display_session **,
+    struct tam_display_error *);
+int tam_display_session_device(const struct tam_display_session *);
+/* Process pending messages, verify session and foreground VT before selection. */
+enum tam_display_result tam_display_session_check(struct tam_display_session *,
+    struct tam_display_error *);
+enum tam_display_result tam_display_session_check_restore(struct tam_display_session *,
+    struct tam_display_error *);
+enum tam_display_session_event tam_display_session_dispatch(struct tam_display_session *);
+int tam_display_session_bus_fd(struct tam_display_session *);
+int tam_display_session_bus_events(struct tam_display_session *);
+void tam_display_session_close(struct tam_display_session *);
+.fi
+.SH DESCRIPTION
+.B libtam-display-session.a
+is an
+.B EXPERIMENTAL
+optional archive, not frozen at 1.0.  It needs libsystemd, which stays
+outside display and core; the display archive itself does not.  Link the
+optional archives before
+.BR libtam.a ,
+with
+.B "pkg-config --cflags --libs libtam-display-session" ,
+whose requirements bring in
+.B libtam-display
+and libsystemd.
+.PP
+The caller must first own a VT_PROCESS handoff from
+.BR tam_vt_claim (3).
+.B tam_display_session_open
+identifies the calling process's login session, checks that it is local,
+active and of type tty on the same VT, and verifies the selected primary DRM
+card's udev seat against the session.  It opens only the selected
+.B /dev/dri/cardN
+node, using existing permissions and without following symlinks, verifies the
+opened node's identity and requests DRM master.  SET_MASTER cannot evict an
+existing master; occupied or unauthorized devices fail explicitly.  No
+permissions are changed.
+.B tam_display_session_open_console
+maps the console framebuffer first and then opens its card.
+.PP
+Logind is an observer, not the device or controller provider.  Session state,
+session removal and bus-owner changes terminate the selection; method queries
+have two-second timeouts.
+.B tam_display_session_dispatch
+processes pending bus messages and reports whether the session is still
+running.
+.B tam_display_session_check
+verifies the session and foreground VT before each selection; any handoff
+ends that selection.  Resume descriptors are never adopted.
+.B tam_display_session_check_restore
+allows the shell to regain the foreground after UI death while requiring the
+same active local login and VT.
+.BR tam_display_session_device ,
+.B tam_display_session_bus_fd
+and
+.B tam_display_session_bus_events
+expose the owned device descriptor and bus integration inputs.
+.PP
+.B tam_display_session_close
+restores first, then drops owned master and closes the device, and finally
+the caller releases the owned VT handoff with
+.BR tam_vt_release (3).
+.SH SECURITY
+Inspection IDs are transient; only an owned display state can restore
+displays.  An independent recovery owner must be armed before any mutation,
+and the display access callback must be installed before a real commit.
+.PP
+The adapter never invokes TakeControl, TakeDevice, ReleaseControl or a
+privileged helper, and it performs no chmod or KD_GRAPHICS change.  Logind
+TakeControl was rejected because it enters KD_GRAPHICS, mutes the keyboard
+and changes VT ownership on release.  Hosts without direct seat permissions
+get a permission denial; this prototype does not broaden access.
+.PP
+The example program makes no privileged calls and no real hardware changes.
+A real demonstration needs a claimed VT and an active logind session; its
+correct open, check and close sequence is shown in comments only.
+.SH RETURN VALUE
+Open, check and restore-check functions return an
+.I enum tam_display_result ,
+with
+.B TAM_DISPLAY_OK
+for success.  On failure the optional
+.B tam_display_error
+carries the code, a related
+.I system_errno
+and a short
+.IR message .
+.B tam_display_session_dispatch
+returns
+.B TAM_DISPLAY_SESSION_RUNNING
+or
+.BR TAM_DISPLAY_SESSION_LOST .
+.B tam_display_session_device
+returns the owned device descriptor, or \-1 without a session.
+.B tam_display_session_bus_fd
+returns the bus descriptor, or \-1;
+.B tam_display_session_bus_events
+returns the bus event bits, or 0.  Close returns void.
+.SH ERRORS
+.B TAM_DISPLAY_INVALID
+when no claimed VT, session, card or output is supplied.
+.B TAM_DISPLAY_PERMISSION
+for a foreign seat, unauthorized device, occupied master or missing direct
+seat permission.
+.B TAM_DISPLAY_INACTIVE
+when the login session, bus owner or foreground VT no longer matches; a
+handoff ends the selection.
+.B TAM_DISPLAY_IO
+for a failed device or bus operation, with the system code in
+.IR system_errno .
+.B TAM_DISPLAY_UNSUPPORTED
+when the seat or logind facility is unavailable.  Other codes follow
+.BR tam_display (3).
+.SH EXAMPLE
+The runnable program
+.I examples/session.c
+links this archive but makes no privileged call; it prints what a real demo
+requires and returns 0.  The commented sequence in that file includes:
+.PP
+.nf
+struct tam_display_session *session = NULL;
+enum tam_display_result rc = tam_display_session_open(&vt, 0, &session, &error);
+if (rc == TAM_DISPLAY_OK) {
+    (void)tam_display_session_check(session, &error);
+    tam_display_session_close(session);
+}
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_display (3),
+.BR tam_vt (3),
+.BR tam_portal (3)

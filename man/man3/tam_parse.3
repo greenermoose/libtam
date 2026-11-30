@@ -1,0 +1,84 @@
+.TH TAM_PARSE 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_parse \- strict, locale-independent number and boolean parsing
+.SH SYNOPSIS
+.B #include <tam_parse.h>
+.PP
+.nf
+enum tam_parse_flags {
+    TAM_PARSE_NONE    = 0,
+    TAM_PARSE_NEWLINE = 1u << 0
+};
+
+int tam_parse_i64(const char *s, size_t len, int base, unsigned flags,
+                  int64_t *out);
+int tam_parse_u64(const char *s, size_t len, int base, unsigned flags,
+                  uint64_t *out);
+int tam_parse_f64(const char *s, size_t len, unsigned flags, double *out);
+int tam_parse_bool(const char *s, size_t len, unsigned flags, bool *out);
+
+int tam_parse_sv_i64(tam_sv_t sv, int base, unsigned flags, int64_t *out);
+int tam_parse_sv_u64(tam_sv_t sv, int base, unsigned flags, uint64_t *out);
+int tam_parse_sv_f64(tam_sv_t sv, unsigned flags, double *out);
+int tam_parse_sv_bool(tam_sv_t sv, unsigned flags, bool *out);
+.fi
+.SH DESCRIPTION
+These functions parse explicit
+.RB "(s, len)" 
+byte slices, so the input need not be NUL-terminated. The string-view entry points have identical semantics to their byte-slice counterparts.
+.PP
+.BR tam_parse_i64 () " and " tam_parse_u64 ()
+parse a 64-bit integer in
+.I base
+2 through 36. The signed form accepts an optional leading plus or minus; the unsigned form rejects both signs. They reject empty input, leading or trailing whitespace, base 0, radix prefixes such as 0x, embedded NUL bytes, and trailing garbage. With
+.B TAM_PARSE_NEWLINE
+exactly one trailing newline is accepted; any other use of whitespace is rejected. Unknown flag bits are rejected.
+.PP
+.BR tam_parse_f64 ()
+parses a finite decimal IEEE-754 double independent of the process or thread
+.B LC_NUMERIC
+locale, using the C locale internally without changing the caller's locale. It accepts an optional sign and an optional decimal exponent, and rejects whitespace, hex floats, NaN, Inf and Infinity, and trailing garbage. A subnormal result is accepted.
+.PP
+.BR tam_parse_bool ()
+matches ASCII case-insensitively: "1", "true", "yes" and "on" are true; "0", "false", "no" and "off" are false. Everything else is rejected.
+.PP
+All functions leave
+.I out
+untouched on failure; it must be non-NULL. Input pointers must be non-NULL when
+.I len
+is nonzero.
+.SH RETURN VALUE
+All functions return 0 on success, writing the parsed value to
+.IR out ,
+or \-1 on failure with
+.I errno
+set and
+.I out
+unchanged.
+.SH ERRORS
+.B EINVAL
+covers malformed input, an unsupported base or flag, and NULL arguments.
+.B ERANGE
+covers integer overflow and floating-point overflow or underflow to zero.
+.B ENOMEM
+covers failed temporary allocation for very long floating-point input.
+.SH EXAMPLE
+See
+.I examples/data.c
+for a complete program.
+.PP
+.nf
+#include <tam_parse.h>
+
+int64_t n = 0;
+if (tam_parse_sv_i64(TAM_SV_LIT("\-42"), 10, TAM_PARSE_NONE, &n) == 0)
+    printf("%lld\\n", (long long)n);
+bool on = false;
+if (tam_parse_sv_bool(TAM_SV_LIT("yes"), TAM_PARSE_NONE, &on) == 0)
+    puts(on ? "enabled" : "disabled");
+.fi
+.SH SEE ALSO
+.BR tam_sv (3),
+.BR tam_json (3),
+.BR tam_time (3),
+.BR libtam (3)

@@ -1,0 +1,75 @@
+.TH TAM_INI 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_ini \- parse lightweight INI text from a string or a file
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+typedef int (*tam_ini_handler_t)(void *user, const char *section,
+                                 const char *name, const char *value);
+int tam_ini_parse_file(const char *filename, tam_ini_handler_t handler,
+                       void *user);
+int tam_ini_parse_string(const char *string, tam_ini_handler_t handler,
+                         void *user);
+.fi
+.SH DESCRIPTION
+.B tam_ini_parse_string
+and
+.B tam_ini_parse_file
+walk INI text in order, calling
+.B handler
+for each pair. A line has the form
+.I name = value
+or
+.IR name : value ,
+under an optional
+.I [section]
+header. Blank lines and lines starting with
+.B ;
+or
+.B #
+are skipped. The
+.B user
+pointer is passed through untouched; the section, name and value
+strings point into the parser's private storage and are valid only
+during the callback.
+.PP
+A non-zero return from the handler stops parsing and its line number
+is returned. Malformed lines, an unclosed section header and a
+section name over 127 bytes are errors: parsing continues, the keys
+of a bad section are not passed to the handler, and the first error's
+line number is returned when the text is finished.
+.PP
+The handler is called in file order, so it can keep its own state or
+accumulate values in the object pointed to by
+.BR user .
+No allocations are exposed by this interface and nothing is retained
+after parsing finishes.
+.SH RETURN VALUE
+0 when every line parsed, the line number of a handler's non-zero
+return, the line number of the first syntax error, or \-1 when the
+text or file could not be read.
+.SH ERRORS
+The header specifies no errno values; callers should use the returned
+line number and their own read error reporting. File read failures
+are reported as \-1.
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    static int show(void *user, const char *section,
+                    const char *name, const char *value)
+    {
+        (void)user;
+        printf("[%s] %s=%s\\n", section, name, value);
+        return 0;
+    }
+
+    int rc = tam_ini_parse_string("[demo]\\nname = value\\n", show, NULL);
+    printf("ini result: %d\\n", rc);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_fs (3),
+.BR tam_rec (3)

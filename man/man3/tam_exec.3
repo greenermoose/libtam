@@ -1,0 +1,137 @@
+.TH TAM_EXEC 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_exec, tam_exec_start, tam_exec_finish \- run a program with a deadline, blocking or in an event loop
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+typedef struct {
+    int         timeout_ms;  /* <= 0: 30,000 ms */
+    const void *input;       /* bytes for standard input; NULL: /dev/null */
+    size_t      input_len;
+    size_t      max_output;  /* cap per stream; 0: 16 MiB */
+} tam_exec_opts_t;
+
+typedef struct {
+    int   exit_code;
+    char *stdout_buf;  /* NUL-terminated; NULL only if the child never ran */
+    size_t stdout_len;
+    char *stderr_buf;
+    size_t stderr_len;
+    bool  timed_out;
+    bool  truncated;
+    int   error;
+} tam_exec_result_t;
+
+tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms);
+tam_exec_result_t tam_exec_opts(const char *const argv[],
+                                const tam_exec_opts_t *opts);
+void tam_exec_result_free(tam_exec_result_t *res);
+
+struct tam_loop;
+typedef struct tam_exec_proc tam_exec_proc_t;
+typedef void (*tam_exec_done_fn)(tam_exec_result_t *res, void *data);
+
+tam_exec_proc_t *tam_exec_start(struct tam_loop *loop,
+                                const char *const argv[],
+                                const tam_exec_opts_t *opts,
+                                tam_exec_done_fn on_done, void *data);
+void tam_exec_finish(tam_exec_proc_t *proc);
+.fi
+.SH DESCRIPTION
+.B tam_exec
+and
+.B tam_exec_opts
+run
+.B argv
+directly, with no shell, in their own process group. Standard input
+comes from /dev/null unless
+.B input
+is supplied. Signals are unblocked and common ignored or caught
+signals get their default action in the child. The deadline is
+wall-clock time measured on the monotonic clock.
+.B timeout_ms
+at or below zero means 30,000 ms and
+.B max_output
+of zero means 16 MiB per stream.
+.PP
+When the deadline passes or a stream reaches
+.BR max_output ,
+the whole process group is killed,
+.B timed_out
+or
+.B truncated
+is set,
+.B exit_code
+becomes \-1 and the output gathered so far is kept.
+.B tam_exec_result_free
+releases the captured buffers and the result; callers must use it for
+every result they own.
+.PP
+.B tam_exec_start
+is the non-blocking form driven by a
+.BR tam_loop (3) .
+It starts the program in its own process group with a clean signal
+mask, copies
+.BR opts->input ,
+and registers pipes, a pidfd and the deadline timer on the loop. The
+opaque handle belongs to the caller. When the child finishes, times
+out, reaches the output cap or runs out of memory while capturing, the
+loop calls
+.B on_done
+exactly once with the populated result. After the callback returns,
+the loop frees the result automatically; the callback may steal the
+captured buffers by setting their pointers to NULL, or call
+.B tam_exec_result_free
+itself.
+.PP
+Every non-NULL handle must be released with
+.BR tam_exec_finish .
+If the child is still running, that kills its process group, reaps
+it, detaches from the loop and suppresses
+.BR on_done .
+If the callback already ran or is running, the handle is freed
+safely; calling finish from inside
+.B on_done
+or during teardown is allowed.
+.SH RETURN VALUE
+.B tam_exec
+and
+.B tam_exec_opts
+return a result whose
+.B exit_code
+is the exit status, 128 plus a signal, 127 when the program was not
+found, or \-1. The stdout and stderr buffers are NUL-terminated and
+are NULL only when the child never ran.
+.B tam_exec_start
+returns an opaque handle, or NULL with
+.B errno
+set; no child is left running on setup failure. The finish and result
+free functions return no value.
+.SH ERRORS
+The result's
+.B error
+field is 0 or an errno: ENOENT with exit code 127 when the program
+could not be started, pipe or fork errors with exit code \-1, ENOMEM
+while capturing, or ECHILD with exit code \-1 when another reaper took
+the child's status (for example SIGCHLD set to SIG_IGN).
+.B tam_exec_start
+reports setup failures through
+.BR errno .
+.SH EXAMPLE
+From
+.IR examples/system.c :
+.PP
+.nf
+    const char *argv[] = { "/bin/echo", "ok", NULL };
+    tam_exec_result_t res = tam_exec_opts(argv, &opts);
+    if (res.stdout_buf)
+        printf("echo said: %s", res.stdout_buf);
+    printf("exit %d, error %d\\n", res.exit_code, res.error);
+    tam_exec_result_free(&res);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_loop (3),
+.BR tam_proc (3),
+.BR tam_watch (3)

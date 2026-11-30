@@ -100,10 +100,18 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     `tam_rec_cat` and `tam_ini_parse_string`.
   - `tests/fuzz.c` gains a uri target (`tam_uri_resolve_local`) and a
     canonical-encoding check for b64.
-- **0.20.8: Documentation and `man3` pages**
-  - Add concise `man3` reference pages and runnable examples for each
+- **0.20.8: Documentation and `man3` pages** — **Developed (2026-11-30, W37;
+  Fred acceptance pending)**
+  - Added concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
-    `libtam-portal.a`).
+    `libtam-portal.a`, and the experimental display archives).
+  - Added `make check-man`, `make examples`, `make run-examples` and
+    `make install`; the man pages install under `$(PREFIX)/share/man/man3`.
+  - Fixed B7 from W36: `tam_key_timeout` now keeps a split CSI, SS3,
+    bracketed-paste prefix or cut UTF-8 sequence for
+    `TAM_KEY_SEQ_TIMEOUT_MS` since the last feed, while a lone ESC is
+    still released at the caller's short timeout. The public signature
+    is unchanged.
 - **1.0.0: API freeze**
   - Freeze the archives listed above.
 

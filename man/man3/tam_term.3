@@ -1,0 +1,71 @@
+.TH TAM_TERM 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_term \- write leveled diagnostics to stderr, one line per call
+.SH SYNOPSIS
+.nf
+.B #include <tam.h>
+
+typedef enum {
+    TAM_LOG_DEBUG = 0,
+    TAM_LOG_INFO  = 1,
+    TAM_LOG_WARN  = 2,
+    TAM_LOG_ERROR = 3
+} tam_log_level_t;
+
+void tam_log_set_level(tam_log_level_t level);
+void tam_log_info(const char *fmt, ...) TAM_PRINTF(1, 2);
+void tam_log_warn(const char *fmt, ...) TAM_PRINTF(1, 2);
+void tam_log_error(const char *fmt, ...) TAM_PRINTF(1, 2);
+void tam_log_debug(const char *fmt, ...) TAM_PRINTF(1, 2);
+.fi
+.SH DESCRIPTION
+These functions emit diagnostics. Every message is one line on
+stderr; stdout is left entirely for the program's own output.
+The default threshold is
+.BR TAM_LOG_INFO ,
+so debug messages are dropped before they are formatted until
+.B tam_log_set_level
+is called with
+.BR TAM_LOG_DEBUG .
+.PP
+When stderr is systemd's journal stream (the
+.B JOURNAL_STREAM
+environment variable is set), each line carries its syslog priority as
+.BR "<N>" :
+7 for debug, 6 for info, 4 for warn and 3 for error, with no program tag.
+Otherwise the line starts with a tag such as
+.B "[INFO] "
+and is coloured only when stderr is a terminal and
+.B NO_COLOR
+is not set.
+.PP
+Each line is written with a single write, so lines from concurrent
+callers do not interleave. The functions preserve
+.BR errno .
+The
+.B TAM_PRINTF
+macro in the prototypes is a compiler format check; it expands to
+nothing on compilers that lack the attribute.
+.PP
+No state is retained: the format string and its arguments are consumed
+during the call. Before libtam 0.20.4, info and debug messages went to
+stdout instead.
+.SH RETURN VALUE
+These functions return no value.
+.B tam_log_set_level
+sets the threshold: messages below the chosen level are discarded.
+.SH ERRORS
+No errors are reported; the functions return void and preserve
+.BR errno .
+.SH EXAMPLE
+From
+.IR examples/files.c :
+.PP
+.nf
+    tam_log_set_level(TAM_LOG_INFO);
+    tam_log_info("hostname: %s", buf);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_io (3),
+.BR tam_tty (3)

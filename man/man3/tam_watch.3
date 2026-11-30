@@ -1,0 +1,93 @@
+.TH TAM_WATCH 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_watch \- bounded inotify watches coalesced through an event loop
+.SH SYNOPSIS
+.nf
+.B #include <tam_watch.h>
+
+#define TAM_WATCH_DEFAULT_MAX 256u
+
+typedef struct tam_watch tam_watch_t;
+
+enum tam_watch_events {
+    TAM_WATCH_CHANGED = 1u << 0,
+    TAM_WATCH_REMOVED = 1u << 1,
+    TAM_WATCH_RESCAN  = 1u << 2
+};
+
+typedef void (*tam_watch_fn)(int id, unsigned events, void *data);
+
+tam_watch_t *tam_watch_new(tam_loop_t *loop, size_t max_watches);
+void tam_watch_free(tam_watch_t *w);
+int tam_watch_add_file(tam_watch_t *w, const char *path,
+                       tam_watch_fn fn, void *data);
+int tam_watch_add_dir(tam_watch_t *w, const char *path,
+                      tam_watch_fn fn, void *data);
+void tam_watch_remove(tam_watch_t *w, int id);
+.fi
+.SH DESCRIPTION
+A watcher attaches one inotify descriptor to a
+.BR tam_loop (3)
+and delivers zero-idle-CPU change notifications. Callbacks are
+coalesced into at most one call per watch per loop iteration, with the
+bitwise OR of the events seen since the last dispatch.
+.B tam_watch_new
+takes the loop and a cap on active watches; zero uses
+.BR TAM_WATCH_DEFAULT_MAX .
+Free the watcher with
+.B tam_watch_free
+before freeing the loop; the free functions accept NULL and can be
+called from inside a callback.
+.PP
+.B tam_watch_add_file
+watches the parent directory and matches the file's basename, so
+atomic rename-over replacements and creation or deletion are seen
+without losing the watch. The file need not exist yet if the parent
+does. A symbolic link in the leaf is matched by link name, not target.
+.B tam_watch_add_dir
+is non-recursive: it reports changes to immediate entries as
+.B TAM_WATCH_CHANGED
+and deletion, move or unmount of the directory itself as
+.BR TAM_WATCH_REMOVED .
+Both return a positive id used with
+.BR tam_watch_remove ,
+which is safe for unknown ids and from callbacks.
+.PP
+On kernel queue overflow, every live watch receives
+.B TAM_WATCH_RESCAN
+once so the caller can rescan state from disk. The watcher enforces
+its own cap and reports ENOSPC clearly when it or the system
+.B fs.inotify.max_user_watches
+limit is reached. Failed additions leave existing watches intact.
+The
+.B data
+pointer is passed through unchanged and nothing else is retained
+after a watch is removed.
+.SH RETURN VALUE
+.B tam_watch_new
+returns a watcher or NULL with
+.BR errno .
+The add functions return a positive watch id, or \-1 with
+.BR errno .
+The free and remove functions return no value; callbacks return no
+value.
+.SH ERRORS
+.B tam_watch_new
+reports EINVAL, ENOMEM, EMFILE, ENFILE and other setup errors. The add
+functions report EINVAL, ENOENT, ENOTDIR, EACCES, ENOSPC, ENOMEM and
+EOVERFLOW.
+.SH EXAMPLE
+From
+.IR examples/system.c :
+.PP
+.nf
+    watcher = tam_watch_new(loop, 8);
+    int id = tam_watch_add_file(watcher, file_path, on_change, NULL);
+    printf("watch id: %d\\n", id);
+    tam_watch_remove(watcher, id);
+    tam_watch_free(watcher);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_loop (3),
+.BR tam_fs (3)

@@ -1,0 +1,145 @@
+.TH TAM_VEC 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_vec \- overflow-checked dynamic array
+.SH SYNOPSIS
+.B #include <tam_vec.h>
+.PP
+.nf
+typedef struct {
+    void  *data;
+    size_t len;
+    size_t cap;
+    size_t elem_size;
+} tam_vec_t;
+
+#define TAM_VEC_INIT(T) ((tam_vec_t){ NULL, 0u, 0u, sizeof(T) })
+
+void   tam_vec_init(tam_vec_t *v, size_t elem_size);
+void   tam_vec_free(tam_vec_t *v);
+void   tam_vec_clear(tam_vec_t *v);
+int    tam_vec_reserve(tam_vec_t *v, size_t min_cap);
+int    tam_vec_shrink(tam_vec_t *v);
+int    tam_vec_resize(tam_vec_t *v, size_t new_len);
+int    tam_vec_push(tam_vec_t *v, const void *elem);
+int    tam_vec_push_sized(tam_vec_t *v, const void *elem, size_t elem_size);
+void  *tam_vec_push_uninit(tam_vec_t *v);
+int    tam_vec_extend(tam_vec_t *v, const void *elems, size_t count);
+int    tam_vec_insert(tam_vec_t *v, size_t index, const void *elem);
+bool   tam_vec_pop(tam_vec_t *v, void *out_elem);
+int    tam_vec_remove(tam_vec_t *v, size_t index, void *out_elem);
+int    tam_vec_swap_remove(tam_vec_t *v, size_t index, void *out_elem);
+void  *tam_vec_at(const tam_vec_t *v, size_t index);
+void  *tam_vec_back(const tam_vec_t *v);
+
+#define TAM_VEC_DATA(v, T)      ((T *)(v)->data)
+#define TAM_VEC_GET(v, T, idx)  ((T *)tam_vec_at((v), (idx)))
+#define TAM_VEC_PUSH(v, T, val) tam_vec_push_sized((v), &(T){ (val) }, sizeof(T))
+.fi
+.SH DESCRIPTION
+A
+.B tam_vec_t
+owns one contiguous buffer:
+.I data
+holds
+.I len
+elements of
+.I elem_size
+bytes each, and
+.I cap
+is the capacity. The struct may live on the stack; use
+.B TAM_VEC_INIT(T)
+or
+.BR tam_vec_init ().
+.PP
+All capacity and byte-size arithmetic is checked with
+.BR tam_chk (3)
+and allocations use
+.BR tam_reallocarray ().
+Out of memory or overflow returns \-1, or NULL for
+.BR tam_vec_push_uninit (),
+with
+.B ENOMEM
+and leaves the vector unchanged. A NULL vector, or an
+.I elem_size
+of zero, is invalid for the mutating and access functions.
+.PP
+.BR tam_vec_free ()
+releases the buffer and resets
+.IR data ", " len ", and " cap
+to zero but retains
+.IR elem_size ,
+so the vector is reusable.
+.BR tam_vec_clear ()
+sets the length to zero, keeping capacity.
+.BR tam_vec_reserve ()
+ensures room for
+.I min_cap
+elements;
+.BR tam_vec_shrink ()
+shrinks capacity to
+.I len
+and frees the buffer when empty.
+.BR tam_vec_resize ()
+sets the length: grown elements are zero-initialized and shrinking keeps capacity.
+.PP
+.BR tam_vec_push (),
+.BR tam_vec_extend (),
+and
+.BR tam_vec_insert ()
+copy elements in; the source may safely point inside
+.IR v->data .
+.BR tam_vec_push_sized ()
+also rejects an element size different from
+.IR v->elem_size .
+.BR tam_vec_push_uninit ()
+returns a pointer to a new uninitialized slot after incrementing the length.
+.BR tam_vec_insert ()
+accepts indices from 0 through
+.I len
+inclusive and shifts trailing elements right.
+.BR tam_vec_pop ()
+removes the last element;
+.BR tam_vec_remove ()
+preserves order by shifting elements left, while
+.BR tam_vec_swap_remove ()
+moves the last element into the removed slot and is O(1). Each copies the removed element to
+.I out_elem
+when that pointer is non-NULL.
+.BR tam_vec_at () " and " tam_vec_back ()
+return bounds-checked pointers into the buffer; they are invalidated by any call that may reallocate.
+.SH RETURN VALUE
+The int-returning mutators return 0 on success and \-1 on failure.
+.BR tam_vec_push_uninit ()
+returns a pointer to the new slot or NULL.
+.BR tam_vec_pop ()
+returns true when an element was removed, false for an empty vector.
+.BR tam_vec_at ()
+and
+.BR tam_vec_back ()
+return a pointer or NULL.
+.SH ERRORS
+.B EINVAL
+means a NULL vector, zero element size, a mismatched size in
+.BR tam_vec_push_sized (),
+or an out-of-range index or empty vector in an accessor or removal.
+.B ENOMEM
+means overflow or failed allocation.
+.SH EXAMPLE
+See
+.I examples/containers.c
+for a complete program.
+.PP
+.nf
+#include <tam_vec.h>
+
+tam_vec_t nums = TAM_VEC_INIT(int);
+if (TAM_VEC_PUSH(&nums, int, 42) != 0) return 1;
+int *p = TAM_VEC_DATA(&nums, int);
+printf("%d\\n", p[0]);
+tam_vec_free(&nums);
+.fi
+.SH SEE ALSO
+.BR tam_chk (3),
+.BR tam_map (3),
+.BR tam_arena (3),
+.BR libtam (3)

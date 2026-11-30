@@ -97,7 +97,11 @@ static void fuzz_key(const uint8_t *data, size_t len) {
         }
     }
     while (tam_key_next(&p, &ev) == 1) {}
-    /* Timeouts release everything pending, outside a paste. */
+    /* A short timeout may hold a split sequence (B7). Age it past the
+     * sequence timeout, then timeouts release everything pending, outside
+     * a paste. */
+    assert(tam_key_timeout(&p, &ev) >= 0);
+    p.pending_at = tam_monotonic_ms() - TAM_KEY_SEQ_TIMEOUT_MS - 1;
     for (int i = 0; i <= TAM_KEY_BUF_SIZE && tam_key_timeout(&p, &ev) == 1; i++) {}
     assert(tam_key_pending(&p) == 0 || p.in_paste);
 }

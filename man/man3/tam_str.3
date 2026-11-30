@@ -1,0 +1,128 @@
+.TH TAM_STR 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_str \- dynamic, growable NUL-terminated strings
+.SH SYNOPSIS
+.B #include <tam.h>
+.PP
+.nf
+typedef char *tam_str_t;
+
+tam_str_t tam_str_new(const char *init);
+tam_str_t tam_str_new_len(const void *init, size_t len);
+tam_str_t tam_str_dup(const tam_str_t s);
+size_t    tam_str_len(const tam_str_t s);
+size_t    tam_str_avail(const tam_str_t s);
+void      tam_str_free(tam_str_t s);
+tam_str_t tam_str_cat(tam_str_t s, const char *t);
+tam_str_t tam_str_cat_len(tam_str_t s, const void *t, size_t len);
+tam_str_t tam_str_cat_printf(tam_str_t s, const char *fmt, ...) TAM_PRINTF(2, 3);
+void      tam_str_clear(tam_str_t s);
+tam_str_t tam_str_trim(tam_str_t s, const char *cset);
+tam_str_t tam_str_cat_json(tam_str_t s, const char *text);
+tam_str_t tam_str_cat_json_str(tam_str_t s, const char *text);
+tam_str_t tam_str_cat_json_kv(tam_str_t s, const char *key, const char *value);
+.fi
+.SH DESCRIPTION
+.B tam_str_t
+is a heap-allocated, NUL-terminated byte string. Its length and capacity live in a private header just before the returned pointer; only a pointer returned by these functions may be passed to them. The string may contain embedded NUL bytes when built with
+.BR tam_str_new_len ()
+or
+.BR tam_str_cat_len (),
+but the normal text functions stop at the first NUL.
+.PP
+.BR tam_str_new ()
+copies a NUL-terminated string; a NULL
+.I init
+makes an empty string.
+.BR tam_str_new_len ()
+copies exactly
+.I len
+bytes, plus a terminating NUL, and accepts NULL when
+.I len
+is zero.
+.BR tam_str_dup ()
+copies an existing string.
+.PP
+Every append returns the string, which may have moved because the buffer grew. Callers must keep the old pointer until the result has been checked, for example:
+.PP
+.nf
+tam_str_t t = tam_str_cat(s, "x");
+if (!t) { tam_str_free(s); return \-1; }
+s = t;
+.fi
+.PP
+On failure an append returns NULL with
+.I errno
+set and leaves the old string unchanged and still allocated. A NULL string or text argument to
+.BR tam_str_cat (),
+.BR tam_str_cat_len (),
+or
+.BR tam_str_trim ()
+returns
+.I s
+unchanged;
+.BR tam_str_len ()
+and
+.BR tam_str_avail ()
+return 0 for NULL.
+.BR tam_str_avail ()
+reports spare bytes before a reallocation is needed.
+.BR tam_str_clear ()
+sets the length to zero but keeps the allocation.
+.BR tam_str_trim ()
+removes every byte in
+.I cset
+from both ends in place and may move the bytes of the string, but never reallocates it.
+.BR tam_str_free ()
+is safe with NULL.
+.PP
+The JSON helpers append escaped JSON without interpreting the surrounding document.
+.BR tam_str_cat_json ()
+appends the body of a string (quotes, backslashes and control characters escaped; other UTF-8 bytes pass through),
+.BR tam_str_cat_json_str ()
+appends a complete quoted string, using the literal null for NULL text, and
+.BR tam_str_cat_json_kv ()
+appends
+.B "key":"value"
+with no separator before it, using null for a NULL value. The caller writes commas and braces.
+.SH RETURN VALUE
+Constructors, duplicates and appends return a string pointer, or NULL on failure.
+.BR tam_str_len ()
+and
+.BR tam_str_avail ()
+return a byte count (0 for NULL).
+.BR tam_str_trim ()
+and
+.BR tam_str_clear ()
+return the (possibly unchanged) string or nothing respectively.
+.SH ERRORS
+Appends set
+.B ENOMEM
+on out of memory or size overflow, and
+.B EOVERFLOW
+for a
+.BR tam_str_cat_printf ()
+format error. Constructors set
+.B ENOMEM
+on allocation failure. A NULL query argument is not reported as an error.
+.SH EXAMPLE
+See
+.I examples/data.c
+for a complete program.
+.PP
+.nf
+#include <tam.h>
+
+tam_str_t s = tam_str_new("{");
+s = tam_str_cat_json_kv(s, "name", "tam");
+if (!s) return 1;
+s = tam_str_cat(s, "}");
+if (!s) return 1;
+printf("%s\\n", s);
+tam_str_free(s);
+.fi
+.SH SEE ALSO
+.BR tam_sv (3),
+.BR tam_json (3),
+.BR tam_chk (3),
+.BR libtam (3)

@@ -1,0 +1,166 @@
+.TH TAM_JSON 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_json \- bounded, non-recursive JSON pull reader
+.SH SYNOPSIS
+.B #include <tam_json.h>
+.PP
+.nf
+#define TAM_JSON_DEFAULT_DEPTH 64u
+#define TAM_JSON_MAX_DEPTH     256u
+
+enum tam_json_flags {
+    TAM_JSON_STRICT = 0, TAM_JSON_COMMENTS = 1u << 0,
+    TAM_JSON_TRAILING_COMMA = 1u << 1,
+    TAM_JSON_JSONC = TAM_JSON_COMMENTS | TAM_JSON_TRAILING_COMMA
+};
+typedef struct { unsigned flags; size_t max_depth; } tam_json_opts_t;
+typedef enum {
+    TAM_JSON_ERROR = \-1, TAM_JSON_END = 0, TAM_JSON_OBJECT_START,
+    TAM_JSON_OBJECT_END, TAM_JSON_ARRAY_START, TAM_JSON_ARRAY_END,
+    TAM_JSON_KEY, TAM_JSON_STRING, TAM_JSON_NUMBER,
+    TAM_JSON_TRUE, TAM_JSON_FALSE, TAM_JSON_NULL
+} tam_json_type_t;
+typedef struct { size_t line, offset; const char *reason; } tam_json_error_t;
+typedef struct {
+    const char *src_; size_t len_, pos_, line_;
+    uint32_t flags_; uint16_t max_depth_, depth_; uint64_t stack_[4];
+    uint8_t state_; int8_t cur_type_; bool cur_has_escapes_;
+    size_t tok_off_, tok_len_; tam_json_error_t err_;
+} tam_json_t;
+
+int tam_json_init(tam_json_t *j, const char *data, size_t len,
+                  const tam_json_opts_t *opts);
+tam_json_type_t tam_json_next(tam_json_t *j);
+int tam_json_skip(tam_json_t *j);
+size_t tam_json_depth(const tam_json_t *j);
+tam_json_error_t tam_json_error(const tam_json_t *j);
+tam_sv_t tam_json_raw(const tam_json_t *j);
+bool tam_json_has_escapes(const tam_json_t *j);
+int tam_json_string_buf(const tam_json_t *j, char *buf, size_t cap, size_t *out_len);
+int tam_json_string_arena(const tam_json_t *j, tam_arena_t *arena, tam_sv_t *out);
+char *tam_json_string_dup(const tam_json_t *j, size_t *out_len);
+bool tam_json_string_eq(const tam_json_t *j, tam_sv_t expected);
+bool tam_json_string_eq_cstr(const tam_json_t *j, const char *expected);
+int tam_json_i64(const tam_json_t *j, int64_t *out);
+int tam_json_u64(const tam_json_t *j, uint64_t *out);
+int tam_json_f64(const tam_json_t *j, double *out);
+.fi
+.SH DESCRIPTION
+.B tam_json_t
+is a stack-allocated pull reader over an in-memory
+.RB "(data, len)"
+buffer; treat all fields as internal. It allocates no heap memory, tracks nesting in a fixed bitset with a mandatory depth cap (default
+.BR TAM_JSON_DEFAULT_DEPTH ,
+ceiling
+.BR TAM_JSON_MAX_DEPTH ),
+and never recurses. The input buffer must stay live and unchanged during the read.
+.PP
+Strict RFC 8259 JSON with strict UTF-8 and surrogate-pair validation is the default, selected by NULL
+.IR opts .
+.B TAM_JSON_COMMENTS
+allows line and block comments,
+.B TAM_JSON_TRAILING_COMMA
+allows a comma before a closing brace or bracket, and
+.B TAM_JSON_JSONC
+allows both. An
+.I opts->max_depth
+of 0 selects the default; values over
+.B TAM_JSON_MAX_DEPTH
+and unknown flag bits are invalid.
+.PP
+.BR tam_json_next ()
+advances to the next event.
+.B TAM_JSON_END
+means the root value completed with no trailing garbage;
+.B TAM_JSON_ERROR
+means a syntax, UTF-8 or depth error, described by
+.BR tam_json_error ()
+with a 1-based line, 0-based offset and static reason (NULL when no error). Both terminal states are sticky.
+.BR tam_json_depth ()
+reports 0 at root and 1 inside a top-level container.
+.PP
+.BR tam_json_skip ()
+skips the current value with the same validation: a member's value after
+.BR TAM_JSON_KEY ,
+through the matching end event after a container start, nothing after a scalar, or the whole root value before the first
+.BR tam_json_next ().
+.PP
+.BR tam_json_raw ()
+returns validated bytes for a number, true, false or null, or still-escaped bytes inside a key or string quotes; other events give an empty view.
+.BR tam_json_has_escapes ()
+says whether decoding is needed.
+.BR tam_json_string_buf ()
+decodes the current key or string into a caller buffer with a trailing NUL, always writing the exact decoded byte length (which may include embedded NULs) to
+.I out_len
+when requested;
+.B "buf == NULL && cap == 0"
+only measures it.
+.BR tam_json_string_arena ()
+decodes into an arena as a NUL-terminated view and leaves
+.I out
+untouched on failure;
+.BR tam_json_string_dup ()
+returns a malloc'd string the caller frees.
+.BR tam_json_string_eq () " and " tam_json_string_eq_cstr ()
+compare decoded text without allocating.
+.BR tam_json_i64 (), " " tam_json_u64 ", and " tam_json_f64 ()
+parse the current number using
+.BR tam_parse (3).
+.SH RETURN VALUE
+.BR tam_json_init (),
+the string decoders and number accessors return 0 or \-1.
+.BR tam_json_next ()
+returns an event type;
+.BR tam_json_skip ()
+returns 0 or \-1.
+.BR tam_json_string_dup ()
+returns an allocation or NULL;
+.BR tam_json_string_eq (), " " tam_json_string_eq_cstr ", and " tam_json_has_escapes ()
+return bool.
+.SH ERRORS
+.B EINVAL
+covers a NULL reader, bad init arguments, misuse of
+.BR tam_json_skip (),
+a wrong event, and a number of the wrong format.
+.B EILSEQ
+is set by
+.BR tam_json_skip ()
+for a JSON error in the skipped value.
+.B ENOBUFS
+means the decoded string plus NUL does not fit;
+.I out_len
+still receives the required length and
+.B buf[0]
+is NUL when
+.I cap
+is nonzero.
+.B ERANGE
+means numeric overflow or underflow, and
+.B ENOMEM
+means failed allocation in a decoder.
+.SH EXAMPLE
+See
+.I examples/containers.c
+for a complete program.
+.PP
+.nf
+#include <tam_json.h>
+
+tam_json_t j;
+int64_t sum = 0;
+if (tam_json_init(&j, "[1,2]", 5, NULL) != 0) return 1;
+for (tam_json_type_t t = tam_json_next(&j); t != TAM_JSON_END;
+     t = tam_json_next(&j)) {
+    if (t == TAM_JSON_NUMBER) {
+        int64_t n = 0;
+        if (tam_json_i64(&j, &n) == 0) sum += n;
+    }
+}
+printf("%lld\\n", (long long)sum);
+.fi
+.SH SEE ALSO
+.BR tam_arena (3),
+.BR tam_sv (3),
+.BR tam_parse (3),
+.BR tam_str (3),
+.BR libtam (3)

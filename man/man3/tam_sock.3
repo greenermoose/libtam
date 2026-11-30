@@ -1,0 +1,92 @@
+.TH TAM_SOCK 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_sock \- bind, connect and read lines on local stream sockets
+.SH SYNOPSIS
+.nf
+.B #include <tam_sock.h>
+
+int tam_sock_listen(const char *path, mode_t mode, int backlog);
+int tam_sock_peer_uid(int fd, uid_t *uid);
+int tam_sock_connect(const char *path, int timeout_ms);
+ssize_t tam_sock_read_line(int fd, char *buf, size_t size, int timeout_ms);
+.fi
+.SH DESCRIPTION
+These helpers are for a program's local control interface. Put the
+socket in a private directory, such as one from
+.BR tam_runtime_dir (3) ,
+so only its owner can reach it.
+.PP
+.B tam_sock_listen
+binds and listens on a Unix stream socket at
+.B path
+with the given
+.B mode
+(for example 0600) and close-on-exec. A leftover socket that nobody
+is listening on is removed first; a live listener gives EADDRINUSE,
+and anything else at the path gives EEXIST, so a second instance
+never steals the name. Telling a live socket from a stale one involves
+one connection that closes without sending anything; a listener
+should simply drop such a connection. The umask is changed for the
+moment of bind, so do not call this while another thread creates
+files.
+.PP
+.B tam_sock_connect
+connects to a Unix stream socket, waiting at most
+.B timeout_ms
+(zero or less means 5,000 ms), and returns a blocking,
+close-on-exec descriptor.
+.B tam_sock_peer_uid
+reports the user id of the process at the other end of a connected
+socket.
+.B tam_sock_read_line
+reads one line into the caller's
+.BR buf ,
+without the newline and NUL-terminated, under one deadline for the
+whole line (zero or less means 5,000 ms). Bytes after the newline stay
+unread. At end of stream a partial line is returned; with nothing
+read, the call reports ENODATA. Its private copy of the bytes is wiped
+before returning, and
+.B buf
+is wiped on failure, so it is safe for secrets.
+.PP
+Descriptors returned here belong to the caller, who closes them.
+Nothing is retained by the library after a call.
+.SH RETURN VALUE
+.B tam_sock_listen
+and
+.B tam_sock_connect
+return a descriptor, or \-1 with
+.BR errno .
+.B tam_sock_peer_uid
+returns 0 on success and \-1 with
+.BR errno .
+.B tam_sock_read_line
+returns the line's length, or \-1 with
+.BR errno .
+.SH ERRORS
+.B tam_sock_listen
+uses EADDRINUSE for a live listener, EEXIST for a non-socket path and
+ENAMETOOLONG when the path does not fit a socket address.
+.B tam_sock_connect
+uses ETIMEDOUT, ECONNREFUSED and ENOENT among others.
+.B tam_sock_read_line
+uses ETIMEDOUT, ENODATA for an empty end of stream, EMSGSIZE when the
+line does not fit (read bytes are discarded), and the read error.
+.SH EXAMPLE
+From
+.IR examples/system.c ,
+which uses an in-memory socketpair and never creates a socket on disk:
+.PP
+.nf
+    char line[128];
+    ssize_t n = tam_sock_read_line(sv[0], line, sizeof line, 1000);
+    if (n > 0)
+        printf("received: %s\\n", line);
+    uid_t uid = (uid_t)\-1;
+    (void)tam_sock_peer_uid(sv[0], &uid);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_loop (3),
+.BR tam_path (3),
+.BR tam_io (3)

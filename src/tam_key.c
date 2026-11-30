@@ -1,5 +1,6 @@
 #include "tam_key.h"
 #include "tam_parse.h"
+#include "tam_time.h"
 #include "tam_uni.h"
 
 #include <ctype.h>
@@ -17,6 +18,13 @@ static void consume(tam_key_parser_t *p, size_t n)
     }
     memmove(p->buf, p->buf + n, p->len - n);
     p->len -= n;
+}
+
+/* An unfinished sequence is held until it has waited a full sequence
+ * timeout since the last read that added bytes to it. */
+static bool sequence_expired(const tam_key_parser_t *p)
+{
+    return tam_monotonic_ms() - p->pending_at >= TAM_KEY_SEQ_TIMEOUT_MS;
 }
 
 void tam_key_init(tam_key_parser_t *p)
@@ -37,8 +45,11 @@ int tam_key_feed(tam_key_parser_t *p, const void *data, size_t len)
     }
     size_t room = sizeof(p->buf) - p->len;
     if (len > room) len = room;
-    if (len > 0) memcpy(p->buf + p->len, data, len);
-    p->len += len;
+    if (len > 0) {
+        memcpy(p->buf + p->len, data, len);
+        p->len += len;
+        p->pending_at = tam_monotonic_ms();
+    }
     return (int)len;
 }
 
@@ -405,22 +416,36 @@ int tam_key_timeout(tam_key_parser_t *p, tam_key_event_t *ev)
     int r = tam_key_next(p, ev);
     if (r != 0 || p->len == 0) return r > 0 ? 1 : 0;
 
-    /* The head is incomplete and nothing more came: release it. */
-    memset(ev, 0, sizeof(*ev));
+    /* The head is incomplete. A lone ESC belongs to the caller's short
+     * timeout, but a CSI/SS3 or cut UTF-8 head may still be arriving in a
+     * later read, so give it the full sequence timeout. */
     if (p->buf[0] == 0x1B) {
-        if (p->len >= 2 && (p->buf[1] == '[' || p->buf[1] == 'O')) {
+        if (p->len == 1) {
+            ev->type = TAM_KEY_ESC;
+            consume(p, 1);
+            return 1;
+        }
+        unsigned char second = p->buf[1];
+        if (second == '[' || second == 'O') {
+            if (!sequence_expired(p)) return 0;
             /* Alt+[ or Alt+O; what followed decodes as text. */
             ev->type = TAM_KEY_CHAR;
-            ev->codepoint = p->buf[1];
+            ev->codepoint = second;
             ev->mods = TAM_MOD_ALT;
             consume(p, 2);
-        } else {
-            ev->type = TAM_KEY_ESC; /* a lone ESC, or ESC + partial UTF-8 */
-            consume(p, 1);
+            return 1;
         }
+        /* ESC before a partial UTF-8 character: release ESC, then hold the
+         * remaining lead byte for the sequence timeout. */
+        ev->type = TAM_KEY_ESC;
+        consume(p, 1);
+        if (p->len > 0) p->pending_at = tam_monotonic_ms();
         return 1;
     }
-    ev->type = TAM_KEY_CHAR; /* a UTF-8 sequence cut short */
+
+    /* A UTF-8 sequence cut short by the read boundary. */
+    if (!sequence_expired(p)) return 0;
+    ev->type = TAM_KEY_CHAR;
     ev->codepoint = 0xFFFD;
     consume(p, 1);
     return 1;

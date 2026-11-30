@@ -1,0 +1,143 @@
+.TH TAM_LOOP 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_loop \- poll-based event loop with timers, signals and child watches
+.SH SYNOPSIS
+.nf
+.B #include <tam_loop.h>
+
+typedef struct tam_loop tam_loop_t;
+
+enum tam_fd_events {
+    TAM_FD_READ  = 1,
+    TAM_FD_WRITE = 2,
+    TAM_FD_ERROR = 4
+};
+typedef void (*tam_loop_fd_fn)(int fd, unsigned events, void *data);
+typedef bool (*tam_loop_timer_fn)(void *data);
+typedef void (*tam_loop_job_fn)(void *data);
+typedef void (*tam_loop_signal_fn)(int signo, void *data);
+typedef void (*tam_loop_child_fn)(pid_t pid, int status, void *data);
+
+tam_loop_t *tam_loop_new(void);
+void tam_loop_free(tam_loop_t *loop);
+
+int tam_loop_watch(tam_loop_t *loop, int fd, unsigned events,
+                   tam_loop_fd_fn fn, void *data);
+void tam_loop_unwatch(tam_loop_t *loop, int fd);
+
+int tam_loop_timer(tam_loop_t *loop, uint64_t ms, tam_loop_timer_fn fn,
+                   void *data);
+void tam_loop_timer_cancel(tam_loop_t *loop, int id);
+
+int tam_loop_defer(tam_loop_t *loop, tam_loop_job_fn fn, void *data);
+void tam_loop_defer_cancel(tam_loop_t *loop, tam_loop_job_fn fn, void *data);
+
+int tam_loop_add_signal(tam_loop_t *loop, int signo,
+                        tam_loop_signal_fn fn, void *data);
+void tam_loop_remove_signal(tam_loop_t *loop, int signo);
+
+int tam_loop_add_child(tam_loop_t *loop, pid_t pid,
+                       tam_loop_child_fn fn, void *data);
+void tam_loop_remove_child(tam_loop_t *loop, pid_t pid);
+
+int tam_loop_iterate(tam_loop_t *loop, int timeout_ms);
+int tam_loop_run(tam_loop_t *loop);
+void tam_loop_quit(tam_loop_t *loop, int code);
+bool tam_loop_quitting(const tam_loop_t *loop);
+int tam_loop_exit_code(const tam_loop_t *loop);
+void tam_loop_reset_quit(tam_loop_t *loop);
+uint64_t tam_loop_now_ms(const tam_loop_t *loop);
+.fi
+.SH DESCRIPTION
+.B tam_loop
+runs one zero-idle-CPU poll loop over file descriptors, monotonic
+timers and deferred jobs. Its tables grow on demand and report
+ENOMEM. Removing a watch, timer or job during dispatch is safe:
+removed entries are marked dead and swept after dispatch. The loop
+struct is opaque.
+.PP
+.B tam_loop_new
+allocates a loop;
+.B tam_loop_free
+accepts NULL and never closes watched descriptors, which remain owned
+by the caller.
+.B tam_loop_watch
+watches a descriptor for read and/or write events and updates an
+existing watch in place. POLLERR, POLLHUP and POLLNVAL are always
+delivered as
+.BR TAM_FD_ERROR .
+.B tam_loop_unwatch
+is safe for unwatched descriptors and from inside any callback.
+.PP
+.B tam_loop_timer
+arms a timer after
+.B ms
+milliseconds on CLOCK_MONOTONIC and repeats it while the callback
+returns true and the interval is positive. Cancellation by id is safe
+for unknown ids and from callbacks.
+.B tam_loop_defer
+queues a job to run once after ready descriptors and due timers,
+before the loop sleeps again; queueing the same function and data pair
+twice runs it once, and cancellation can also remove one from the
+current batch.
+.PP
+.B tam_loop_add_signal
+uses a loop-owned signalfd. The signal must be blocked with sigprocmask
+or pthread_sigmask before any thread starts and before this call,
+otherwise EINVAL is returned. Standard signals coalesce in the
+kernel. Fatal crash and uncatchable signals are refused with EINVAL.
+Do not add SIGWINCH here when
+.B tam_tty_watch_resize
+is in use: watch its returned descriptor instead, or adding the signal
+fails with EBUSY.
+.B tam_loop_add_child
+uses a pidfd and reaps the child with waitpid(WNOHANG) before calling
+back once with the raw status, or \-1 if another reaper took it.
+.PP
+.B tam_loop_iterate
+waits up to
+.B timeout_ms
+(\-1 for no limit, shortened by the earliest timer, or zero when jobs
+are queued), samples CLOCK_MONOTONIC once, dispatches descriptors,
+timers and jobs, then sweeps removals. EINTR is retried.
+.B tam_loop_run
+repeats until
+.B tam_loop_quit
+is called and returns the quit code.
+.B tam_loop_now_ms
+returns the cached iteration timestamp, or live CLOCK_MONOTONIC
+milliseconds when the loop is NULL.
+.SH RETURN VALUE
+Watch, timer, defer, signal and child calls return 0 on success,
+except
+.B tam_loop_timer
+which returns a positive timer id, and
+.B tam_loop_run
+which returns the quit code. The iterate function returns 0 or \-1
+with
+.BR errno .
+The free, unwatch, cancel, remove and quit functions return no value;
+the query functions return their documented state.
+.SH ERRORS
+EINVAL covers invalid arguments, unblocked signals and refused
+signals; EBUSY covers SIGWINCH with a handler installed. ENOMEM is
+returned when tables grow. Timers may return EOVERFLOW; child watches
+may return ECHILD, ESRCH or ENOSYS. A non-EINTR poll error is returned
+from
+.BR tam_loop_iterate .
+.SH EXAMPLE
+From
+.IR examples/system.c :
+.PP
+.nf
+    loop = tam_loop_new();
+    tam_loop_watch(loop, sv[0], TAM_FD_READ, on_read, NULL);
+    (void)tam_loop_defer(loop, queue_ping, &sv[1]);
+    int code = tam_loop_run(loop);
+    printf("loop exit: %d\\n", code);
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_watch (3),
+.BR tam_exec (3),
+.BR tam_tty (3)

@@ -1,0 +1,150 @@
+.TH TAM_KEY 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_key \- decode ANSI and xterm terminal byte streams into key events
+.SH SYNOPSIS
+.nf
+.B #include <tam_key.h>
+
+typedef enum {
+    TAM_KEY_NONE = 0, TAM_KEY_CHAR, TAM_KEY_ENTER, TAM_KEY_TAB,
+    TAM_KEY_BACKSPACE, TAM_KEY_ESC, TAM_KEY_UP, TAM_KEY_DOWN,
+    TAM_KEY_LEFT, TAM_KEY_RIGHT, TAM_KEY_HOME, TAM_KEY_END,
+    TAM_KEY_PAGE_UP, TAM_KEY_PAGE_DOWN, TAM_KEY_INSERT, TAM_KEY_DELETE,
+    TAM_KEY_F1, TAM_KEY_F2, TAM_KEY_F3, TAM_KEY_F4, TAM_KEY_F5, TAM_KEY_F6,
+    TAM_KEY_F7, TAM_KEY_F8, TAM_KEY_F9, TAM_KEY_F10, TAM_KEY_F11, TAM_KEY_F12,
+    TAM_KEY_PASTE_BEGIN, TAM_KEY_PASTE, TAM_KEY_PASTE_END, TAM_KEY_MOUSE
+} tam_key_type_t;
+
+enum tam_key_mod {
+    TAM_MOD_SHIFT = 1u << 0, TAM_MOD_ALT = 1u << 1, TAM_MOD_CTRL = 1u << 2
+};
+enum tam_mouse_button {
+    TAM_MOUSE_LEFT = 0, TAM_MOUSE_MIDDLE = 1, TAM_MOUSE_RIGHT = 2,
+    TAM_MOUSE_NONE = 3, TAM_MOUSE_WHEEL_UP = 4, TAM_MOUSE_WHEEL_DOWN = 5,
+    TAM_MOUSE_WHEEL_LEFT = 6, TAM_MOUSE_WHEEL_RIGHT = 7
+};
+
+typedef struct {
+    tam_key_type_t type;
+    uint32_t       codepoint; /* TAM_KEY_CHAR */
+    unsigned       mods;      /* TAM_MOD_* */
+    const char    *text;      /* TAM_KEY_PASTE, valid until next call */
+    size_t         len;
+    int            button;    /* TAM_KEY_MOUSE, TAM_MOUSE_* */
+    int            col, row;  /* counted from 1 */
+    bool           release;
+    bool           motion;
+} tam_key_event_t;
+
+#define TAM_KEY_BUF_SIZE 64
+#define TAM_KEY_SEQ_TIMEOUT_MS 1000
+
+typedef struct {
+    unsigned char buf[TAM_KEY_BUF_SIZE];
+    size_t        len;
+    int64_t       pending_at;
+    bool          in_paste;
+    char          paste[TAM_KEY_BUF_SIZE];
+} tam_key_parser_t;
+
+void tam_key_init(tam_key_parser_t *p);
+int tam_key_feed(tam_key_parser_t *p, const void *data, size_t len);
+int tam_key_next(tam_key_parser_t *p, tam_key_event_t *ev);
+int tam_key_timeout(tam_key_parser_t *p, tam_key_event_t *ev);
+size_t tam_key_pending(const tam_key_parser_t *p);
+bool tam_key_name_parse(const char *name, tam_key_event_t *ev);
+size_t tam_key_name_format(const tam_key_event_t *ev, char *buf, size_t size);
+.fi
+.SH DESCRIPTION
+.B tam_key
+is a byte-stream decoder for ANSI/xterm terminals; no terminfo is
+used. Initialise a parser with
+.B tam_key_init ,
+feed it terminal bytes with
+.B tam_key_feed ,
+and drain decoded events with
+.BR tam_key_next .
+The parser holds up to
+.B TAM_KEY_BUF_SIZE
+bytes and may consume only part of a feed, so callers should repeat
+the feed/drain loop until all bytes have been taken. The parser can
+live on the stack; it allocates nothing and holds no pointers into
+the caller's input after a call.
+.PP
+.B tam_key_next
+returns one event at a time. Unsupported sequences are consumed and
+decoding continues. Bracketed paste produces PASTE_BEGIN, PASTE events
+carrying byte ranges as they arrive (a UTF-8 sequence may span two
+events) and PASTE_END; pasted bytes are never decoded as keys. SGR
+mouse reports produce TAM_KEY_MOUSE events with button, cell position,
+release, motion and modifier fields.
+.PP
+.B tam_key_timeout
+implements two timeouts. Call it after a short escape timeout of about
+50 ms: a lone ESC is released at once as TAM_KEY_ESC. An unfinished
+ESC [ or ESC O sequence, or a UTF-8 sequence cut short at a read
+boundary, is held until
+.B TAM_KEY_SEQ_TIMEOUT_MS
+(1000 ms) has passed since the last feed that added bytes to it;
+before then the call returns 0 and keeps the bytes. When that longer
+wait ends, ESC [ or ESC O becomes Alt+[ or Alt+O with the following
+bytes decoded as text, and cut UTF-8 becomes U+FFFD. Paste markers are
+never released early: while a bracketed paste is open,
+.B tam_key_timeout
+always returns 0. Call it in a loop to drain the parser, or once and
+let
+.B tam_key_next
+decode the rest.
+.PP
+.B tam_key_name_parse
+reads configuration names such as "Ctrl+S", "F5", "PageUp" or "U+00E9"
+into exactly the fields
+.B tam_key_next
+would report. Modifier names are case-insensitive and join with '+' or
+\(aq-\(aq; with Ctrl or Alt the letter's case does not matter and Shift is
+written out. "Meta" is refused because it belongs to the compositor.
+.B tam_key_name_format
+produces the canonical name in Ctrl, Alt, Shift order.
+.SH RETURN VALUE
+.B tam_key_feed
+returns the number of bytes taken, 0 when the buffer is full, or \-1
+for a NULL parser or data.
+.B tam_key_next
+returns 1 with an event, 0 when more bytes are needed, or \-1 on an
+internal error.
+.B tam_key_timeout
+returns 1 with an event or 0 when nothing is ready.
+.B tam_key_pending
+returns the buffered byte count.
+.B tam_key_name_parse
+returns false for an unknown name;
+.B tam_key_name_format
+returns the length it needed, cutting but always terminating the
+output when it does not fit.
+.SH ERRORS
+.B tam_key_feed
+sets EINVAL for a NULL parser or data when bytes were supplied. No
+other errno values are specified; a \-1 from
+.B tam_key_next
+is an internal error.
+.SH EXAMPLE
+From
+.IR examples/terminal.c :
+.PP
+.nf
+    tam_key_parser_t p;
+    tam_key_event_t ev;
+    tam_key_init(&p);
+    const char esc[] = "\\033[A";
+    (void)tam_key_feed(&p, esc, sizeof esc \- 1);
+    if (tam_key_next(&p, &ev) == 1)
+        printf("event type: %d\\n", ev.type);
+    tam_key_init(&p);
+    (void)tam_key_feed(&p, "\\033", 1);
+    printf("lone ESC: %d\\n", tam_key_timeout(&p, &ev));
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_tty (3),
+.BR tam_uni (3),
+.BR tam_loop (3)

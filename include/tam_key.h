@@ -82,9 +82,16 @@ typedef struct {
 
 #define TAM_KEY_BUF_SIZE 64
 
+/* How long libtam holds an unfinished sequence before giving up on it. A
+ * lone ESC is still released on the caller's short timeout; an unfinished
+ * CSI, SS3 or cut UTF-8 sequence gets this long to arrive in full, so a
+ * sequence split across reads still decodes as one event. */
+#define TAM_KEY_SEQ_TIMEOUT_MS 1000
+
 typedef struct {
     unsigned char buf[TAM_KEY_BUF_SIZE];
     size_t        len;
+    int64_t       pending_at; /* tam_monotonic_ms() of the last feed with bytes */
     bool          in_paste;
     char          paste[TAM_KEY_BUF_SIZE]; /* the bytes of the last PASTE */
 } tam_key_parser_t;
@@ -108,12 +115,14 @@ int tam_key_feed(tam_key_parser_t *p, const void *data, size_t len);
  * consumed and decoding continues. */
 int tam_key_next(tam_key_parser_t *p, tam_key_event_t *ev);
 
-/* After an escape timeout (no byte for about 50 ms), release what is
- * pending, one event per call: a lone ESC is TAM_KEY_ESC; ESC [ or ESC O
- * that never finished is Alt+[ or Alt+O, and the bytes after it decode as
- * text; a cut-short UTF-8 sequence is U+FFFD. Returns 1 with an event, 0
- * when nothing is pending or a bracketed paste is open. Call it in a loop
- * to drain the parser, or once and let tam_key_next decode the rest. */
+/* Call this after a short escape timeout (about 50 ms). A lone ESC is
+ * released at once as TAM_KEY_ESC. An unfinished ESC [ or ESC O, or a cut
+ * UTF-8 sequence, is held until TAM_KEY_SEQ_TIMEOUT_MS has passed since the
+ * last feed; before that the call returns 0 and keeps the bytes. Once that
+ * longer wait ends, ESC [ or ESC O becomes Alt+[ or Alt+O and the bytes
+ * after it decode as text; cut UTF-8 becomes U+FFFD. Returns 1 with an
+ * event, 0 when nothing is ready or a bracketed paste is open. Call it in
+ * a loop to drain the parser, or once and let tam_key_next decode the rest. */
 int tam_key_timeout(tam_key_parser_t *p, tam_key_event_t *ev);
 
 /* Bytes still buffered, normally zero after decoding. */

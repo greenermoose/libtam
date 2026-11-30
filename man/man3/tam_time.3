@@ -1,0 +1,160 @@
+.TH TAM_TIME 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.SH NAME
+tam_time \- civil dates, instants, RFC 3339 and local time
+.SH SYNOPSIS
+.B #include <tam_time.h>
+.PP
+.nf
+typedef enum {
+    TAM_WDAY_SUN = 0, TAM_WDAY_MON = 1, TAM_WDAY_TUE = 2,
+    TAM_WDAY_WED = 3, TAM_WDAY_THU = 4, TAM_WDAY_FRI = 5,
+    TAM_WDAY_SAT = 6
+} tam_wday_t;
+
+typedef struct { int64_t year; int month; int day; } tam_date_t;
+typedef struct { int64_t sec; int32_t nsec; } tam_instant_t;
+typedef struct {
+    int64_t year; int month; int day;
+    int hour; int minute; int second;
+    int32_t nsec; int32_t offset_sec;
+} tam_datetime_t;
+
+#define TAM_RFC3339_MAX_LEN   36u
+#define TAM_RFC3339_FRAC_AUTO (-1)
+
+bool  tam_is_leap_year(int64_t year);
+int   tam_days_in_month(int64_t year, int month);
+bool  tam_date_valid(tam_date_t d);
+int   tam_date_cmp(tam_date_t a, tam_date_t b);
+int   tam_date_to_days(tam_date_t d, int64_t *out_days);
+int   tam_days_to_date(int64_t days, tam_date_t *out);
+tam_wday_t tam_weekday_from_days(int64_t days);
+int   tam_date_weekday(tam_date_t d);
+int   tam_date_day_of_year(tam_date_t d);
+int   tam_date_add_days(tam_date_t d, int64_t delta_days, tam_date_t *out);
+int   tam_date_diff_days(tam_date_t a, tam_date_t b, int64_t *out_days);
+int   tam_date_add_months(tam_date_t d, int64_t delta_months, tam_date_t *out);
+
+bool  tam_datetime_valid(tam_datetime_t dt);
+int   tam_datetime_to_instant(tam_datetime_t dt, tam_instant_t *out);
+int   tam_instant_to_utc(tam_instant_t inst, tam_datetime_t *out);
+int   tam_instant_to_offset(tam_instant_t inst, int32_t offset_sec,
+                            tam_datetime_t *out);
+
+int   tam_rfc3339_parse(const char *s, size_t len,
+                        tam_datetime_t *out_dt, tam_instant_t *out_inst);
+int   tam_rfc3339_parse_sv(tam_sv_t sv,
+                           tam_datetime_t *out_dt, tam_instant_t *out_inst);
+int   tam_rfc3339_format(tam_datetime_t dt, int frac_digits,
+                         char *buf, size_t size, size_t *out_len);
+int   tam_rfc3339_format_utc(tam_instant_t inst, int frac_digits,
+                             char *buf, size_t size, size_t *out_len);
+
+int   tam_instant_now(tam_instant_t *out);
+int   tam_instant_to_local(tam_instant_t inst, tam_datetime_t *out,
+                           bool *out_is_dst);
+int   tam_local_to_instant(tam_datetime_t dt, int is_dst, tam_instant_t *out);
+int   tam_local_day_bounds(tam_date_t d,
+                           tam_instant_t *out_start, tam_instant_t *out_end);
+int64_t tam_monotonic_ms(void);
+int64_t tam_monotonic_ns(void);
+.fi
+.SH DESCRIPTION
+Civil-date math uses proleptic Gregorian algorithms on
+.B int64_t
+day counts with no time zone and no
+.BR "struct tm" ,
+so results match across glibc and musl. Year 0 means 1 BCE and \-1 means 2 BCE. A
+.B tam_instant_t
+is a POSIX Unix-epoch instant; its
+.I nsec
+is always in [0, 999999999] even when
+.I sec
+is negative.
+.B tam_datetime_t
+is a civil date and time with a fixed UTC offset in seconds east of UTC. Leap seconds are rejected, matching POSIX time.
+.PP
+.BR tam_date_to_days ()
+maps 1970-01-01 to 0;
+.BR tam_days_to_date ()
+is its inverse.
+.BR tam_weekday_from_days ()
+uses 0 for Sunday through 6 for Saturday and is infallible for all
+.BR int64_t .
+.BR tam_date_add_months ()
+clamps the day to the last day of the target month.
+.BR tam_date_diff_days ()
+returns
+.IR a " \- " b
+in days.
+.PP
+.BR tam_rfc3339_parse ()
+accepts
+.B YYYY-MM-DD[Tt]HH:MM:SS[.frac](Z|z|+HH:MM|\-HH:MM)
+with exact field ranges; fractional digits past nine are validated and truncated. Whitespace, missing zone, leap second 60, a trailing dot without digits, and embedded NULs are rejected. Either output may be NULL.
+.BR tam_rfc3339_format ()
+requires a year in [0, 9999], a valid datetime, and a whole-minute offset in [\-86340, +86340], writing uppercase T and Z or a signed HH:MM offset.
+.I frac_digits
+is 0 through 9, or
+.B TAM_RFC3339_FRAC_AUTO
+to omit a zero fraction and strip trailing zeros otherwise. An allocated buffer needs room for
+.B TAM_RFC3339_MAX_LEN
+bytes; passing NULL with size 0 only measures the length and writes
+.IR out_len .
+.BR tam_rfc3339_format_utc ()
+converts an instant to UTC before formatting.
+.PP
+.BR tam_instant_now ()
+reads
+.BR CLOCK_REALTIME .
+.BR tam_instant_to_local () " and " tam_local_to_instant ()
+use only the process's current zone through
+.BR localtime_r () " and " mktime ();
+the latter ignores
+.IR dt.offset_sec .
+.BR tam_local_day_bounds ()
+returns the local midnight-to-midnight half-open range, including DST transition days.
+.BR tam_monotonic_ms () " and " tam_monotonic_ns ()
+read
+.BR CLOCK_MONOTONIC ,
+which never jumps when the wall clock is set.
+.SH RETURN VALUE
+Predicates and validators return bool.
+.BR tam_date_cmp ()
+returns less than, equal to, or greater than zero.
+.BR tam_date_weekday ()
+and
+.BR tam_date_day_of_year ()
+return a non-negative value or \-1 on invalid input. All other functions return 0 on success or \-1 with outputs untouched on failure. Monotonic clocks return an
+.B int64_t
+timestamp with no error value.
+.SH ERRORS
+.B EINVAL
+means invalid dates, fields, arguments, or NULL output pointers.
+.B ERANGE
+means a day-count arithmetic overflow.
+.B ENOBUFS
+from a formatter means the buffer is too small; the required length is still written to
+.IR out_len .
+The RFC 3339 parser reports malformed input with
+.BR EINVAL .
+.SH EXAMPLE
+See
+.I examples/data.c
+for a complete program.
+.PP
+.nf
+#include <tam_time.h>
+
+tam_date_t d = { 2026, 11, 30 };
+int64_t days = 0;
+tam_date_to_days(d, &days);
+tam_date_t next;
+if (tam_date_add_days(d, 1, &next) == 0)
+    printf("day %lld: %lld\-%02d\-%02d\\n", (long long)days,
+           (long long)next.year, next.month, next.day);
+.fi
+.SH SEE ALSO
+.BR tam_sv (3),
+.BR tam_parse (3),
+.BR libtam (3)

@@ -1,0 +1,87 @@
+W36 CONSUMER UPGRADE TO 0.20.7
+
+Date: 2026-11-29 to 2026-11-30
+AI harness: Claude Code 2.1.332
+AI model: claude-opus-5-5
+Continues: W35
+
+
+GUIDANCE
+
+  Fred: "Upgrade all Tamlinux programs that use libtam to use the latest
+  version of libtam. Test them to make sure the upgrade to the most
+  recent library version has not introduced any bugs. If you discover
+  bugs, thoroughly investigate and document them and file bug reports
+  with your ideas about how to fix, but do not fix them yourself."
+
+  He chose: adopt the new APIs too (the recorded P04, P05, P06 and P08
+  consumer migrations, not only a rebuild); install every rebuilt
+  program to ~/.local for him to try; commit and push dev.
+
+
+METHOD
+
+  Each consumer was built and tested twice, from a git archive of its
+  dev HEAD into a scratch tree: against libtam 0.15.2 (facae66, what
+  Tamlinux 0.7.8 ships) and against 0.20.7 (047afbb). tam-dock and
+  tam-last need newer than 0.15.2, so their baseline was 0.18.1
+  (506c7ea). Display variables were unset, and the graphical tests ran
+  on headless tam-pane only.
+
+  Watch out: tam-clif, tam-edit, tam-file, tam-hide and tam-ring put
+  $HOME/.local/lib/pkgconfig ahead of PKG_CONFIG_PATH. For them, a
+  baseline needs HOME pointed at a directory whose .local is the other
+  prefix. The first baseline run linked 0.20.7 by mistake.
+
+
+FINDINGS
+
+  - One regression: bugs/B7. Since 0.20.6, an escape sequence split
+    across reads is broken up after the caller's 50 ms escape timeout.
+    tam-edit's make test-pty fails, and in tam-clam a split paste
+    marker runs the pasted line. The proposed fix and alternatives are
+    in B7. Not fixed here.
+  - Everything else matched or improved:
+    - tam-knox's Ctrl+\ binding matches only since 0.20.6.
+    - tam-last's headless client exit check failed on 0.18.1 and passes
+      on 0.20.7.
+    - tam-clam 0.4.4's test already expects 0.20.6 key names.
+  - Since 0.20.4, tam-pane's info and debug lines, and Lua print, go to
+    stderr. Nothing reads them from stdout. Not a bug.
+
+
+DONE (floor raised to 0.20.7, tests pass against 0.20.7)
+
+  The floor is a TAM_VERSION guard in one compiled source, plus the
+  pkg-config minimum where the Makefile has one. All are pushed to dev
+  except tam-dock, whose clone has no remote: its commit is local.
+
+  - tam 0.72.1: pins 0.20.7 in source-build.json. tam-upgrade still
+    accepts pins from 0.8.0 so that older tam commits stay installable.
+  - tamlinux native commands: start 0.3.4, tam-boot 0.1.3, tam-hardware
+    0.1.2, tam-launch-journal, tam-meter 0.1.2, tam-monitor 0.3.2,
+    tam-open 0.2.1.
+  - tam-atom 0.4.8, tam-clam 0.4.5, tam-clif 0.1.4, tam-data 1.0.4,
+    tam-dock 0.2.4 (local only), tam-edit 1.2.1, tam-file 0.1.1,
+    tam-hide 0.3.2, tam-keys 0.2.5, tam-knox 1.1.8, tam-last 0.3.5,
+    tam-pane 0.4.9, tam-ring 0.2.1, tam-view 0.4.7, tamlinux-tools
+    0.1.3.
+  - tam-edit 1.2.1: make test-pty still fails, because of B7.
+
+
+API MIGRATIONS
+
+  - Done: P08 tam 0.72.2. tam_cells_next works on grapheme clusters,
+    and the render golden tests/render/clusters checks it.
+  - Done: P01 tam-open was already on libtam, so nothing to migrate.
+  - Not part of this upgrade: P08 libtam-render cluster stepping
+    (layout.c, render.c). That changes libtam itself and belongs with
+    0.20.8 or later.
+  - Remaining: see HANDOFF.
+
+
+HANDOFF
+
+  - Fix B7 in libtam, then rerun tam-edit's make test-pty and the
+    tam-clam pty probe described in B7.
+  - Install to ~/.local and write ~/dev-off.sh (Phase 3 of the plan).

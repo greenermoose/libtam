@@ -300,9 +300,10 @@ $(TIME_TEST_BIN): tests/test_time.c $(SAN_LIB) include/tam_time.h include/tam_sv
 $(OOM_TEST_BIN): tests/oom.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SAN_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
 
-# Seeded mutation fuzz driver for core parsers (also runnable under AFL++).
-$(FUZZ_TEST_BIN): tests/fuzz.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
-	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(SAN_LIB) -o $@
+# Seeded mutation fuzz driver for the core parsers and the renderers (also
+# runnable under AFL++).
+$(FUZZ_TEST_BIN): tests/fuzz.c $(RENDER_SAN_LIB) $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) tests/fuzz.c $(RENDER_SAN_LIB) $(SAN_LIB) -o $@
 
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
                  $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) \
@@ -417,8 +418,8 @@ COV_BINS = $(patsubst tests/%.c,build/cov/%,$(COV_TEST_SRCS)) \
 build/cov/test_%: tests/test_%.c $(COV_LIB) | build/cov
 	$(CC) $(COV_CFLAGS) $< $(COV_LIB) -o $@
 
-build/cov/fuzz: tests/fuzz.c $(COV_LIB) | build/cov
-	$(CC) $(COV_CFLAGS) $< $(COV_LIB) -o $@
+build/cov/fuzz: tests/fuzz.c $(COV_RENDER_LIB) $(COV_LIB) | build/cov
+	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) $< $(COV_RENDER_LIB) $(COV_LIB) -o $@
 
 build/cov/oom: tests/oom.c $(COV_LIB) | build/cov
 	$(CC) $(COV_CFLAGS) $< $(COV_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@

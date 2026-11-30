@@ -3,9 +3,11 @@
 
 #include <assert.h>
 #include <locale.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static char *render_str_all(enum tam_render_format fmt, const char *input,
@@ -451,6 +453,158 @@ static void test_table_wrapping(void)
     free(asc);
 }
 
+/* Build `unit` repeated to about `total` bytes. */
+static char *repeat(const char *unit, size_t total, size_t *len)
+{
+    size_t ul = strlen(unit), n = total / ul;
+    char *s = malloc(n * ul + 1);
+    assert(s != NULL);
+    for (size_t i = 0; i < n; i++)
+        memcpy(s + i * ul, unit, ul);
+    s[n * ul] = '\0';
+    *len = n * ul;
+    return s;
+}
+
+struct render_job {
+    enum tam_render_format fmt;
+    const char *src;
+    size_t len;
+    bool ok;
+};
+
+static void *render_job_run(void *arg)
+{
+    struct render_job *job = arg;
+    struct tam_render_buf b;
+    tam_render_buf_init(&b);
+    if (job->fmt == TAM_RENDER_FORMAT_MARKDOWN)
+        tam_render_markdown(&b, job->src, job->len, 80, false);
+    else if (job->fmt == TAM_RENDER_FORMAT_HTML)
+        tam_render_html(&b, job->src, job->len, 80, false);
+    else
+        tam_render_mermaid(&b, job->src, job->len, 80, false);
+    job->ok = !b.oom && b.len > 0;
+    tam_render_buf_free(&b);
+    return NULL;
+}
+
+/* Render on a thread with a small stack, as on musl (128 KiB by default;
+ * 256 KiB here leaves room for sanitizer frames). */
+static bool render_on_small_stack(enum tam_render_format fmt, const char *src, size_t len)
+{
+    struct render_job job = {fmt, src, len, false};
+    pthread_attr_t attr;
+    pthread_t thread;
+    assert(pthread_attr_init(&attr) == 0);
+    assert(pthread_attr_setstacksize(&attr, 256 * 1024) == 0);
+    assert(pthread_create(&thread, &attr, render_job_run, &job) == 0);
+    assert(pthread_join(thread, NULL) == 0);
+    pthread_attr_destroy(&attr);
+    return job.ok;
+}
+
+/* B5: nesting depth is bounded, so deep documents render in a small stack. */
+static void test_deep_nesting(void)
+{
+    enum { DEPTH = 100000 };
+    char *s = malloc(DEPTH * 6 + 64);
+    assert(s != NULL);
+    size_t p = 0;
+    for (size_t i = 0; i < DEPTH; i++)
+        s[p++] = '[';
+    s[p++] = 'x';
+    for (size_t i = 0; i < DEPTH; i++) {
+        memcpy(s + p, "](u)", 4);
+        p += 4;
+    }
+    assert(render_on_small_stack(TAM_RENDER_FORMAT_MARKDOWN, s, p));
+
+    p = 0;
+    for (size_t i = 0; i < DEPTH; i++, p += 2)
+        memcpy(s + p, i % 2 ? "**" : "~~", 2);
+    s[p++] = 'x';
+    for (size_t i = DEPTH; i-- > 0; p += 2)
+        memcpy(s + p, i % 2 ? "**" : "~~", 2);
+    assert(render_on_small_stack(TAM_RENDER_FORMAT_MARKDOWN, s, p));
+    free(s);
+
+    /* A long Mermaid chain: the depth-first search is iterative. */
+    enum { NODES = 50000 };
+    char *g = malloc((size_t)NODES * 24 + 64);
+    assert(g != NULL);
+    p = (size_t)sprintf(g, "graph TD\n");
+    for (int i = 0; i < NODES; i++)
+        p += (size_t)sprintf(g + p, "N%d-->N%d\n", i, i + 1);
+    assert(render_on_small_stack(TAM_RENDER_FORMAT_MERMAID, g, p));
+    free(g);
+}
+
+static double seconds_now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+/* B4: hostile input renders in time proportional to its size. Each case
+ * took about 90 s at 512 KiB before 0.20.3 and takes milliseconds now; the
+ * bound leaves room for sanitizers and slow machines. */
+static void test_linear_time(void)
+{
+    static const struct {
+        enum tam_render_format fmt;
+        const char *unit;
+    } cases[] = {
+        {TAM_RENDER_FORMAT_HTML, "<"},
+        {TAM_RENDER_FORMAT_HTML, "<a \""},
+        {TAM_RENDER_FORMAT_MARKDOWN, "["},
+        {TAM_RENDER_FORMAT_MARKDOWN, "[a]"},
+        {TAM_RENDER_FORMAT_MARKDOWN, "[a]("},
+        {TAM_RENDER_FORMAT_MARKDOWN, "*a "},
+        {TAM_RENDER_FORMAT_MARKDOWN, "<x<a>"},
+    };
+    for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+        size_t len = 0;
+        char *s = repeat(cases[c].unit, 512 * 1024, &len);
+        struct render_job job = {cases[c].fmt, s, len, false};
+        double t0 = seconds_now();
+        render_job_run(&job);
+        double dt = seconds_now() - t0;
+        assert(job.ok);
+        if (dt > 5.0) {
+            fprintf(stderr, "render: %zu bytes of \"%s\" took %.1f s\n", len,
+                    cases[c].unit, dt);
+            abort();
+        }
+        free(s);
+    }
+}
+
+/* B6: nested tables and omitted end tags keep every cell and leak nothing. */
+static void test_html_table_structure(void)
+{
+    char *out = render_str(TAM_RENDER_FORMAT_HTML,
+                           "<table><tr><td>outer</td><table><tr><td>inner</td></tr></table>"
+                           "</table>", 72, true);
+    assert(strstr(out, "outer") && strstr(out, "inner"));
+    free(out);
+
+    struct tam_render_styles st = {0};
+    out = render_str_styles(TAM_RENDER_FORMAT_HTML,
+                            "<table><tr><th>K<th>V<tr><td>x<td>1</table>", 72, true, &st);
+    assert(strstr(out, "+---+---+"));
+    assert(strstr(out, "K") && strstr(out, "V") && strstr(out, "x") && strstr(out, "1"));
+    assert(has_style(&st, TAM_RENDER_STYLE_TABLE_HDR));
+    tam_render_styles_free(&st);
+    free(out);
+
+    /* '<' before a space is text, as in HTML. */
+    out = render_str(TAM_RENDER_FORMAT_HTML, "<p>a < b and c > d</p>", 72, true);
+    assert(strstr(out, "a < b and c > d"));
+    free(out);
+}
+
 int main(void)
 {
     test_short_source();
@@ -463,6 +617,9 @@ int main(void)
     test_html();
     test_mermaid();
     test_links_and_anchors();
+    test_html_table_structure();
+    test_deep_nesting();
+    test_linear_time();
     puts("render: ok");
     return 0;
 }

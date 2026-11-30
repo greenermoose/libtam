@@ -1,9 +1,9 @@
 # B4: the HTML, Markdown and Mermaid renderers take quadratic time
 
-- **Status:** Confirmed
+- **Status:** Fix available
 - **Severity:** medium
 - **Affected versions:** up to 0.20.2 (libtam-render.a)
-- **Fixed in:**
+- **Fixed in:** 0.20.3
 - **Reported:** 2026-11-29, Claude Opus 5.5
 - **Found by:** R4
 
@@ -33,6 +33,14 @@ remembering that an earlier search already reached the end.
 
 ## Fix and verification
 
-Not yet fixed. Plan: record the furthest point known to have no closer
-and emit the rest as text; layer Mermaid in one pass over the edges. A
-timing test that doubles the input should show linear growth.
+Fixed in 0.20.3. Markdown inline runs build one table of bracket and
+parenthesis partners (src/render/render_md.c pair_pass) and remember
+where failed code-span, autolink and emphasis searches ended; a backtick
+run longer than 32 never opens a code span. HTML treats `<` before
+anything but a letter, `/`, `!` or `?` as text, and after one quoted
+scan runs off the end it matches tags to the next `>` only. Mermaid
+looks node ids up in a tam_map, builds its edge index once, and draws
+from per-layer buckets. Every case above now renders 1 MiB in under
+0.04 s on Arch, doubling with the input; a 1,000,000-node chain takes
+1.1 s. Regression test: test_linear_time in tests/test_render.c (512 KiB
+per case, bounded at 5 s; it ran past 200 s on the old code).

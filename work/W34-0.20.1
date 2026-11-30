@@ -1,4 +1,4 @@
-W34 0.20.1-0.20.2: REVIEW R3 FIXES (PH07 / P07)
+W34 0.20.1-0.20.3: REVIEW R3 AND R4 FIXES (PH07 / P07)
 
 Date: 2026-11-29
 AI harness: Claude Code 2.1.332
@@ -20,6 +20,9 @@ GUIDANCE
   points (143 before) and whether they needed fixing. After the answer
   he said: "Yes, make the 4096 change and fix W34". So 0.20.2 is that
   change and the man3 pages move to 0.20.3.
+
+  After review R4 Fred said: "Fix B5, B4 and B6 first." That is 0.20.3;
+  the man3 pages move to 0.20.4.
 
 
 DONE
@@ -80,6 +83,27 @@ DONE
     row layout (20,000 rounds) found no memory errors and no raw control
     bytes in any row.
 
+  - 0.20.3, B5: render_md.c inline_span carries a depth (MD_MAX_NEST,
+    32) and renders deeper spans as plain text; render_mermaid.c's
+    depth-first search is iterative. 3,000,000 nested links (15 MB) and
+    a 1,000,000-node chain render on a 128 KiB stack.
+  - 0.20.3, B4: Markdown inline runs pair every '[' and '(' in one pass
+    (pair_pass) and remember failed code-span, autolink and emphasis
+    searches; backtick runs over 32 are literal. HTML: '<' before a
+    non-letter is text, and after one quoted scan runs off the end tags
+    end at the next '>'. Mermaid: tam_map node lookup, one edge index,
+    per-layer buckets for drawing. 1 MiB of each adversarial input takes
+    under 0.04 s (was minutes).
+  - 0.20.3, B6: nested tables show the outer table first; omitted
+    </td>, </th>, </tr> close cells; rows and cells grow geometrically
+    (tam__rtable_add_row, tam__rtable_add_cell).
+  - 0.20.3 tests: test_html_table_structure, test_deep_nesting and
+    test_linear_time in tests/test_render.c (each fails on the 0.20.2
+    renderer: assertion, stack overflow, past 200 s); md, html and mmd
+    targets with seeds in tests/fuzz.c (also 200,000 rounds with another
+    seed, clean). make test, test-musl and test-distros pass; tam-view
+    and tam-knox HEAD pass their make test against this build.
+
 
 OOM COUNT
 
@@ -108,9 +132,9 @@ FAILED
 
 HANDOFF
 
-  - Ready for Fred's review and acceptance of libtam 0.20.1 and 0.20.2,
-    and his word on fixing R4.
-  - Next slice: PH07 / P07 0.20.3, man3 reference pages and examples.
+  - Ready for Fred's review and acceptance of libtam 0.20.1-0.20.3, and
+    his word on the rest of R4.
+  - Next slice: PH07 / P07 0.20.4, man3 reference pages and examples.
   - R3 did not read render/, the display archives, tam_portal, tam_tty,
     tam_key, tam_pager, tam_uni, tam_parse, tam_path, tam_walk,
     tam_fs_tree, tam_ini, tam_b64, tam_sha256 or tam_rec; a review of

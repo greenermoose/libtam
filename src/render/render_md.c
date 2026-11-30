@@ -1,14 +1,89 @@
 #include "render_internal.h"
 
 #include <ctype.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
-static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
+/* Inline Markdown runs in time linear in its input (B4) and in bounded
+ * stack (B5): every '[' and '(' finds its partner through a table built
+ * once per run, each other scanner remembers where a failed search ended,
+ * and spans nested deeper than MD_MAX_NEST render as plain text. */
+#define MD_MAX_NEST  32
+#define MD_MAX_TICKS 32  /* a longer backtick run never opens a code span */
+#define MD_NONE      UINT32_MAX
+
+struct md_inline {
+    const char     *base;   /* the run the table describes */
+    const uint32_t *match;  /* at '[' or '(': offset of its partner, else MD_NONE */
+};
+
+/* Pair `open` with `close` across s[0..len), as the old forward scans did:
+ * brackets skip backslash escapes, parentheses do not. The open's slot
+ * holds the previous open while it waits on the stack. */
+static void pair_pass(uint32_t *match, const char *s, size_t len,
+                      char open, char close, bool escapes)
 {
+    uint32_t top = MD_NONE;
+    for (size_t k = 0; k < len; k++) {
+        if (escapes && s[k] == '\\' && k + 1 < len) {
+            k++;
+        } else if (s[k] == open) {
+            match[k] = top;
+            top = (uint32_t)k;
+        } else if (s[k] == close && top != MD_NONE) {
+            uint32_t p = top;
+            top = match[p];
+            match[p] = (uint32_t)k;
+        }
+    }
+    while (top != MD_NONE) {
+        uint32_t p = top;
+        top = match[p];
+        match[p] = MD_NONE;
+    }
+}
+
+/* The partner of the opener at s[pos], when it lies inside s[0..len). */
+static bool partner(const struct md_inline *c, const char *s, size_t len,
+                    size_t pos, size_t *out)
+{
+    if (!c->match)
+        return false;
+    size_t off = (size_t)(s - c->base);
+    uint32_t m = c->match[off + pos];
+    if (m == MD_NONE || (size_t)m <= off + pos || (size_t)m - off >= len)
+        return false;
+    *out = (size_t)m - off;
+    return true;
+}
+
+static bool autolink_scheme(const char *u, size_t ulen)
+{
+    return (ulen > 7 && strncasecmp(u, "http://", 7) == 0) ||
+           (ulen > 8 && strncasecmp(u, "https://", 8) == 0) ||
+           (ulen > 7 && strncasecmp(u, "mailto:", 7) == 0);
+}
+
+static void inline_span(const struct md_inline *c, struct tam_render_buf *out,
+                        const char *s, size_t len, int depth)
+{
+    if (depth > MD_MAX_NEST) {
+        tam__rbuf_putn(out, s, len);
+        return;
+    }
+    /* Where failed searches ended, so no later candidate repeats them. */
+    size_t tick_none[MD_MAX_TICKS + 1] = {0}; /* no run of this length at or after */
+    size_t pair_none[3] = {SIZE_MAX, SIZE_MAX, SIZE_MAX}; /* no "**", "__", "~~" at or after */
+    size_t single_none[2] = {SIZE_MAX, SIZE_MAX}; /* no '*' or '_' closer at or after */
+    size_t auto_end = 0;    /* a '<' before this ends its scan there */
+    bool auto_gt = false;   /* and that end is a '>' */
+    for (size_t t = 0; t <= MD_MAX_TICKS; t++)
+        tick_none[t] = SIZE_MAX;
+
     for (size_t i = 0; i < len;) {
         if (s[i] == '\\' && i + 1 < len && ispunct((unsigned char)s[i + 1])) {
             tam__rbuf_putc(out, s[i + 1]);
@@ -21,23 +96,27 @@ static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
                 ticks++;
             size_t j = i + ticks;
             bool found = false;
-            while (j < len) {
-                if (s[j] == '`') {
-                    size_t close_t = 0;
-                    while (j + close_t < len && s[j + close_t] == '`')
-                        close_t++;
-                    if (close_t == ticks) {
-                        size_t s0 = out->len;
-                        tam__rbuf_putn(out, s + i + ticks, j - (i + ticks));
-                        tam__rbuf_push_span(out, s0, out->len, TAM_RENDER_STYLE_CODE);
-                        i = j + close_t;
-                        found = true;
-                        break;
+            if (ticks <= MD_MAX_TICKS && j < tick_none[ticks]) {
+                while (j < len) {
+                    if (s[j] == '`') {
+                        size_t close_t = 0;
+                        while (j + close_t < len && s[j + close_t] == '`')
+                            close_t++;
+                        if (close_t == ticks) {
+                            size_t s0 = out->len;
+                            tam__rbuf_putn(out, s + i + ticks, j - (i + ticks));
+                            tam__rbuf_push_span(out, s0, out->len, TAM_RENDER_STYLE_CODE);
+                            i = j + close_t;
+                            found = true;
+                            break;
+                        }
+                        j += close_t;
+                    } else {
+                        j++;
                     }
-                    j += close_t;
-                } else {
-                    j++;
                 }
+                if (!found)
+                    tick_none[ticks] = i + ticks;
             }
             if (!found) {
                 tam__rbuf_putn(out, s + i, ticks);
@@ -48,114 +127,89 @@ static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
         if ((s[i] == '!' && i + 1 < len && s[i + 1] == '[') || s[i] == '[') {
             bool is_img = (s[i] == '!');
             size_t start = is_img ? i + 2 : i + 1;
-            size_t close_b = start;
-            int depth = 1;
-            while (close_b < len && depth > 0) {
-                if (s[close_b] == '\\' && close_b + 1 < len)
-                    close_b += 2;
-                else if (s[close_b] == '[') {
-                    depth++;
-                    close_b++;
-                } else if (s[close_b] == ']') {
-                    depth--;
-                    if (depth == 0)
-                        break;
-                    close_b++;
-                } else {
-                    close_b++;
-                }
-            }
-            if (close_b < len && s[close_b] == ']' &&
-                close_b + 1 < len && s[close_b + 1] == '(') {
+            size_t close_b = 0, url_end = 0;
+            if (partner(c, s, len, start - 1, &close_b) &&
+                close_b + 1 < len && s[close_b + 1] == '(' &&
+                partner(c, s, len, close_b + 1, &url_end)) {
                 size_t url_start = close_b + 2;
-                size_t url_end = url_start;
-                int pdepth = 1;
-                while (url_end < len && pdepth > 0) {
-                    if (s[url_end] == '(')
-                        pdepth++;
-                    else if (s[url_end] == ')') {
-                        pdepth--;
-                        if (pdepth == 0)
-                            break;
-                    }
-                    url_end++;
+                size_t lbl_len = close_b - start;
+                size_t url_len = url_end - url_start;
+                while (url_len > 0 && isspace((unsigned char)s[url_start])) {
+                    url_start++;
+                    url_len--;
                 }
-                if (url_end < len && s[url_end] == ')') {
-                    size_t lbl_len = close_b - start;
-                    size_t url_len = url_end - url_start;
-                    while (url_len > 0 && isspace((unsigned char)s[url_start])) {
+                while (url_len > 0 && isspace((unsigned char)s[url_start + url_len - 1]))
+                    url_len--;
+                /* Strip optional angle brackets <url> and optional title after whitespace. */
+                if (url_len >= 2 && s[url_start] == '<') {
+                    const char *gt = memchr(s + url_start + 1, '>', url_len - 1);
+                    if (gt) {
                         url_start++;
-                        url_len--;
+                        url_len = (size_t)(gt - (s + url_start));
                     }
-                    while (url_len > 0 && isspace((unsigned char)s[url_start + url_len - 1]))
-                        url_len--;
-                    /* Strip optional angle brackets <url> and optional title after whitespace. */
-                    if (url_len >= 2 && s[url_start] == '<') {
-                        const char *gt = memchr(s + url_start + 1, '>', url_len - 1);
-                        if (gt) {
-                            url_start++;
-                            url_len = (size_t)(gt - (s + url_start));
-                        }
-                    } else {
-                        for (size_t u = 0; u < url_len; u++) {
-                            if (isspace((unsigned char)s[url_start + u])) {
-                                url_len = u;
-                                break;
-                            }
+                } else {
+                    for (size_t u = 0; u < url_len; u++) {
+                        if (isspace((unsigned char)s[url_start + u])) {
+                            url_len = u;
+                            break;
                         }
                     }
-                    if (is_img) {
-                        size_t s0 = out->len;
-                        tam__rbuf_puts(out, "[image: ");
-                        inline_md(out, s + start, lbl_len);
-                        tam__rbuf_putc(out, ']');
-                        tam__rbuf_fill_style(out, s0, out->len, TAM_RENDER_STYLE_LINK_URL);
-                    } else {
-                        size_t s0 = out->len;
-                        inline_md(out, s + start, lbl_len);
-                        size_t s1 = out->len;
-                        tam__rbuf_fill_style(out, s0, s1, TAM_RENDER_STYLE_LINK);
-                        if (url_len > 0 && s1 > s0)
-                            tam__rbuf_add_link(out, s0, s1, s + url_start, url_len);
-                        if (url_len > 0 &&
-                            !(url_len == lbl_len &&
-                              memcmp(s + start, s + url_start, url_len) == 0)) {
-                            size_t u0 = out->len;
-                            tam__rbuf_puts(out, " (");
-                            tam__rbuf_putn(out, s + url_start, url_len);
-                            tam__rbuf_putc(out, ')');
-                            tam__rbuf_push_span(out, u0, out->len, TAM_RENDER_STYLE_LINK_URL);
-                            if (s1 == s0)
-                                tam__rbuf_add_link(out, u0 + 2, out->len - 1,
-                                              s + url_start, url_len);
-                        }
-                    }
-                    i = url_end + 1;
-                    continue;
                 }
+                if (is_img) {
+                    size_t s0 = out->len;
+                    tam__rbuf_puts(out, "[image: ");
+                    inline_span(c, out, s + start, lbl_len, depth + 1);
+                    tam__rbuf_putc(out, ']');
+                    tam__rbuf_fill_style(out, s0, out->len, TAM_RENDER_STYLE_LINK_URL);
+                } else {
+                    size_t s0 = out->len;
+                    inline_span(c, out, s + start, lbl_len, depth + 1);
+                    size_t s1 = out->len;
+                    tam__rbuf_fill_style(out, s0, s1, TAM_RENDER_STYLE_LINK);
+                    if (url_len > 0 && s1 > s0)
+                        tam__rbuf_add_link(out, s0, s1, s + url_start, url_len);
+                    if (url_len > 0 &&
+                        !(url_len == lbl_len &&
+                          memcmp(s + start, s + url_start, url_len) == 0)) {
+                        size_t u0 = out->len;
+                        tam__rbuf_puts(out, " (");
+                        tam__rbuf_putn(out, s + url_start, url_len);
+                        tam__rbuf_putc(out, ')');
+                        tam__rbuf_push_span(out, u0, out->len, TAM_RENDER_STYLE_LINK_URL);
+                        if (s1 == s0)
+                            tam__rbuf_add_link(out, u0 + 2, out->len - 1,
+                                          s + url_start, url_len);
+                    }
+                }
+                i = url_end + 1;
+                continue;
             }
         }
         if (s[i] == '<') {
-            size_t gt = i + 1;
-            while (gt < len && s[gt] != '>' && !isspace((unsigned char)s[gt]))
-                gt++;
-            if (gt < len && s[gt] == '>') {
-                size_t ulen = gt - (i + 1);
+            /* The scan stops at the first '>' or space, wherever it began,
+             * so a '<' inside an earlier scan shares that scan's end. */
+            if (i >= auto_end) {
+                size_t gt = i + 1;
+                while (gt < len && s[gt] != '>' && !isspace((unsigned char)s[gt]))
+                    gt++;
+                auto_end = gt;
+                auto_gt = gt < len && s[gt] == '>';
+            }
+            if (auto_gt) {
+                size_t ulen = auto_end - (i + 1);
                 const char *u = s + i + 1;
-                if ((ulen > 7 && strncasecmp(u, "http://", 7) == 0) ||
-                    (ulen > 8 && strncasecmp(u, "https://", 8) == 0) ||
-                    (ulen > 7 && strncasecmp(u, "mailto:", 7) == 0)) {
+                if (autolink_scheme(u, ulen)) {
                     size_t s0 = out->len;
                     tam__rbuf_putn(out, u, ulen);
                     tam__rbuf_push_span(out, s0, out->len, TAM_RENDER_STYLE_LINK);
                     tam__rbuf_add_link(out, s0, out->len, u, ulen);
-                    i = gt + 1;
+                    i = auto_end + 1;
                     continue;
                 }
             }
         }
-        if ((s[i] == '*' || s[i] == '_' || s[i] == '~') &&
-            i + 1 < len && s[i + 1] == s[i]) {
+        int mi = s[i] == '*' ? 0 : s[i] == '_' ? 1 : s[i] == '~' ? 2 : -1;
+        if (mi >= 0 && i + 1 < len && s[i + 1] == s[i] && i + 2 < pair_none[mi]) {
             char mark = s[i];
             size_t j = i + 2;
             bool closed = false;
@@ -168,15 +222,18 @@ static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
             }
             if (closed) {
                 size_t s0 = out->len;
-                inline_md(out, s + i + 2, j - (i + 2));
+                inline_span(c, out, s + i + 2, j - (i + 2), depth + 1);
                 tam__rbuf_fill_style(out, s0, out->len,
                                 mark == '~' ? TAM_RENDER_STYLE_STRIKE : TAM_RENDER_STYLE_BOLD);
                 i = j + 2;
                 continue;
             }
+            pair_none[mi] = i + 2;
         }
-        if ((s[i] == '*' || s[i] == '_') && i + 1 < len &&
-            !isspace((unsigned char)s[i + 1])) {
+        if ((mi == 0 || mi == 1) && i + 1 < len &&
+            !isspace((unsigned char)s[i + 1]) &&
+            (mi == 0 || i == 0 || !isalnum((unsigned char)s[i - 1])) &&
+            i + 1 < single_none[mi]) {
             char mark = s[i];
             size_t j = i + 1;
             bool closed = false;
@@ -187,16 +244,35 @@ static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
                 }
                 j++;
             }
-            if (closed && (mark == '*' || i == 0 || !isalnum((unsigned char)s[i - 1]))) {
+            if (closed) {
                 size_t s0 = out->len;
-                inline_md(out, s + i + 1, j - (i + 1));
+                inline_span(c, out, s + i + 1, j - (i + 1), depth + 1);
                 tam__rbuf_fill_style(out, s0, out->len, TAM_RENDER_STYLE_ITALIC);
                 i = j + 1;
                 continue;
             }
+            single_none[mi] = i + 1;
         }
         tam__rbuf_putc(out, s[i++]);
     }
+}
+
+static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
+{
+    struct md_inline c = { .base = s, .match = NULL };
+    uint32_t *match = NULL;
+    if (len > 0 && memchr(s, '[', len)) {
+        if (len >= MD_NONE || !(match = tam_reallocarray(NULL, len, sizeof(*match)))) {
+            out->oom = true;
+            return;
+        }
+        memset(match, 0xff, len * sizeof(*match));
+        pair_pass(match, s, len, '[', ']', true);
+        pair_pass(match, s, len, '(', ')', false);
+        c.match = match;
+    }
+    inline_span(&c, out, s, len, 0);
+    free(match);
 }
 
 static size_t next_line(const char *src, size_t len, size_t pos,
@@ -301,15 +377,14 @@ static bool parse_table_row(const char *line, size_t len, struct tam__rtable *t)
         i++;
     }
 
-    struct tam__rtable_row *rows = realloc(t->rows, (t->nrows + 1) * sizeof(*rows));
-    if (!rows) {
+    struct tam__rtable_row *row = tam__rtable_add_row(t);
+    if (!row) {
         for (size_t k = 0; k < ncols; k++)
             tam_render_buf_free(&cells[k]);
         free(cells);
         return false;
     }
-    t->rows = rows;
-    t->rows[t->nrows++] = (struct tam__rtable_row){.cells = cells, .ncols = ncols};
+    *row = (struct tam__rtable_row){.cells = cells, .ncols = ncols, .cap = cap};
     if (ncols > t->max_cols)
         t->max_cols = ncols;
     return true;

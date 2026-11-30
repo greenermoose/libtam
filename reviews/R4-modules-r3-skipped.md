@@ -44,7 +44,7 @@ settling before the 1.0.0 freeze.
   musl thread (128 KiB stack) a few KB would do.
 - **Fix:** pass a depth to inline_md and render deeper spans as plain
   text (for example past 32 levels); add a renderer fuzz target.
-- **Status:** became B5; open
+- **Status:** became B5; fixed in 0.20.3
 
 ### 2. Quadratic scans in the HTML and Markdown renderers (medium)
 
@@ -62,7 +62,8 @@ settling before the 1.0.0 freeze.
 - **Fix:** remember that no `>` (or matching `]`) exists past a point
   and emit the rest as text; layer Mermaid nodes with one pass over
   edges.
-- **Status:** became B4; open
+- **Status:** became B4; fixed in 0.20.3 (the Mermaid search also
+  recursed once per node; that is fixed with B5)
 
 ### 3. Nested HTML tables leak and drop the outer table (low)
 
@@ -75,7 +76,7 @@ settling before the 1.0.0 freeze.
   row realloc).
 - **Fix:** free or flush the open table first; treat a new `<td>`,
   `<th>` or `<tr>`, and `</tr>` or `</table>`, as closing an open cell.
-- **Status:** became B6; open
+- **Status:** became B6; fixed in 0.20.3
 
 ### 4. The portal uses the shared session-bus connection (medium)
 
@@ -168,6 +169,7 @@ settling before the 1.0.0 freeze.
   tam_xdg_search, tam_rec_cat and tam_ini_parse_string.
 - The fuzz harness covers ini, rec, key, b64, parse, uni, json and time,
   but no renderer, tam_portal_uri_to_path or tam_uri_resolve_local.
+  (Renderers: md, html and mmd targets added in 0.20.3.)
 
 ## Limits
 

@@ -12,11 +12,13 @@
 struct tam__rtable_row {
     struct tam_render_buf *cells;
     size_t ncols;
+    size_t cap;
 };
 
 struct tam__rtable {
     struct tam__rtable_row *rows;
     size_t nrows;
+    size_t cap_rows;
     size_t max_cols;
     bool has_header;
 };
@@ -52,6 +54,12 @@ void tam__rbuf_wrap_styled(struct tam_render_buf *b, const struct tam_render_buf
 int tam__render_str_width(const char *s, size_t len);
 void tam__render_table(struct tam_render_buf *b, const struct tam__rtable *t, int width, bool ascii);
 void tam__rtable_free(struct tam__rtable *t);
+/* Append an empty row, growing the table geometrically. Returns the row,
+ * or NULL when memory runs out (the table is unchanged). */
+struct tam__rtable_row *tam__rtable_add_row(struct tam__rtable *t);
+/* Move `cell` into the last row (opening one when there is none). Returns
+ * false when memory runs out; the cell is then freed. */
+bool tam__rtable_add_cell(struct tam__rtable *t, struct tam_render_buf *cell);
 
 
 #endif

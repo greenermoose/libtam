@@ -1,6 +1,6 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.2` done 2026-11-29; `0.20.3` next)
+- **Status:** in progress (`0.20.3` done 2026-11-29; `0.20.4` next)
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -50,7 +50,19 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
   - Exec output capture starts at 4 KiB in both paths, so the async
     path no longer reallocates more or less often with pipe timing and
     `tests/oom.c` reports the same count on every run and platform.
-- **0.20.3: Documentation and `man3` pages**
+- **0.20.3: Review R4 renderer fixes** — **Done (2026-11-29, W34)**
+  - B5: Markdown inline spans nest at most 32 deep (deeper ones are plain
+    text) and the Mermaid depth-first search is iterative, so no document
+    can overflow the stack.
+  - B4: Markdown, HTML and Mermaid render in time linear in their input:
+    bracket and parenthesis partners come from one pass per inline run,
+    failed scans are remembered, HTML treats `<` before a non-letter as
+    text, Mermaid looks nodes up in a `tam_map` and lays out by layer.
+  - B6: nested HTML tables and omitted `</td>`, `</th>` and `</tr>` keep
+    every cell without leaking.
+  - `tests/fuzz.c` gains md, html and mmd targets that also lay out every
+    row.
+- **0.20.4: Documentation and `man3` pages**
   - Add concise `man3` reference pages and runnable examples for each
     core module and optional archive (`libtam-render.a`,
     `libtam-portal.a`).

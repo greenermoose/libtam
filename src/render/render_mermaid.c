@@ -1,6 +1,8 @@
 #include "render_internal.h"
 
 #include <ctype.h>
+#include <limits.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,8 +40,16 @@ struct mgraph {
     struct medge *edges;
     size_t n_edges;
     size_t cap_edges;
+    tam_map_t *ids;     /* node id -> index + 1, so lookups stay O(1) (B4) */
+    /* Nodes and edges grouped by layer in input order, so drawing visits
+     * each once (B4): layer l holds by_layer[layer_first[l] ..
+     * layer_first[l + 1]) and edges leaving it edges_by_layer[edge_first[l]
+     * .. edge_first[l + 1]). */
+    int max_layer;
+    size_t *layer_first, *by_layer, *edge_first, *edges_by_layer;
     bool lr;
     bool reverse;
+    bool oom;
 };
 
 static void mgraph_free(struct mgraph *g)
@@ -52,26 +62,84 @@ static void mgraph_free(struct mgraph *g)
         free(g->edges[i].label);
     free(g->nodes);
     free(g->edges);
+    tam_map_free(g->ids);
+    free(g->layer_first);
+    free(g->by_layer);
+    free(g->edge_first);
+    free(g->edges_by_layer);
+}
+
+/* Counting sort of `n` items by `key`, keeping input order within a key. */
+static void bucket(size_t *first, size_t *out, size_t nkeys, size_t n,
+                   const struct mgraph *g, bool edges)
+{
+    for (size_t k = 0; k <= nkeys; k++)
+        first[k] = 0;
+    for (size_t i = 0; i < n; i++) {
+        size_t key = (size_t)(edges ? g->nodes[g->edges[i].from].layer : g->nodes[i].layer);
+        first[key + 1]++;
+    }
+    for (size_t k = 0; k < nkeys; k++)
+        first[k + 1] += first[k];
+    size_t *fill = first; /* advanced while placing, then restored */
+    for (size_t i = 0; i < n; i++) {
+        size_t key = (size_t)(edges ? g->nodes[g->edges[i].from].layer : g->nodes[i].layer);
+        out[fill[key]++] = i;
+    }
+    for (size_t k = nkeys; k > 0; k--)
+        first[k] = first[k - 1];
+    first[0] = 0;
+}
+
+static bool mlayers_build(struct mgraph *g)
+{
+    int max_layer = 0;
+    for (size_t i = 0; i < g->n_nodes; i++) {
+        if (g->nodes[i].layer > max_layer)
+            max_layer = g->nodes[i].layer;
+    }
+    size_t nkeys = (size_t)max_layer + 1;
+    g->max_layer = max_layer;
+    g->layer_first = tam_reallocarray(NULL, nkeys + 1, sizeof(size_t));
+    g->edge_first = tam_reallocarray(NULL, nkeys + 1, sizeof(size_t));
+    g->by_layer = tam_reallocarray(NULL, g->n_nodes ? g->n_nodes : 1, sizeof(size_t));
+    g->edges_by_layer = tam_reallocarray(NULL, g->n_edges ? g->n_edges : 1, sizeof(size_t));
+    if (!g->layer_first || !g->edge_first || !g->by_layer || !g->edges_by_layer)
+        return false;
+    bucket(g->layer_first, g->by_layer, nkeys, g->n_nodes, g, false);
+    bucket(g->edge_first, g->edges_by_layer, nkeys, g->n_edges, g, true);
+    return true;
 }
 
 static int mgraph_find_or_add(struct mgraph *g, const char *id,
                               const char *label, enum node_shape shape)
 {
-    for (size_t i = 0; i < g->n_nodes; i++) {
-        if (strcmp(g->nodes[i].id, id) == 0) {
-            if (label && *label) {
-                free(g->nodes[i].label);
-                g->nodes[i].label = strdup(label);
-                g->nodes[i].shape = shape;
+    void *found = NULL;
+    if (g->ids && tam_map_get_cstr(g->ids, id, &found)) {
+        size_t i = (size_t)(uintptr_t)found - 1;
+        if (label && *label) {
+            char *copy = strdup(label);
+            if (!copy) {
+                g->oom = true;
+                return (int)i;
             }
-            return (int)i;
+            free(g->nodes[i].label);
+            g->nodes[i].label = copy;
+            g->nodes[i].shape = shape;
         }
+        return (int)i;
+    }
+    if (g->n_nodes >= INT_MAX - 1 || (!g->ids && !(g->ids = tam_map_new(0)))) {
+        g->oom = true;
+        return -1;
     }
     if (g->n_nodes == g->cap_nodes) {
         size_t ncap = g->cap_nodes ? g->cap_nodes * 2 : 16;
-        struct mnode *grown = realloc(g->nodes, ncap * sizeof(*grown));
-        if (!grown)
+        struct mnode *grown = tam_reallocarray(g->nodes, ncap, sizeof(*grown));
+        if (!grown) {
+            g->oom = true;
             return -1;
+        }
         g->nodes = grown;
         g->cap_nodes = ncap;
     }
@@ -81,8 +149,13 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
         .label = strdup(label && *label ? label : id),
         .shape = shape
     };
-    if (!n->id || !n->label)
+    if (!n->id || !n->label ||
+        tam_map_put_cstr(g->ids, id, (void *)(uintptr_t)(g->n_nodes + 1), NULL) < 0) {
+        free(n->id);
+        free(n->label);
+        g->oom = true;
         return -1;
+    }
     return (int)(g->n_nodes++);
 }
 
@@ -93,9 +166,11 @@ static bool mgraph_add_edge(struct mgraph *g, int from, int to,
         return false;
     if (g->n_edges == g->cap_edges) {
         size_t ncap = g->cap_edges ? g->cap_edges * 2 : 16;
-        struct medge *grown = realloc(g->edges, ncap * sizeof(*grown));
-        if (!grown)
+        struct medge *grown = tam_reallocarray(g->edges, ncap, sizeof(*grown));
+        if (!grown) {
+            g->oom = true;
             return false;
+        }
         g->edges = grown;
         g->cap_edges = ncap;
     }
@@ -281,76 +356,100 @@ static const char *parse_edge_op(const char *p, const char *end,
     return p;
 }
 
-static void dfs_classify(const struct mgraph *g, int u,
-                         unsigned char *state, bool *is_back)
+/* Longest-path layers in O(nodes + edges) and bounded stack (B4, B5):
+ * an iterative depth-first search, visiting roots and each node's edges in
+ * input order, marks back edges; the remaining edges form a DAG, which is
+ * relaxed once in reverse finishing order. Returns false when memory runs
+ * out. */
+static bool assign_layers(struct mgraph *g)
 {
-    state[u] = 1;
-    for (size_t e = 0; e < g->n_edges; e++) {
-        if (g->edges[e].from != u)
-            continue;
-        int v = g->edges[e].to;
-        if (u == v || state[v] == 1)
-            is_back[e] = true;
-        else if (state[v] == 0)
-            dfs_classify(g, v, state, is_back);
-    }
-    state[u] = 2;
-}
+    size_t n = g->n_nodes, m = g->n_edges;
+    if (n == 0)
+        return true;
+    size_t *first = calloc(n + 1, sizeof(*first)); /* edges leaving u: by_from[first[u]..first[u+1]) */
+    size_t *by_from = tam_reallocarray(NULL, m ? m : 1, sizeof(*by_from));
+    size_t *next = tam_reallocarray(NULL, n, sizeof(*next)); /* DFS: next edge slot per node */
+    size_t *stack = tam_reallocarray(NULL, n, sizeof(*stack));
+    size_t *order = tam_reallocarray(NULL, n, sizeof(*order)); /* finishing order */
+    unsigned char *state = calloc(n, 1);
+    bool *is_back = calloc(m ? m : 1, sizeof(*is_back));
+    bool ok = first && by_from && next && stack && order && state && is_back;
+    if (ok) {
+        for (size_t e = 0; e < m; e++)
+            first[g->edges[e].from + 1]++;
+        for (size_t u = 0; u < n; u++)
+            first[u + 1] += first[u];
+        for (size_t u = 0; u < n; u++)
+            next[u] = first[u];
+        for (size_t e = 0; e < m; e++)
+            by_from[next[g->edges[e].from]++] = e;
 
-static void assign_layers(struct mgraph *g)
-{
-    if (g->n_nodes == 0)
-        return;
-
-    size_t *indeg = calloc(g->n_nodes, sizeof(*indeg));
-    unsigned char *state = calloc(g->n_nodes, sizeof(*state));
-    bool *is_back = calloc(g->n_edges ? g->n_edges : 1, sizeof(*is_back));
-    if (indeg && state && is_back) {
-        for (size_t e = 0; e < g->n_edges; e++)
-            indeg[g->edges[e].to]++;
-        for (size_t i = 0; i < g->n_nodes; i++) {
-            if (indeg[i] == 0 && state[i] == 0)
-                dfs_classify(g, (int)i, state, is_back);
-        }
-        for (size_t i = 0; i < g->n_nodes; i++) {
-            if (state[i] == 0)
-                dfs_classify(g, (int)i, state, is_back);
-        }
-    }
-
-    // Longest-path relaxation over the acyclic forward edges.
-    for (size_t iter = 0; iter < g->n_nodes; iter++) {
-        bool changed = false;
-        for (size_t e = 0; e < g->n_edges; e++) {
-            if (is_back && is_back[e])
-                continue;
-            int u = g->edges[e].from;
-            int v = g->edges[e].to;
-            if (u == v)
-                continue;
-            if (g->nodes[v].layer <= g->nodes[u].layer &&
-                g->nodes[u].layer + 1 < (int)g->n_nodes) {
-                g->nodes[v].layer = g->nodes[u].layer + 1;
-                changed = true;
+        /* state 3 marks "has an incoming edge" until the search starts. */
+        for (size_t e = 0; e < m; e++)
+            state[g->edges[e].to] = 3;
+        size_t done = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (size_t root = 0; root < n; root++) {
+                /* Roots first: nodes nothing points at, then the rest. */
+                if (state[root] == 1 || state[root] == 2 ||
+                    (pass == 0 && state[root] == 3))
+                    continue;
+                size_t sp = 0;
+                stack[sp++] = root;
+                state[root] = 1;
+                next[root] = first[root];
+                while (sp > 0) {
+                    size_t u = stack[sp - 1];
+                    if (next[u] == first[u + 1]) {
+                        state[u] = 2;
+                        order[done++] = u;
+                        sp--;
+                        continue;
+                    }
+                    size_t e = by_from[next[u]++];
+                    size_t v = (size_t)g->edges[e].to;
+                    if (u == v || state[v] == 1) {
+                        is_back[e] = true;
+                    } else if (state[v] == 0 || state[v] == 3) {
+                        state[v] = 1;
+                        next[v] = first[v];
+                        stack[sp++] = v;
+                    }
+                }
             }
         }
-        if (!changed)
-            break;
+        for (size_t k = n; k-- > 0;) {
+            size_t u = order[k];
+            for (size_t x = first[u]; x < first[u + 1]; x++) {
+                size_t e = by_from[x];
+                if (is_back[e])
+                    continue;
+                size_t v = (size_t)g->edges[e].to;
+                if (g->nodes[v].layer <= g->nodes[u].layer)
+                    g->nodes[v].layer = g->nodes[u].layer + 1;
+            }
+        }
     }
-
-    free(indeg);
+    free(first);
+    free(by_from);
+    free(next);
+    free(stack);
+    free(order);
     free(state);
     free(is_back);
+    if (!ok)
+        return false;
 
     if (g->reverse) {
         int max_l = 0;
-        for (size_t i = 0; i < g->n_nodes; i++) {
+        for (size_t i = 0; i < n; i++) {
             if (g->nodes[i].layer > max_l)
                 max_l = g->nodes[i].layer;
         }
-        for (size_t i = 0; i < g->n_nodes; i++)
+        for (size_t i = 0; i < n; i++)
             g->nodes[i].layer = max_l - g->nodes[i].layer;
     }
+    return true;
 }
 
 static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int row,
@@ -413,43 +512,31 @@ static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int ro
 static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                       const struct tam_render_box *box)
 {
-    int max_layer = 0;
+    int max_layer = g->max_layer;
     for (size_t i = 0; i < g->n_nodes; i++) {
         int lw = tam__render_str_width(g->nodes[i].label, strlen(g->nodes[i].label));
         g->nodes[i].box_w = lw + 4;
-        if (g->nodes[i].layer > max_layer)
-            max_layer = g->nodes[i].layer;
     }
 
     for (int l = 0; l <= max_layer; l++) {
-        size_t count = 0;
-        for (size_t i = 0; i < g->n_nodes; i++) {
-            if (g->nodes[i].layer == l)
-                count++;
-        }
-        if (count == 0)
+        size_t lo = g->layer_first[l], hi = g->layer_first[l + 1];
+        if (lo == hi)
             continue;
 
         // Pack nodes in this layer into rows fitting within width.
-        size_t idx = 0;
-        while (idx < g->n_nodes) {
-            while (idx < g->n_nodes && g->nodes[idx].layer != l)
-                idx++;
-            if (idx >= g->n_nodes)
-                break;
-
+        size_t idx = lo;
+        while (idx < hi) {
             size_t row_nodes[64];
             size_t rcount = 0;
             int used_w = 0;
-            while (idx < g->n_nodes && rcount < 64) {
-                if (g->nodes[idx].layer == l) {
-                    int w = g->nodes[idx].box_w;
-                    int add = rcount > 0 ? w + 2 : w;
-                    if (rcount > 0 && used_w + add > width)
-                        break;
-                    row_nodes[rcount++] = idx;
-                    used_w += add;
-                }
+            while (idx < hi && rcount < 64) {
+                size_t node = g->by_layer[idx];
+                int w = g->nodes[node].box_w;
+                int add = rcount > 0 ? w + 2 : w;
+                if (rcount > 0 && used_w + add > width)
+                    break;
+                row_nodes[rcount++] = node;
+                used_w += add;
                 idx++;
             }
 
@@ -464,16 +551,11 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
         }
 
         // Render outgoing edges from this layer.
-        size_t out_from_layer = 0;
-        for (size_t e = 0; e < g->n_edges; e++) {
-            if (g->nodes[g->edges[e].from].layer == l)
-                out_from_layer++;
-        }
-        for (size_t e = 0; e < g->n_edges; e++) {
-            int u = g->edges[e].from;
+        size_t elo = g->edge_first[l], ehi = g->edge_first[l + 1];
+        size_t out_from_layer = ehi - elo;
+        for (size_t x = elo; x < ehi; x++) {
+            size_t e = g->edges_by_layer[x];
             int v = g->edges[e].to;
-            if (g->nodes[u].layer != l)
-                continue;
             tam__rbuf_puts(b, "  ");
             size_t vs = b->len;
             tam__rbuf_puts(b, box->v);
@@ -510,12 +592,14 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
 static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
                           const struct tam_render_box *box)
 {
-    int max_layer = 0;
+    int max_layer = g->max_layer;
     for (size_t i = 0; i < g->n_nodes; i++) {
         int lw = tam__render_str_width(g->nodes[i].label, strlen(g->nodes[i].label));
         g->nodes[i].box_w = lw + 4;
-        if (g->nodes[i].layer > max_layer)
-            max_layer = g->nodes[i].layer;
+    }
+    /* Each layer is at least one cell wide, so only a narrow graph fits. */
+    if (max_layer >= width) {
+        return false;
     }
 
     int *layer_w = calloc((size_t)(max_layer + 1), sizeof(*layer_w));
@@ -551,17 +635,9 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
     for (int row_idx = 0; row_idx < max_rows; row_idx++) {
         for (int sub = 0; sub < 3; sub++) {
             for (int l = 0; l <= max_layer; l++) {
-                int seen = 0;
-                const struct mnode *found = NULL;
-                for (size_t i = 0; i < g->n_nodes; i++) {
-                    if (g->nodes[i].layer == l) {
-                        if (seen == row_idx) {
-                            found = &g->nodes[i];
-                            break;
-                        }
-                        seen++;
-                    }
-                }
+                size_t at = g->layer_first[l] + (size_t)row_idx;
+                const struct mnode *found = at < g->layer_first[l + 1]
+                                                ? &g->nodes[g->by_layer[at]] : NULL;
                 if (found) {
                     draw_box_row(b, found, sub, box);
                     tam__rbuf_repeat(b, " ", layer_w[l] - found->box_w);
@@ -888,7 +964,11 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
         return;
     }
 
-    assign_layers(&g);
+    if (!assign_layers(&g) || g.oom || !mlayers_build(&g)) {
+        b->oom = true;
+        mgraph_free(&g);
+        return;
+    }
     if (!g.lr || !try_render_lr(b, &g, width, box))
         render_td(b, &g, width, box);
 

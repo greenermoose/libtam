@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.20.2` (branch `dev`)
-- **Progress:** 6 of 8 phases done; PH07 in progress (`0.20.2` done, `0.20.3` next)
+- **Current version:** `0.20.3` (branch `dev`)
+- **Progress:** 6 of 8 phases done; PH07 in progress (`0.20.3` done, `0.20.4` next)
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -22,7 +22,7 @@ Linux.
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Done (2026-11-29) |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Done (2026-11-29) |
-| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.20.2` done) |
+| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.20.3` done) |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
 ## Decided
@@ -127,7 +127,8 @@ Linux.
 | **0.20.0** | API audit (error-convention outliers, `tam_fs` errno fixes, `tam_monotonic_*` moved to `tam_time.h`), 4-distro verification (Arch, Void glibc/musl, Alpine), `gcov` coverage target and error-path tests, `-std=c17` decision | Done (2026-11-29) |
 | **0.20.1** | Review R3 fixes: child stdio with closed fds 0-2 (B2), children reaped elsewhere (B3), shared exec plumbing, one monotonic clock, `tam_json` and `tam_loop` deduplication | Done (2026-11-29) |
 | **0.20.2** | Exec output capture starts at 4 KiB, making the OOM harness count deterministic | Done (2026-11-29) |
-| **0.20.3** | `man3` reference pages and examples for all public modules and archives | Planned |
+| **0.20.3** | Review R4 renderer fixes: bounded nesting (B5), linear-time HTML, Markdown and Mermaid (B4), HTML tables (B6), renderer fuzz targets | Done (2026-11-29) |
+| **0.20.4** | `man3` reference pages and examples for all public modules and archives | Planned |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 
 ### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)

@@ -583,6 +583,50 @@ void tam__rbuf_wrap(struct tam_render_buf *b, const char *text, int width,
     tam__rbuf_wrap_styled(b, &tmp, width, first_prefix, cont_prefix, TAM_RENDER_STYLE_NONE);
 }
 
+/* Grow `*arr` (of `*cap` elements) to hold at least `need`. */
+static bool grow_array(void **arr, size_t *cap, size_t need, size_t elem)
+{
+    if (need <= *cap)
+        return true;
+    size_t next = *cap ? *cap : 4;
+    while (next < need) {
+        if (tam_chk_mul_size(next, 2, &next))
+            return false;
+    }
+    void *grown = tam_reallocarray(*arr, next, elem);
+    if (!grown)
+        return false;
+    *arr = grown;
+    *cap = next;
+    return true;
+}
+
+struct tam__rtable_row *tam__rtable_add_row(struct tam__rtable *t)
+{
+    void *rows = t->rows;
+    if (!grow_array(&rows, &t->cap_rows, t->nrows + 1, sizeof(*t->rows)))
+        return NULL;
+    t->rows = rows;
+    t->rows[t->nrows] = (struct tam__rtable_row){0};
+    return &t->rows[t->nrows++];
+}
+
+bool tam__rtable_add_cell(struct tam__rtable *t, struct tam_render_buf *cell)
+{
+    struct tam__rtable_row *row = t->nrows ? &t->rows[t->nrows - 1] : tam__rtable_add_row(t);
+    void *cells = row ? row->cells : NULL;
+    if (!row || !grow_array(&cells, &row->cap, row->ncols + 1, sizeof(*row->cells))) {
+        tam_render_buf_free(cell);
+        return false;
+    }
+    row->cells = cells;
+    row->cells[row->ncols++] = *cell;
+    *cell = (struct tam_render_buf){0};
+    if (row->ncols > t->max_cols)
+        t->max_cols = row->ncols;
+    return true;
+}
+
 void tam__rtable_free(struct tam__rtable *t)
 {
     for (size_t r = 0; r < t->nrows; r++) {

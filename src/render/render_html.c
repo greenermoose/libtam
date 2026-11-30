@@ -184,6 +184,48 @@ static void flush_istyles_for(struct html_istyle *stack, int *depth,
     *depth = keep;
 }
 
+/* As in HTML, '<' opens markup only before a letter, '/', '!' or '?';
+ * otherwise it is text ("a < b"). */
+static bool tag_start(const char *src, size_t i, size_t len)
+{
+    if (i + 1 >= len)
+        return false;
+    unsigned char c = (unsigned char)src[i + 1];
+    return isalpha(c) || c == '/' || c == '!' || c == '?';
+}
+
+/* Store the open cell, trimmed, in the table's last row (B6). */
+static void end_cell(struct tam__rtable *table, struct tam_render_buf *cell_buf,
+                     struct html_istyle *istyle, int *istyle_depth)
+{
+    flush_istyles_for(istyle, istyle_depth, cell_buf);
+    const char *cs = cell_buf->data ? cell_buf->data : "";
+    size_t cstart = 0;
+    size_t cl = cell_buf->len;
+    while (cl > 0 && isspace((unsigned char)cs[cstart])) {
+        cstart++;
+        cl--;
+    }
+    while (cl > 0 && isspace((unsigned char)cs[cstart + cl - 1]))
+        cl--;
+    struct tam_render_buf trimmed;
+    tam_render_buf_init(&trimmed);
+    if (cl > 0) {
+        tam__rbuf_putn(&trimmed, cs + cstart, cl);
+        tam__rbuf_copy_spans(&trimmed, 0, cell_buf, cstart, cl);
+        tam__rbuf_copy_links(&trimmed, 0, cell_buf, cstart, cl, NULL, NULL);
+    }
+    (void)tam__rtable_add_cell(table, &trimmed);
+}
+
+static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
+                      int width, bool ascii)
+{
+    tam__rbuf_blank_line(b);
+    tam__render_table(b, table, width, ascii);
+    tam__rtable_free(table);
+}
+
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                  int width, bool ascii)
 {
@@ -223,8 +265,14 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
     struct html_istyle istyle[16];
     int istyle_depth = 0;
 
+    /* Tag scanning stays linear (B4): after one quoted scan runs off the
+     * end, quotes are no longer trusted and a tag ends at the next '>';
+     * once no '>' remains, every later '<' is text. */
+    bool loose = false;
+    bool no_gt = false;
+
     for (size_t i = 0; i < len;) {
-        if (src[i] == '<') {
+        if (src[i] == '<' && tag_start(src, i, len)) {
             if (i + 3 < len && memcmp(src + i, "<!--", 4) == 0) {
                 size_t cend = i + 4;
                 while (cend + 2 < len && memcmp(src + cend, "-->", 3) != 0)
@@ -232,18 +280,27 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                 i = (cend + 2 < len) ? cend + 3 : len;
                 continue;
             }
-            size_t j = i + 1;
-            char quote = 0;
-            while (j < len) {
-                if (quote) {
-                    if (src[j] == quote)
-                        quote = 0;
-                } else if (src[j] == '"' || src[j] == '\'') {
-                    quote = src[j];
-                } else if (src[j] == '>') {
-                    break;
+            size_t j = len;
+            if (!loose && !no_gt) {
+                char quote = 0;
+                for (j = i + 1; j < len; j++) {
+                    if (quote) {
+                        if (src[j] == quote)
+                            quote = 0;
+                    } else if (src[j] == '"' || src[j] == '\'') {
+                        quote = src[j];
+                    } else if (src[j] == '>') {
+                        break;
+                    }
                 }
-                j++;
+                loose = j >= len;
+            }
+            if (loose && !no_gt && j >= len) {
+                const char *gt = memchr(src + i + 1, '>', len - i - 1);
+                if (gt)
+                    j = (size_t)(gt - src);
+                else
+                    no_gt = true;
             }
             if (j >= len) {
                 tam__rbuf_putc(&text, src[i++]);
@@ -497,60 +554,41 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                     }
                 }
             } else if (tag_eq(name, "table")) {
+                /* A cell, row or table end tag may be left out; the next
+                 * cell, row or table, or the end, closes it (B6). */
+                if (in_cell) {
+                    end_cell(&table, &cell_buf, istyle, &istyle_depth);
+                    in_cell = false;
+                }
+                if (in_table) {
+                    /* A nested table: the outer table so far is shown first. */
+                    end_table(b, &table, width, ascii);
+                    in_table = false;
+                }
                 if (!closing) {
                     in_table = true;
                     table = (struct tam__rtable){0};
-                } else if (in_table) {
-                    in_table = false;
-                    tam__rbuf_blank_line(b);
-                    tam__render_table(b, &table, width, ascii);
-                    tam__rtable_free(&table);
                 }
             } else if (tag_eq(name, "tr") && in_table) {
-                if (!closing) {
-                    struct tam__rtable_row *rows = realloc(
-                        table.rows, (table.nrows + 1) * sizeof(*rows));
-                    if (rows) {
-                        table.rows = rows;
-                        table.rows[table.nrows++] = (struct tam__rtable_row){0};
-                    }
+                if (in_cell) {
+                    end_cell(&table, &cell_buf, istyle, &istyle_depth);
+                    in_cell = false;
                 }
+                if (!closing)
+                    (void)tam__rtable_add_row(&table);
             } else if ((tag_eq(name, "th") || tag_eq(name, "td")) && in_table) {
                 if (!closing) {
+                    if (in_cell)
+                        end_cell(&table, &cell_buf, istyle, &istyle_depth);
+                    if (table.nrows == 0)
+                        (void)tam__rtable_add_row(&table);
                     in_cell = true;
                     tam_render_buf_clear(&cell_buf);
                     if (tag_eq(name, "th") && table.nrows == 1)
                         table.has_header = true;
                 } else if (in_cell) {
-                    flush_istyles_for(istyle, &istyle_depth, &cell_buf);
+                    end_cell(&table, &cell_buf, istyle, &istyle_depth);
                     in_cell = false;
-                    if (table.nrows > 0) {
-                        struct tam__rtable_row *row = &table.rows[table.nrows - 1];
-                        struct tam_render_buf *cells = realloc(
-                            row->cells, (row->ncols + 1) * sizeof(*cells));
-                        if (cells) {
-                            row->cells = cells;
-                            const char *cs = cell_buf.data ? cell_buf.data : "";
-                            size_t cstart = 0;
-                            size_t cl = cell_buf.len;
-                            while (cl > 0 && isspace((unsigned char)cs[cstart])) {
-                                cstart++;
-                                cl--;
-                            }
-                            while (cl > 0 && isspace((unsigned char)cs[cstart + cl - 1]))
-                                cl--;
-                            struct tam_render_buf trimmed;
-                            tam_render_buf_init(&trimmed);
-                            if (cl > 0) {
-                                tam__rbuf_putn(&trimmed, cs + cstart, cl);
-                                tam__rbuf_copy_spans(&trimmed, 0, &cell_buf, cstart, cl);
-                                tam__rbuf_copy_links(&trimmed, 0, &cell_buf, cstart, cl, NULL, NULL);
-                            }
-                            row->cells[row->ncols++] = trimmed;
-                            if (row->ncols > table.max_cols)
-                                table.max_cols = row->ncols;
-                        }
-                    }
                 }
             }
             continue;
@@ -583,11 +621,10 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
         tam__rbuf_blank_line(b);
         tam__rbuf_wrap_styled(b, &text, width, "", "", TAM_RENDER_STYLE_NONE);
     }
-    if (in_table) {
-        tam__rbuf_blank_line(b);
-        tam__render_table(b, &table, width, ascii);
-        tam__rtable_free(&table);
-    }
+    if (in_cell)
+        end_cell(&table, &cell_buf, istyle, &istyle_depth);
+    if (in_table)
+        end_table(b, &table, width, ascii);
 
     tam_render_buf_free(&cell_buf);
     tam_render_buf_free(&heading_id);

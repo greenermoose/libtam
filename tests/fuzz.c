@@ -5,10 +5,15 @@
  * a bounded number of rounds with a fixed seed.
  *
  * Single-file mode (for manual AFL++ runs):
- *   ./build/test_fuzz --target=ini|rec|key|b64|parse|uni|json|time <input-file>
+ *   ./build/test_fuzz --target=ini|rec|key|b64|parse|uni|json|time|md|html|mmd <input-file>
+ *
+ * The md, html and mmd targets render a document with libtam-render.a and
+ * lay every row out, checking that spans and links stay inside the text and
+ * that no document byte reaches the terminal as a control character.
  */
 #include "tam.h"
 #include "tam_key.h"
+#include "tam_render.h"
 #include "tam_uni.h"
 #include <assert.h>
 #include <dirent.h>
@@ -17,6 +22,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #define DEFAULT_SEED   0x7a31f00d20261128ULL
 #define DEFAULT_ROUNDS 2000
@@ -279,6 +286,66 @@ static void fuzz_time(const uint8_t *data, size_t len) {
     }
 }
 
+/* Lay `b` out at `width` with its styles and links, through a memfd. */
+static void check_rendered(const struct tam_render_buf *b, int width) {
+    for (size_t i = 0; i < b->styles.count; i++) {
+        const struct tam_render_span *sp = &b->styles.spans[i];
+        assert(sp->start >= 0 && sp->start <= sp->end && (size_t)sp->end <= b->len);
+    }
+    for (size_t i = 0; i < b->links.span_count; i++) {
+        const struct tam_render_link_span *ls = &b->links.spans[i];
+        assert(ls->start >= 0 && ls->start <= ls->end && (size_t)ls->end <= b->len);
+        assert(ls->link_index < b->links.count);
+    }
+    int fd = memfd_create("fuzz-render", MFD_CLOEXEC);
+    assert(fd >= 0);
+    assert(b->len == 0 || write(fd, b->data, b->len) == (ssize_t)b->len);
+    assert(lseek(fd, 0, SEEK_SET) == 0);
+    struct tam_source src;
+    assert(tam_source_open(&src, fd) == 0);
+    struct tam_render_row_style rs = {
+        .doc_spans = b->styles.spans, .doc_count = b->styles.count,
+        .links = &b->links, .focused_link = b->links.span_count ? 0 : -1,
+        .osc8 = true,
+    };
+    char *row = malloc(tam_render_row_styled_capacity(width));
+    assert(row != NULL);
+    struct tam_position at = {0}, next;
+    for (int n = 0; n < 4096; n++) {
+        if (tam_render_row_styled(&src, at, width, 0, false, &rs, row, &next) != TAM_RENDER_ROW)
+            break;
+        /* ESC appears only as the renderer's own SGR or OSC 8 sequence. */
+        for (const unsigned char *c = (const unsigned char *)row; *c; c++) {
+            assert(*c >= 0x20 || *c == 0x1b);
+            if (*c == 0x1b) assert(c[1] == '[' || c[1] == ']' || c[1] == '\\');
+        }
+        at = next;
+    }
+    free(row);
+    tam_source_close(&src);
+    close(fd);
+}
+
+static void fuzz_render(const uint8_t *data, size_t len, int fmt) {
+    int width = 20 + (int)(len % 61);
+    bool ascii = (len & 1) != 0;
+    struct tam_render_buf b;
+    tam_render_buf_init(&b);
+    if (fmt == 0)
+        tam_render_markdown(&b, (const char *)data, len, width, ascii);
+    else if (fmt == 1)
+        tam_render_html(&b, (const char *)data, len, width, ascii);
+    else
+        tam_render_mermaid(&b, (const char *)data, len, width, ascii);
+    if (!b.oom)
+        check_rendered(&b, width);
+    tam_render_buf_free(&b);
+}
+
+static void fuzz_md(const uint8_t *data, size_t len) { fuzz_render(data, len, 0); }
+static void fuzz_html(const uint8_t *data, size_t len) { fuzz_render(data, len, 1); }
+static void fuzz_mmd(const uint8_t *data, size_t len) { fuzz_render(data, len, 2); }
+
 typedef void (*target_fn)(const uint8_t *data, size_t len);
 
 /* --- Corpus & Mutation -------------------------------------------------- */
@@ -408,6 +475,9 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "uni") == 0) fuzz_uni((const uint8_t *)buf, len);
         else if (strcmp(t, "json") == 0) fuzz_json((const uint8_t *)buf, len);
         else if (strcmp(t, "time") == 0) fuzz_time((const uint8_t *)buf, len);
+        else if (strcmp(t, "md") == 0) fuzz_md((const uint8_t *)buf, len);
+        else if (strcmp(t, "html") == 0) fuzz_html((const uint8_t *)buf, len);
+        else if (strcmp(t, "mmd") == 0) fuzz_mmd((const uint8_t *)buf, len);
         else {
             fprintf(stderr, "fuzz: unknown target %s\n", t);
             free(buf);
@@ -426,7 +496,10 @@ int main(int argc, char **argv) {
     run_target("uni", fuzz_uni, rounds);
     run_target("json", fuzz_json, rounds);
     run_target("time", fuzz_time, rounds);
-    printf("fuzz: passed (%zu rounds x 8 targets, seed=0x%llx)\n",
+    run_target("md", fuzz_md, rounds);
+    run_target("html", fuzz_html, rounds);
+    run_target("mmd", fuzz_mmd, rounds);
+    printf("fuzz: passed (%zu rounds x 11 targets, seed=0x%llx)\n",
            rounds, (unsigned long long)DEFAULT_SEED);
     return 0;
 }

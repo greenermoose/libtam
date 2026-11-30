@@ -1,9 +1,9 @@
 # B6: a nested HTML table leaks and drops the outer table
 
-- **Status:** Confirmed
+- **Status:** Fix available
 - **Severity:** low
 - **Affected versions:** up to 0.20.2 (libtam-render.a)
-- **Fixed in:**
+- **Fixed in:** 0.20.3
 - **Reported:** 2026-11-29, Claude Opus 5.5
 - **Found by:** R4
 
@@ -33,6 +33,10 @@ in_table is already true.
 
 ## Fix and verification
 
-Not yet fixed. Plan: flush or free the open table first, and close an
-open cell on a new `<td>`, `<th>` or `<tr>`, and on `</tr>` or
-`</table>`. A LeakSanitizer test with both inputs.
+Fixed in 0.20.3. A `<table>` inside an open table first shows the outer
+table so far; a new `<td>`, `<th>` or `<tr>`, a `</tr>` or `</table>`,
+or the end of input closes an open cell; a cell before any `<tr>` opens
+a row. Rows and cells grow geometrically (tam__rtable_add_row and
+tam__rtable_add_cell). Regression test: test_html_table_structure in
+tests/test_render.c, under LeakSanitizer; the tables seed in
+tests/fuzz-corpus/html covers both inputs.

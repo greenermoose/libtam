@@ -1,9 +1,9 @@
 # B5: nested Markdown links crash the renderer by stack overflow
 
-- **Status:** Confirmed
+- **Status:** Fix available
 - **Severity:** critical
 - **Affected versions:** up to 0.20.2 (libtam-render.a)
-- **Fixed in:**
+- **Fixed in:** 0.20.3
 - **Reported:** 2026-11-29, Claude Opus 5.5
 - **Found by:** R4
 
@@ -30,6 +30,10 @@ Unbounded recursion in src/render/render_md.c inline_md.
 
 ## Fix and verification
 
-Not yet fixed. Plan: carry a depth through inline_md and stop nesting
-past a small limit (for example 32); add a renderer target to
-tests/fuzz.c and a regression test at N = 200,000.
+Fixed in 0.20.3. inline_span carries a depth and renders spans nested
+deeper than MD_MAX_NEST (32) as plain text; the Mermaid depth-first
+search, which also recursed once per node, is iterative. 3,000,000
+nested links (15 MB) and a 1,000,000-node Mermaid chain render on a
+128 KiB stack. Regression test: test_deep_nesting in tests/test_render.c
+renders 100,000-deep links and emphasis and a 50,000-node chain on a
+256 KiB thread stack; on the old code it overflows the stack.

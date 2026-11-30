@@ -1,10 +1,10 @@
-# libtam sandbox: small play programs built from this checkout's libtam.
+# libtam playpen: small play programs built from this checkout's libtam.
 #
 #   make          build bin/keys, bin/pick, bin/lock and bin/check
 #   make clean    remove bin/
 #
 # Nothing is installed. The programs link the archives in ../build, so
-# they always show the libtam source in this tree. See README-sandbox.
+# they always show the libtam source in this tree. See README-playpen.
 
 CC ?= cc
 CFLAGS ?= -O1 -g

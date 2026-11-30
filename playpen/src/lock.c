@@ -13,7 +13,7 @@
 static void lock_path(char *out, size_t cap)
 {
     const char *dir = getenv("XDG_RUNTIME_DIR");
-    snprintf(out, cap, "%s/libtam-sandbox.lock", dir && dir[0] == '/' ? dir : "/tmp");
+    snprintf(out, cap, "%s/libtam-playpen.lock", dir && dir[0] == '/' ? dir : "/tmp");
 }
 
 int main(int argc, char **argv)

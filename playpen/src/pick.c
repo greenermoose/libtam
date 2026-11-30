@@ -18,7 +18,7 @@ static int usage(void)
 
 int main(int argc, char **argv)
 {
-    tam_portal_file_options_t o = {.title = "libtam sandbox: pick something"};
+    tam_portal_file_options_t o = {.title = "libtam playpen: pick something"};
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (strcmp(a, "--multiple") == 0) o.multiple = true;

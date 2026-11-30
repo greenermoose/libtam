@@ -1,4 +1,27 @@
-SANDBOX
+PLAYPEN
+
+This folder holds fun ways to test out and play with this repository's
+project by hand. Anyone visiting playpen/ should find things to run and
+try that show off and test the repository's capabilities, separate from
+automated tests (tests/) and developer helpers (tools/).
+
+
+WHAT GOES HERE
+
+  Interactive demos, runnable scripts, sample input files, throwaway
+  configs, and small compiled programs that let someone exercise the
+  project and see what it can do.
+
+  Where a demo is compiled, build the runnable binary into playpen/ (for
+  example via make or make playpen) and remove it in make clean. Track
+  only the source code in Git; list compiled binaries and other build
+  artifacts in .gitignore.
+
+  Nothing here is installed by make install, and make test does not rely
+  on it.
+
+
+IN THIS REPOSITORY
 
 A place to play with libtam by hand. Four small programs call libtam
 directly and show what it does, so you can try the changes in a release
@@ -10,7 +33,7 @@ them.
 
 BUILD
 
-    cd ~/Code/tamlinux/libtam/sandbox
+    cd ~/Code/tamlinux/libtam/playpen
     make
 
 make rebuilds libtam's archives first if its source changed.
@@ -105,7 +128,7 @@ THE WHOLE TEST SUITE
 It takes about 15 seconds and ends with the dependency checks.
 
 
-ADDING TO THE SANDBOX
+ADDING TO THE PLAYPEN
 
 One program per file in src/, one rule in the Makefile, and a few lines
 here saying what to try. Programs call libtam only through its public

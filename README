@@ -3,7 +3,7 @@ LIBTAM — THE TAMLINUX C FOUNDATION LIBRARY
 libtam is the official C foundation library for Tamlinux packages, core system
 daemons, hardware telemetry probes, and command-line utilities.
 
-Follows the tam-idol 1.5.0 standard.
+Follows the tam-idol 1.5.1 standard.
 
 
 VISION & ANTI-BLOAT PHILOSOPHY
@@ -327,8 +327,8 @@ WHERE THINGS ARE
   man/man3/            reference pages for the public modules and archives
   examples/            small runnable programs built by make examples
   tests/               test suites run by make test and display targets
-  sandbox/             play programs to try libtam by hand
-                       (README-sandbox; nothing is installed)
+  playpen/             play programs to try libtam by hand
+                       (README-playpen; nothing is installed)
   docs/                display.md (experimental console display control)
   arch/                architecture notes (README-arch)
   bugs/                defect records (B1, B2, ...)

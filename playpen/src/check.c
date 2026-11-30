@@ -116,7 +116,7 @@ static int walk_cb(const tam_walk_entry_t *e, void *user)
 static int do_walk(void)
 {
     const char *tmp = getenv("TMPDIR");
-    snprintf(walk_dir, sizeof walk_dir, "%s/libtam-sandbox-walk-XXXXXX",
+    snprintf(walk_dir, sizeof walk_dir, "%s/libtam-playpen-walk-XXXXXX",
              tmp && tmp[0] == '/' ? tmp : "/tmp");
     if (!mkdtemp(walk_dir)) {
         perror("check walk");

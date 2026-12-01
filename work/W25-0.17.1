@@ -50,7 +50,7 @@ DONE
     - Verified: tools/gen-unicode --check (byte-for-byte match),
       make clean all test (Arch glibc, ASan/UBSan, -D_FORTIFY_SOURCE=3,
       -Wframe-larger-than=4096, C17+C23 headers, libc-only deps.sh),
-      ./build/test_uni /home/fred/Code/libgrapheme/data,
+      ./build/test_uni ~/Code/libgrapheme/data,
       make test-display test-session, make test-musl (Alpine 3.23.8,
       GCC 15.2.0, fortify-headers, UBSan), and make install to ~/.local.
   - Licensing and records:

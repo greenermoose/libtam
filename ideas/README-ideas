@@ -82,6 +82,10 @@ IN THIS REPOSITORY
         small-utility libraries: options, numbers
     glib.md
         GLib: data-type lessons and anti-bloat foil
+    gio.md
+        GIO: async completion, cancellable batches, and stale-write checks
+    gdbus.md
+        GDBus: service restarts, typed replies, and event-loop integration
     eina-ecore.md
         EFL Eina/Ecore: slices and idle-enterer loop
     libuv-libev.md

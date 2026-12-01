@@ -1,0 +1,31 @@
+W38 GIO AND GDBUS IDEAS
+
+Date: 2026-11-30
+AI harness: Codex 0.172.0
+AI model: gpt-6.2-sol
+Commits: This record's commit.
+
+GUIDANCE
+
+  Fred: "Add gio to the ideas/ folder for libtam. See if we can adopt any
+  good ideas from it."
+  Fred: "Add GDBus ot the ideas/ folder for libtam. See if we can learn
+  anything useful from it."
+
+DONE
+
+  - Compared upstream API documentation with libtam's public headers,
+    its portal helper, and tam-dock's StatusNotifier tray code.
+  - Added ideas/gio.md and ideas/gdbus.md and indexed both notes.
+  - Checked the index, local Markdown links, and whitespace.
+
+FAILED
+
+  - The upstream source tree could not be opened. The notes rely on
+    upstream API documentation for GIO and GDBus behavior.
+
+HANDOFF
+
+  - Keep these candidates in ideas/. A file-browser caller could try
+    cancellable directory batches. A tray prototype could check owner
+    changes and measure the effect of driving D-Bus from tam_loop.

@@ -79,3 +79,7 @@ session when OpenCode ran out of tokens: wrote the missing terminal
 example, fixed the system example and a man page, aged held key
 sequences in the fuzz target, installed the build and ran the consumer
 checks. [Record](work/W37-0.20.8).
+
+2026-11-30: Codex `0.172.0` (`gpt-6.2-sol`) reviewed GIO and GDBus against
+libtam's existing APIs and wrote the two ideas notes.
+[Record](work/W38-gio-gdbus-ideas).

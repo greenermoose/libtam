@@ -212,7 +212,7 @@ CAPABILITIES & MODULES
 
 Static libraries
 
-An optional experimental third archive, libtam-display.a, now provides bounded
+An optional experimental archive, libtam-display.a, now provides bounded
 DRM/KMS inspection, owned restoration and atomic transactions. It has no
 dependency on the core, portal, D-Bus or libdrm runtime. It uses installed
 libdrm UAPI headers at build time. See the display API <docs/display.md> for
@@ -221,11 +221,16 @@ libtam-display-session.a adapter uses libsystemd for session observation and
 seat validation, then existing permissions for direct device acquisition;
 neither dependency enters the core or portal archives.
 
-By default, libtam builds two static archives:
+By default, libtam builds four static archives:
 
 - libtam.a is the core. It needs only libc.
-- libtam-portal.a holds the desktop portal. It needs D-Bus, so it is separate:
-  a program that does not use the portal never links or loads D-Bus.
+- libtam-dbus.a integrates private session and system D-Bus connections
+  with tam_loop. Link with pkg-config libtam-dbus and include tam_dbus.h
+  for asynchronous calls, signal and owner watches, and object exports.
+  Calls take a deadline and an expected reply signature. Cancel and close
+  suppress callbacks. libdbus supplies the message and iterator types.
+- libtam-portal.a holds the desktop FileChooser portal and links libdbus.
+- libtam-render.a provides document rendering and links the libtam core.
 
 Programs link libtam statically, so each carries only the objects it uses (a
 few kilobytes) and is tied to the exact libtam it was built and tested with.
@@ -239,7 +244,7 @@ QUICKSTART
 
 Building & Testing
 
-    # Build libtam.a and libtam-portal.a
+    # Build the default archives
     make
 
     # Run the test suite under AddressSanitizer and UndefinedBehaviorSanitizer
@@ -260,7 +265,7 @@ Building & Testing
     sudo make install PREFIX=/usr/local
     sudo make uninstall PREFIX=/usr/local
 
-make install also writes pkg-config files, libtam.pc and libtam-portal.pc, in
+make install also writes pkg-config files for the archives in
 $(PREFIX)/lib/pkgconfig/. Programs that use libtam, such as tam, find it with
 pkg-config libtam; programs that use the portal, such as tamlinux-tools'
 tam-file-select, use pkg-config libtam-portal, which adds libtam and D-Bus.

@@ -1,0 +1,46 @@
+.TH TAM_DBUS 3 "libtam 0.21.0" "Tamlinux" "Library Functions Manual"
+.SH NAME
+tam_dbus_open, tam_dbus_call, tam_dbus_subscribe, tam_dbus_watch_name,
+tam_dbus_export, tam_dbus_cancel, tam_dbus_close \- drive libdbus on tam_loop
+.SH SYNOPSIS
+.nf
+.B #include <tam_dbus.h>
+.fi
+.PP
+Link with the flags printed by
+.BR "pkg-config --cflags --libs libtam-dbus" .
+.SH DESCRIPTION
+.B tam_dbus_open
+opens a private session or system bus connection on a caller-owned
+.BR tam_loop .
+Use the adapter and its callbacks only on the loop thread.
+.PP
+.B tam_dbus_call
+queues a method call with a timeout in milliseconds and an expected
+reply signature without tuple parentheses. It can also check the sender.
+Callbacks distinguish a valid reply, a remote error, a bad reply,
+a timeout, and a disconnected transport.
+.B tam_dbus_subscribe
+queues a match rule and filters matching signals locally.
+.B tam_dbus_watch_name
+reports the current unique owner of a name and subsequent changes.
+An empty owner name means the service is absent.
+.B tam_dbus_export
+dispatches incoming method calls at an object path.
+.PP
+Messages are borrowed for the duration of a callback. A method caller
+retains its outgoing reference. An exported handler hands the adapter
+ownership of the reply it returns.
+.B tam_dbus_cancel
+and
+.B tam_dbus_close
+suppress further callbacks and may be used during dispatch.
+Close the connection before freeing the loop.
+.SH RETURN VALUE
+Opening returns a connection or NULL with errno set.
+Starting an operation returns its nonzero ID or zero with errno set.
+An operation ID belongs to its connection and may be passed to
+.BR tam_dbus_cancel .
+.SH SEE ALSO
+.BR tam_loop (3),
+.BR libtam (3)

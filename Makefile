@@ -1,10 +1,11 @@
-# Default libtam build is three static libraries (display/session are optional):
+# Default libtam build is four static libraries (display/session are optional):
 #   libtam.a         the core; needs only libc
+#   libtam-dbus.a    asynchronous D-Bus on tam_loop (pkg-config dbus-1)
 #   libtam-portal.a  desktop portals; needs D-Bus (pkg-config dbus-1)
 #   libtam-render.a  document source, layout and Markdown/HTML/Mermaid
 #                    rendering; needs only libtam.a
 # Programs link them statically, so each carries only the objects it uses and
-# nothing that does not use the portal loads D-Bus.
+# only users of the D-Bus archives load D-Bus.
 
 DBUS_CFLAGS ?= $(shell pkg-config --cflags dbus-1)
 
@@ -77,9 +78,11 @@ OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
 SAN_OBJS = $(patsubst src/%.c,build/san/%.o,$(SRCS))
 CORE_LIB = build/libtam.a
 SAN_LIB = build/libtam-san.a
+DBUS_LIB = build/libtam-dbus.a
 PORTAL_LIB = build/libtam-portal.a
 TEST_BIN = build/test_tam
 FILES_TEST_BIN = build/test_tam_files
+DBUS_TEST_BIN = build/test_tam_dbus
 PORTAL_TEST_BIN = build/test_tam_portal
 CULTIVAR_TEST_BIN = build/test_tam_cultivar
 TERMINAL_TEST_BIN = build/test_tam_terminal
@@ -120,9 +123,11 @@ DISPLAY_LIB = build/libtam-display.a
 DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
+.PHONY: dbus install-dbus uninstall-dbus
 .PHONY: all core portal render display test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-man FORCE
 
-all: $(CORE_LIB) $(PORTAL_LIB) $(RENDER_LIB)
+all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
+dbus: $(DBUS_LIB)
 core: $(CORE_LIB)
 portal: $(PORTAL_LIB)
 render: $(RENDER_LIB)
@@ -182,6 +187,12 @@ build/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.flags | bui
 
 build/tam_uni.o: src/tam_uni_tables.h
 
+build/tam_dbus.o: src/tam_dbus.c include/tam_dbus.h include/tam_loop.h build/.flags | build
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -c $< -o $@
+
+$(DBUS_LIB): build/tam_dbus.o
+	$(AR) rcs $@ $^
+
 build/tam_portal.o: src/tam_portal.c include/tam.h include/tam_portal.h build/.flags | build
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -c $< -o $@
 
@@ -238,6 +249,10 @@ $(TEST_BIN): tests/test_tam.c include/tam.h $(CORE_LIB)
 
 $(FILES_TEST_BIN): tests/test_tam_files.c include/tam.h $(CORE_LIB)
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_tam_files.c $(CORE_LIB) -o $@
+
+$(DBUS_TEST_BIN): tests/test_tam_dbus.c src/tam_dbus.c include/tam_dbus.h $(CORE_LIB)
+	$(CC) $(CFLAGS) $(DBUS_CFLAGS) $(SAN_FLAGS) tests/test_tam_dbus.c src/tam_dbus.c \
+		$(CORE_LIB) -o $@ $(shell pkg-config --libs dbus-1)
 
 $(PORTAL_TEST_BIN): tests/test_tam_portal.c include/tam_portal.h $(PORTAL_LIB) $(CORE_LIB)
 	$(CC) $(CFLAGS) $(DBUS_CFLAGS) $(SAN_FLAGS) tests/test_tam_portal.c \
@@ -315,11 +330,12 @@ CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_T
                  $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
-test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) check-man
+test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man
 	./$(TEST_BIN)
 	./$(FILES_TEST_BIN)
 	./$(PORTAL_TEST_BIN)
 	sh tests/portal-bus.sh ./$(PORTAL_TEST_BIN)
+	sh tests/dbus-bus.sh ./$(DBUS_TEST_BIN)
 	./$(CULTIVAR_TEST_BIN)
 	./$(TERMINAL_TEST_BIN)
 	./$(PRIMITIVES_TEST_BIN)
@@ -517,7 +533,7 @@ clean:
 
 # libtam 0.3.0 and earlier installed a shared libtam.so; install removes it so
 # nothing links it by accident.
-install: install-core install-portal install-render install-man
+install: install-core install-portal install-dbus install-render install-man
 
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
@@ -547,6 +563,16 @@ install-portal: install-core $(PORTAL_LIB)
 		'Libs: -L$${libdir} -ltam-portal' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-portal.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam.pc $(DESTDIR)$(PKGCONFIGDIR)/libtam-portal.pc
 
+install-dbus: install-core $(DBUS_LIB)
+	install -m 644 include/tam_dbus.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(DBUS_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-dbus' \
+		'Description: D-Bus integration for tam_loop' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION), dbus-1' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-dbus' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-dbus.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-dbus.pc
+
 install-render: install-core $(RENDER_LIB)
 	install -m 644 include/tam_render.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(RENDER_LIB) $(DESTDIR)$(PREFIX)/lib/
@@ -573,7 +599,7 @@ install-display: install-core $(DISPLAY_LIB)
 		'Libs: -L$${libdir} -ltam-display' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-session uninstall-man
+uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-session uninstall-man
 
 uninstall-man:
 	rm -f $(foreach page,$(MAN3_PAGES),$(DESTDIR)$(MAN3DIR)/$(notdir $(page)))
@@ -594,6 +620,10 @@ uninstall-core:
 		$(DESTDIR)$(PREFIX)/lib/libtam.a
 	rm -f $(DESTDIR)$(PREFIX)/lib/libtam.so
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam.pc
+
+uninstall-dbus:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_dbus.h $(DESTDIR)$(PREFIX)/lib/libtam-dbus.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-dbus.pc
 
 uninstall-portal:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_portal.h $(DESTDIR)$(PREFIX)/lib/libtam-portal.a

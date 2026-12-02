@@ -133,6 +133,7 @@ Linux.
 | **0.20.6** | Review R4 `tam_key` fixes: Ctrl with `\ ] ^ _`, partial escape sequences on timeout, modified F1-F4 (with tam-clam 0.4.4) | Done, accepted by Fred (2026-11-29) |
 | **0.20.7** | Review R4 smaller gaps: ASCII `tam_ini` spaces, tree removal and lock waits, walk races, subnormal doubles, C1 in pager footers, canonical base64, close-on-exec spools, `errno` on bad arguments, fuzz targets | Done, accepted by Fred (2026-11-29) |
 | **0.20.8** | `man3` reference pages and examples for all public modules and archives; B7 split-sequence key timeout fix | Developed (2026-11-30, W37; Fred acceptance pending) |
+| **0.21.0** | Optional libdbus adapter on tam_loop with asynchronous calls, owner watches and object export | Development |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 
 ### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)

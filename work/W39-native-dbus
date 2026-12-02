@@ -1,0 +1,36 @@
+W39 NATIVE D-BUS ON TAM_LOOP
+
+Date: 2026-12-02
+AI harness: Codex 0.172.0
+AI model: gpt-6.2-sol
+Commits: This record's commit.
+Continues: W38
+
+GUIDANCE
+
+  Fred: "implement native D-Bus in libtam, then port the dock’s tray and
+  device integrations off GIO and GLib."
+  Fred: "Implement the plan."
+  Fred: "Continue"
+
+DONE
+
+  - Added the optional libtam-dbus archive in 0.21.0. It drives libdbus
+    watches and timeouts from tam_loop and exposes asynchronous calls,
+    signal and name watches, and object export. The portal API and
+    core dependency boundary stay as before.
+  - Checked signature failure, timeout and late reply, cancellation,
+    owner changes, close in a callback, and disconnect with pending
+    work on private daemons. The sanitizer, header, and dependency
+    suites passed. The dock linked against a staged prefix.
+
+FAILED
+
+  - The first man-page check found stale package versions in the page
+    headers. The private-daemon test also had a startup race on its
+    address file. Both were corrected.
+
+HANDOFF
+
+  - tam-dock 0.4.4 uses the adapter. The source changes are ready for
+    review and the next authorized desktop trial.

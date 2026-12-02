@@ -1,4 +1,4 @@
-.TH LIBTAM 3 "libtam 0.20.8" "libtam" "LIBTAM"
+.TH LIBTAM 3 "libtam 0.21.0" "libtam" "LIBTAM"
 .SH NAME
 libtam \- the Tamlinux C foundation library
 .SH SYNOPSIS
@@ -71,12 +71,17 @@ and
 .BR \-D_FILE_OFFSET_BITS=64 ,
 but no other library. Link it before the core.
 .TP
+.B libtam-dbus.a
+Asynchronous libdbus calls, signal subscriptions and owner watches on
+.BR tam_loop (3).
+See
+.BR tam_dbus (3).
+.TP
 .B libtam-portal.a
 Desktop portals over D-Bus. It needs
 .B libtam.a
 and
 .BR dbus-1 .
-Programs that do not call it do not load D-Bus.
 .TP
 .B libtam-display.a
 Experimental console display inspection and owned restoration. It is

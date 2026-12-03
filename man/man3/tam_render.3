@@ -1,4 +1,4 @@
-.TH TAM_RENDER 3 "libtam 0.23.0" "libtam" "LIBTAM"
+.TH TAM_RENDER 3 "libtam 0.24.0" "libtam" "LIBTAM"
 .SH NAME
 tam_render \- buffered document source and in-memory document rendering
 .SH SYNOPSIS
@@ -106,6 +106,19 @@ after rendering, and release with
 Renderer input is capped at
 .BR TAM_RENDER_MAX_INPUT ,
 16 MiB.
+.PP
+.B tam_render_html_reader
+renders Unicode entities and retains prose with hard breaks and styled
+link labels. Its width controls rules and tables.
+.B tam_html_document_from_text
+copies this text for reflow and takes ownership of the style and link
+tables on success. Rows wrap at spaces when possible and keep grapheme
+clusters together. Mark literal text with
+.B TAM_RENDER_STYLE_PREFORMATTED
+to wrap by cells.
+.B tam_html_decode_entities
+decodes a plain text or attribute fragment without interpreting markup.
+The caller frees the string.
 .PP
 .B tam_html_document_open
 parses HTML for interactive use at a positive terminal width.

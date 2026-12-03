@@ -1,0 +1,32 @@
+W43 RETAINED READER TEXT
+
+Date: 2026-12-03
+AI harness: codex 0.173.0
+AI model: gpt-6.2-sol
+Continues: W42
+
+GUIDANCE
+
+  Fred: "Do the legacy code deletion."
+
+  Fred: "Yes, migrate those remaining callers and then delete the renderer."
+
+DONE
+
+  Retained reader text wraps at words and grapheme clusters. It uses
+  the Unicode entity table from tam-bud. Row positions and link
+  indices stay stable across reflow.
+  Retained text lives in memory. A reader can handle several annotated
+  sections without opening a temporary file for each one.
+  Renderer, layout, terminal, and 12 seeded fuzz targets passed with
+  sanitizers and leak checking. Header checks passed in C17 and C23.
+  Groff rendered all 33 reference pages.
+
+FAILED
+
+  Nothing in the final renderer or layout checks.
+
+HANDOFF
+
+  Tam-bud 0.78.0 uses this API for all its HTML rendering. The existing
+  streaming source and renderer entry points remain available.

@@ -89,7 +89,8 @@ enum tam_render_style {
     TAM_RENDER_STYLE_NODE,
     TAM_RENDER_STYLE_EDGE,
     TAM_RENDER_STYLE_SEARCH,
-    TAM_RENDER_STYLE_SEARCH_CUR
+    TAM_RENDER_STYLE_SEARCH_CUR,
+    TAM_RENDER_STYLE_PREFORMATTED
 };
 
 struct tam_render_span {
@@ -243,6 +244,13 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                      int width, bool ascii);
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                  int width, bool ascii);
+/* Render HTML for a text reader. Prose is retained unwrapped. The width
+ * controls rules and tables. Entities are decoded as Unicode. */
+void tam_render_html_reader(struct tam_render_buf *b, const char *src,
+                            size_t len, int width);
+/* Decode a text or attribute fragment without interpreting markup.
+ * The caller frees the result. */
+char *tam_html_decode_entities(const char *src, size_t len);
 void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                     int width, bool ascii);
 
@@ -257,6 +265,13 @@ struct tam_html_document;
  * A failed reflow leaves the previous rows available. */
 struct tam_html_document *tam_html_document_open(const char *src, size_t len,
                                                  int width, bool ascii);
+
+/* Open a reader document from already rendered text. The input buffer stays
+ * owned by the caller. On success its style and link tables move into the
+ * document. Soft line breaks prefer spaces; hard line breaks and preformatted
+ * rows are preserved. */
+struct tam_html_document *tam_html_document_from_text(struct tam_render_buf *buf,
+                                                       int width);
 void tam_html_document_free(struct tam_html_document *doc);
 int tam_html_document_reflow(struct tam_html_document *doc, int width);
 const struct tam_render_styles *tam_html_document_styles(const struct tam_html_document *doc);

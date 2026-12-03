@@ -389,7 +389,37 @@ static void fuzz_render(const uint8_t *data, size_t len, int fmt) {
 }
 
 static void fuzz_md(const uint8_t *data, size_t len) { fuzz_render(data, len, 0); }
-static void fuzz_html(const uint8_t *data, size_t len) { fuzz_render(data, len, 1); }
+static void fuzz_html(const uint8_t *data, size_t len)
+{
+    fuzz_render(data, len, 1);
+    int width = 1 + (int)(len % 80);
+    struct tam_render_buf buf = {0};
+    tam_render_html_reader(&buf, (const char *)data, len, width);
+    if (!buf.oom) {
+        struct tam_html_document *doc = tam_html_document_from_text(&buf, width);
+        assert(doc);
+        size_t cap = tam_render_row_capacity(width);
+        char *text = malloc(cap);
+        off_t *bytes = malloc(cap * sizeof(*bytes));
+        assert(text && bytes);
+        for (size_t row = 0; row < tam_html_document_row_count(doc); row++) {
+            struct tam_position pos;
+            size_t restored;
+            assert(tam_html_document_row_position(doc, row, &pos));
+            assert(tam_html_document_position_row(doc, pos, &restored));
+            assert(restored == row);
+            assert(tam_html_document_row_bytes(doc, row, text, bytes) == TAM_RENDER_ROW);
+            for (size_t i = 0; text[i]; i++) {
+                assert((unsigned char)text[i] >= 0x20);
+                assert(bytes[i] >= 0 && (size_t)bytes[i] < buf.len);
+            }
+        }
+        free(bytes);
+        free(text);
+        tam_html_document_free(doc);
+    }
+    tam_render_buf_free(&buf);
+}
 static void fuzz_mmd(const uint8_t *data, size_t len) { fuzz_render(data, len, 2); }
 
 typedef void (*target_fn)(const uint8_t *data, size_t len);

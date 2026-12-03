@@ -3,14 +3,17 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-03, with W42
+Updated: 2026-12-03, with W43
 
 
 STATE
 
+  0.24.0 in dev (W43) adds Unicode HTML reader text and reflows it at
+  word and grapheme boundaries. Tam-bud uses retained text for all
+  reader output. It applies its own Guide metadata and pager widgets.
+
   0.23.0 in dev (W42) exposes retained positions for each output byte
   of a row. The tam-bud pager uses them to draw its own styles and links.
-  The retained pager is opt-in.
 
   0.22.0 in dev (W41) adds retained HTML layout for terminal readers.
   Link IDs, style spans and explicit anchors use a retained rendering.
@@ -246,15 +249,10 @@ STATE
 
 NEXT
 
-  1. Bring retained prose wrapping to word boundaries and check it in
-     the tam-bud PTY. W42 verified viewport restoration, same-href
-     link occurrence focus and explicit anchors through reflow.
-     Folds, sandboxes, manual URL discovery, narrow tables and text
-     serialization are later slices. Retire old code after the switch.
-  2. 0.21.0 passed the libtam suite and a staged dock build. Verify
+  1. 0.21.0 passed the libtam suite and a staged dock build. Verify
      the bus adapter through the dock's authorized desktop trial.
-  3. P08: libtam-render steps and wraps by grapheme cluster in
-     src/render/layout.c and render.c (the consumers are done in W36).
+  2. P08: Extend grapheme-aware layout to streamed terminal sources
+     and the other rendering formats.
 
 WAITING FOR FRED
 

@@ -27,6 +27,10 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
 
 ## Versions
 
+- **0.24.0: Retained reader text** — **Development (W43)**
+  - The reader can use decoded text and annotated links with word-aware,
+    grapheme-aware reflow. Existing renderer callers keep their APIs.
+
 - **0.23.0: Structured pager row positions** — **Development (W42)**
   - The retained HTML row byte map lets a pager render with its own
     styles and link focus using the retained document's metadata.

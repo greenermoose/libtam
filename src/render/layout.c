@@ -169,7 +169,8 @@ static const char *style_sgr(unsigned char style, bool linux_vt)
     case TAM_RENDER_STYLE_BOLD:       return "\033[1m";
     case TAM_RENDER_STYLE_ITALIC:     return linux_vt ? "\033[36m" : "\033[3m";
     case TAM_RENDER_STYLE_STRIKE:     return linux_vt ? "\033[2m" : "\033[9;2m";
-    case TAM_RENDER_STYLE_CODE:       return "\033[33m";
+    case TAM_RENDER_STYLE_CODE:
+    case TAM_RENDER_STYLE_PREFORMATTED: return "\033[33m";
     case TAM_RENDER_STYLE_LINK:       return "\033[4;34m";
     case TAM_RENDER_STYLE_LINK_URL:   return "\033[2m";
     case TAM_RENDER_STYLE_LINK_CUR:   return tam_pager_link_focus_sgr(linux_vt);
@@ -343,13 +344,27 @@ static struct glyph glyph(uint32_t cp, int width)
     return result;
 }
 
-static int decode(struct tam_source *s, off_t offset, int first, uint32_t *cp)
+struct row_input {
+    struct tam_source *source;
+    const char *text;
+    off_t len;
+    bool clusters;
+};
+
+static int row_byte(const struct row_input *input, off_t byte)
+{
+    if (input->source)
+        return tam_source_byte(input->source, byte);
+    return byte < input->len ? (unsigned char)input->text[byte] : TAM_RENDER_EOF;
+}
+
+static int decode(const struct row_input *s, off_t offset, int first, uint32_t *cp)
 {
     char bytes[4] = {(char)first};
     size_t count = 1;
     size_t need = tam_utf8_seq_len((unsigned char)first);
     for (; count < need; count++) {
-        int c = tam_source_byte(s, offset + (off_t)count);
+        int c = row_byte(s, offset + (off_t)count);
         if (c == TAM_RENDER_ERROR || c == TAM_RENDER_WAIT)
             return c;
         if (c < 0 || (c & 0xc0) != 0x80)
@@ -388,9 +403,10 @@ static unsigned char resolve_style(const struct tam_render_row_style *st,
     return TAM_RENDER_STYLE_NONE;
 }
 
-static int render_row(struct tam_source *s, struct tam_position start, int width,
+static int render_row(const struct row_input *s, struct tam_position start, int width,
                       int skip, bool chop, const struct tam_render_row_style *style,
-                      char *out, struct tam_position *next, off_t *bytes)
+                      char *out, struct tam_position *next, off_t *bytes,
+                      const struct tam_position *end)
 {
     bool has_links = style && style->links && style->links->span_count > 0;
     bool has_style = style && (style->doc_count > 0 || style->search_count > 0 ||
@@ -418,12 +434,15 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
         struct tam_position p = start;
         int cells = 0;
         unsigned marks = 0;
+        size_t payload = 0;
         size_t used = 0;
         bool attn_started = false;
 
         for (;;) {
+            if (end && tam_position_equal(p, *end))
+                break;
             uint32_t cp;
-            int count = 0;
+            off_t count = 0;
             bool tab = p.tab_left > 0;
             off_t glyph_byte = p.byte;
             if (tab) {
@@ -431,7 +450,7 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
                 if (glyph_byte > 0)
                     glyph_byte--;
             } else {
-                int b = tam_source_byte(s, p.byte);
+                int b = row_byte(s, p.byte);
                 if (b == TAM_RENDER_EOF) {
                     if (tam_position_equal(p, start))
                         return TAM_RENDER_EOF;
@@ -441,7 +460,7 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
                     return b;
 
                 if (b == '\r') {
-                    int after = tam_source_byte(s, p.byte + 1);
+                    int after = row_byte(s, p.byte + 1);
                     if (after == TAM_RENDER_ERROR || after == TAM_RENDER_WAIT)
                         return after;
                     if (after == '\n') {
@@ -465,18 +484,43 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
             }
 
             struct glyph g = glyph(cp, width);
-            if (g.width == 0 && (cells == 0 || marks >= MAX_MARKS))
+            const char *rendered = g.bytes;
+            if (s->clusters && !tab && !(cp == 0xfffd && count == 1) &&
+                cp >= 0x20 && cp != 0x7f &&
+                !(cp >= 0x80 && cp <= 0x9f) &&
+                !(cp >= 0x202a && cp <= 0x202e) && !(cp >= 0x2066 && cp <= 0x2069)) {
+                const char *raw = s->text + p.byte;
+                size_t len = tam_uni_grapheme_next(raw, (size_t)(s->len - p.byte));
+                if (len > (size_t)count) {
+                    count = (off_t)len;
+                    int cells_needed = tam_uni_cluster_width(raw, len);
+                    if (cells_needed > width || len > 4 * (1 + MAX_MARKS)) {
+                        g = (struct glyph){.bytes = "?", .len = 1, .width = 1};
+                    } else {
+                        g.len = len;
+                        g.width = cells_needed;
+                        rendered = raw;
+                    }
+                }
+            }
+            if (g.width == 0 && (cells == 0 || marks >= MAX_MARKS ||
+                                 payload + g.len > 4 * (1 + MAX_MARKS))) {
                 g = (struct glyph){.bytes = "?", .len = 1, .width = 1};
+                rendered = g.bytes;
+            }
             if (g.width > width - cells)
                 break;
             p.byte += count;
             if (tab)
                 p.tab_left--;
             p.tab_column = (unsigned char)((p.tab_column + g.width) % TAB_SIZE);
-            if (g.width != 0)
+            if (g.width != 0) {
                 marks = 0;
-            else
+                payload = g.len;
+            } else {
                 marks++;
+                payload += g.len;
+            }
             cells += g.width;
             if (out) {
                 if (attention && !attn_started) {
@@ -493,10 +537,20 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
                                                        lidx, glyph_byte);
                     emit_style(out, &used, &active, want, linux_vt, attention);
                 }
-                memcpy(out + used, g.bytes, g.len);
+                memcpy(out + used, rendered, g.len);
                 if (bytes) {
-                    for (size_t i = 0; i < g.len; i++)
-                        bytes[used + i] = glyph_byte;
+                    if (rendered == g.bytes) {
+                        for (size_t i = 0; i < g.len; i++)
+                            bytes[used + i] = glyph_byte;
+                    } else {
+                        for (size_t i = 0; i < g.len;) {
+                            uint32_t ignored;
+                            size_t n = tam_utf8_decode(rendered + i, g.len - i, &ignored);
+                            for (size_t j = 0; j < n; j++)
+                                bytes[used + i + j] = glyph_byte + (off_t)i;
+                            i += n;
+                        }
+                    }
                 }
                 used += g.len;
             }
@@ -533,7 +587,7 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
     bool attn_started = false;
 
     for (;;) {
-        int b = tam_source_byte(s, p.byte);
+        int b = row_byte(s, p.byte);
         if (b == TAM_RENDER_EOF) {
             if (p.byte == start.byte)
                 return TAM_RENDER_EOF;
@@ -543,7 +597,7 @@ static int render_row(struct tam_source *s, struct tam_position start, int width
             return b;
 
         if (b == '\r') {
-            int after = tam_source_byte(s, p.byte + 1);
+            int after = row_byte(s, p.byte + 1);
             if (after == TAM_RENDER_ERROR || after == TAM_RENDER_WAIT)
                 return after;
             if (after == '\n') {
@@ -697,14 +751,18 @@ int tam_render_row_styled(struct tam_source *s, struct tam_position start, int w
                     int skip, bool chop, const struct tam_render_row_style *style,
                     char *out, struct tam_position *next)
 {
-    return render_row(s, start, width, skip, chop, style, out, next, NULL);
+    const struct row_input input = {.source = s};
+    return render_row(&input, start, width, skip, chop, style, out, next, NULL, NULL);
 }
 
-int tam__render_row_bytes(struct tam_source *s, struct tam_position start,
-                          int width, char *out, off_t *bytes)
+int tam__render_text_row(const char *text, off_t len, bool clusters,
+                         struct tam_position start,
+                         const struct tam_position *end, int width,
+                         const struct tam_render_row_style *style,
+                         char *out, off_t *bytes, struct tam_position *next)
 {
-    struct tam_position next;
-    return render_row(s, start, width, 0, false, NULL, out, &next, bytes);
+    const struct row_input input = {.text = text, .len = len, .clusters = clusters};
+    return render_row(&input, start, width, 0, false, style, out, next, bytes, end);
 }
 
 int tam_render_row_h(struct tam_source *s, struct tam_position start, int width,

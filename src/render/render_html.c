@@ -10,6 +10,113 @@
 #include <string.h>
 #include <strings.h>
 
+#include "html_entities.inc"
+
+static int compare_entity(const void *key, const void *entry)
+{
+    const html_entity_t *entity = entry;
+    return strcmp(key, entity->name);
+}
+
+static int entity_digit(unsigned char c, unsigned base)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (base == 16 && c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (base == 16 && c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static uint32_t numeric_entity_value(uint32_t cp)
+{
+    /* Printable assignments from the HTML numeric-reference C1 table.
+     * Zero entries are control characters without a printable mapping. */
+    static const uint32_t c1[] = {
+        0x20ac, 0, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
+        0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017d, 0,
+        0, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
+        0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0, 0x017e, 0x0178
+    };
+    if (cp >= 0x80 && cp <= 0x9f) cp = c1[cp - 0x80];
+    if ((cp < 0x20 && cp != '\t' && cp != '\n') || cp == 0x7f ||
+        cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) ||
+        (cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xfffe) == 0xfffe)
+        return 0xfffd;
+    return cp;
+}
+
+static size_t reader_entity(struct tam_render_buf *b, const char *s,
+                            size_t n, bool visible)
+{
+    size_t end = 1;
+    uint32_t first = 0, second = 0;
+    if (end < n && s[end] == '#') {
+        end++;
+        unsigned base = 10;
+        if (end < n && (s[end] == 'x' || s[end] == 'X')) {
+            base = 16;
+            end++;
+        }
+        size_t digits = end;
+        uint32_t value = 0;
+        int digit;
+        while (end < n && (digit = entity_digit((unsigned char)s[end], base)) >= 0) {
+            /* Saturate before the next multiplication can overflow. */
+            if (value <= 0x10ffff) value = value * base + (unsigned)digit;
+            end++;
+        }
+        if (end > digits && end < n && s[end] == ';')
+            first = numeric_entity_value(value);
+    } else {
+        size_t name_start = end;
+        while (end < n && end - name_start < HTML_ENTITY_MAX_NAME) {
+            unsigned char c = (unsigned char)s[end];
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                  (c >= '0' && c <= '9'))) break;
+            end++;
+        }
+        if (end > name_start && end < n && s[end] == ';') {
+            char name[HTML_ENTITY_MAX_NAME + 1];
+            size_t len = end - name_start;
+            memcpy(name, s + name_start, len);
+            name[len] = '\0';
+            const html_entity_t *entry = bsearch(name, html_entities,
+                sizeof(html_entities) / sizeof(html_entities[0]),
+                sizeof(html_entities[0]), compare_entity);
+            if (entry != NULL) {
+                first = visible && strcmp(name, "bull") == 0 ? '*' : entry->first;
+                second = entry->second;
+            }
+        }
+    }
+    if (!first) {
+        tam__rbuf_putc(b, '&');
+        return 1;
+    }
+
+    char utf8[8];
+    size_t len = tam_utf8_encode(first, utf8);
+    if (second != 0) len += tam_utf8_encode(second, utf8 + len);
+    tam__rbuf_putn(b, utf8, len);
+    return end + 1;
+}
+
+char *tam_html_decode_entities(const char *s, size_t len)
+{
+    struct tam_render_buf b = {0};
+    size_t i = 0;
+    while (i < len && !b.oom) {
+        const char *amp = memchr(s + i, '&', len - i);
+        size_t end = amp ? (size_t)(amp - s) : len;
+        tam__rbuf_putn(&b, s + i, end - i);
+        i = end;
+        if (amp)
+            i += reader_entity(&b, s + i, len - i, false);
+    }
+    char *result = b.oom ? NULL : strdup(b.data ? b.data : "");
+    tam_render_buf_free(&b);
+    return result;
+}
+
 static void decode_entity(struct tam_render_buf *b, const char *s, size_t len,
                           size_t *consumed, bool ascii)
 {
@@ -113,7 +220,7 @@ static void decode_entity(struct tam_render_buf *b, const char *s, size_t len,
 }
 
 static void extract_attr(const char *tag, size_t tlen, const char *attr,
-                         struct tam_render_buf *out, bool ascii)
+                         struct tam_render_buf *out, bool ascii, bool reader)
 {
     size_t alen = strlen(attr);
     for (size_t i = 0; i + alen + 1 < tlen; i++) {
@@ -136,7 +243,10 @@ static void extract_attr(const char *tag, size_t tlen, const char *attr,
             for (size_t p = start; p < j;) {
                 if (tag[p] == '&') {
                     size_t used = 1;
-                    decode_entity(out, tag + p, j - p, &used, ascii);
+                    if (reader)
+                        used = reader_entity(out, tag + p, j - p, false);
+                    else
+                        decode_entity(out, tag + p, j - p, &used, ascii);
                     p += used;
                 } else {
                     tam__rbuf_putc(out, tag[p++]);
@@ -235,9 +345,9 @@ static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
 }
 
 static void render_html(struct tam_render_buf *b, const char *src, size_t len,
-                        int width, bool ascii, bool retained)
+                        int width, bool ascii, bool retained, bool reader)
 {
-    const struct tam_render_box *box = tam_render_box_chars(ascii);
+    const struct tam_render_box *box = tam_render_box_chars(ascii || reader);
     if (width < 20)
         width = 20;
     int flow_width = retained ? INT_MAX : width;
@@ -258,6 +368,11 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
     bool in_link = false;
     bool in_quote = false;
     bool in_li = false;
+    bool in_term = false;
+    bool in_definition = false;
+    bool after_term = false;
+    bool after_break = false;
+    int prior_list_depth = -1;
     char li_fp[32] = {0};
     char li_cp[32] = {0};
     int heading = 0;
@@ -364,7 +479,9 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                             tag_eq(name, "blockquote") || tag_eq(name, "pre") ||
                             tag_eq(name, "ul") || tag_eq(name, "ol") ||
                             tag_eq(name, "li") || tag_eq(name, "hr") ||
-                            tag_eq(name, "table") || tag_eq(name, "tr");
+                            tag_eq(name, "table") || tag_eq(name, "tr") ||
+                            (reader && (tag_eq(name, "dt") || tag_eq(name, "dd") ||
+                                        tag_eq(name, "dl") || tag_eq(name, "aside")));
 
             if (is_block && text.len > 0 && !in_table) {
                 flush_istyles_for(istyle, &istyle_depth, &text);
@@ -383,7 +500,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                                                      text.len, h_anchor);
                     tam__rbuf_fill_style(&text, 0, text.len, hstyle);
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
-                    if (heading <= 2) {
+                    if (!reader && heading <= 2) {
                         int w = tam__render_str_width(text.data, text.len);
                         if (w > width)
                             w = width;
@@ -397,26 +514,47 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     heading = 0;
                 } else if (in_quote) {
                     char pfx[8];
-                    snprintf(pfx, sizeof(pfx), "%s ", box->v);
+                    if (reader)
+                        pfx[0] = '\0';
+                    else
+                        snprintf(pfx, sizeof(pfx), "%s ", box->v);
                     tam__rbuf_blank_line(b);
                     tam__rbuf_fill_style(&text, 0, text.len, TAM_RENDER_STYLE_QUOTE);
                     tam__rbuf_wrap_styled(b, &text, flow_width, pfx, pfx, TAM_RENDER_STYLE_QUOTE);
                 } else if (in_li) {
-                    tam__rbuf_newline(b);
+                    if (reader && prior_list_depth != list_depth)
+                        tam__rbuf_blank_line(b);
+                    else
+                        tam__rbuf_newline(b);
                     tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
                     in_li = false;
+                    prior_list_depth = list_depth;
+                } else if (reader && (in_term || in_definition)) {
+                    if (!in_definition || !after_term)
+                        tam__rbuf_blank_line(b);
+                    if (in_term)
+                        tam__rbuf_fill_style(&text, 0, text.len, TAM_RENDER_STYLE_BOLD);
+                    const char *prefix = in_definition ? "    " : "";
+                    tam__rbuf_wrap_styled(b, &text, flow_width, prefix, prefix,
+                                         TAM_RENDER_STYLE_NONE);
+                    after_term = in_term;
                 } else {
-                    tam__rbuf_blank_line(b);
+                    if (reader && after_break)
+                        tam__rbuf_newline(b);
+                    else
+                        tam__rbuf_blank_line(b);
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
+                    prior_list_depth = -1;
                 }
                 tam_render_buf_clear(&text);
             }
+            if (is_block) after_break = false;
 
             if (!closing) {
                 tam_render_buf_clear(&attr_id);
-                extract_attr(tag, tlen, "id", &attr_id, ascii && !retained);
+                extract_attr(tag, tlen, "id", &attr_id, ascii && !retained, reader);
                 if (!retained && attr_id.len == 0 && tag_eq(name, "a"))
-                    extract_attr(tag, tlen, "name", &attr_id, ascii);
+                    extract_attr(tag, tlen, "name", &attr_id, ascii, reader);
                 bool cell_start = in_table && (tag_eq(name, "th") || tag_eq(name, "td"));
                 struct tam_render_buf *anchor_dst = b;
                 if (retained && !in_pre && !cell_start) {
@@ -437,7 +575,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                 }
                 if (retained && tag_eq(name, "a")) {
                     tam_render_buf_clear(&attr_id);
-                    extract_attr(tag, tlen, "name", &attr_id, false);
+                    extract_attr(tag, tlen, "name", &attr_id, false, reader);
                     tam__rbuf_add_anchor(anchor_dst, attr_id.data, attr_id.len,
                                          anchor_dst->len);
                 }
@@ -485,9 +623,15 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     tam__rbuf_putc(b, '\n');
                 else if (text.len > 0) {
                     flush_istyles_for(istyle, &istyle_depth, &text);
-                    tam__rbuf_newline(b);
+                    if (reader && !after_break)
+                        tam__rbuf_blank_line(b);
+                    else
+                        tam__rbuf_newline(b);
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
                     tam_render_buf_clear(&text);
+                    after_break = reader;
+                } else if (reader && after_break) {
+                    tam__rbuf_putc(b, '\n');
                 }
             } else if (tag_eq(name, "hr")) {
                 tam__rbuf_blank_line(b);
@@ -500,14 +644,20 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     in_pre = true;
                     tam__rbuf_blank_line(b);
                     pre_start = b->len;
+                    if (reader) tam__rbuf_puts(b, "  ");
                 } else {
                     if (in_pre && b->len > pre_start)
-                        tam__rbuf_fill_style(b, pre_start, b->len, TAM_RENDER_STYLE_CODE);
+                        tam__rbuf_fill_style(b, pre_start, b->len,
+                            reader ? TAM_RENDER_STYLE_PREFORMATTED : TAM_RENDER_STYLE_CODE);
                     in_pre = false;
                     tam__rbuf_newline(b);
                 }
             } else if (tag_eq(name, "blockquote")) {
                 in_quote = !closing;
+            } else if (reader && tag_eq(name, "dt")) {
+                in_term = !closing;
+            } else if (reader && tag_eq(name, "dd")) {
+                in_definition = !closing;
             } else if (tag_eq(name, "ul") || tag_eq(name, "ol")) {
                 if (!closing && list_depth < 8) {
                     list_ordered[list_depth] = tag_eq(name, "ol");
@@ -533,7 +683,8 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         memset(li_cp, ' ', (size_t)cw);
                         li_cp[cw] = '\0';
                     } else {
-                        snprintf(li_fp + p, sizeof(li_fp) - (size_t)p, "%s ", box->bullet);
+                        snprintf(li_fp + p, sizeof(li_fp) - (size_t)p, "%s ",
+                                 reader ? "-" : box->bullet);
                         int cw = p + 2;
                         memset(li_cp, ' ', (size_t)cw);
                         li_cp[cw] = '\0';
@@ -542,9 +693,13 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                 } else if (in_li) {
                     if (text.len > 0) {
                         flush_istyles_for(istyle, &istyle_depth, &text);
-                        tam__rbuf_newline(b);
+                        if (reader && prior_list_depth != list_depth)
+                            tam__rbuf_blank_line(b);
+                        else
+                            tam__rbuf_newline(b);
                         tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
                         tam_render_buf_clear(&text);
+                        prior_list_depth = list_depth;
                     }
                     in_li = false;
                 }
@@ -553,7 +708,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     in_link = true;
                     tam_render_buf_clear(&link_href);
                     tam_render_buf_clear(&link_text);
-                    extract_attr(tag, tlen, "href", &link_href, ascii && !retained);
+                    extract_attr(tag, tlen, "href", &link_href, ascii && !retained, reader);
                 } else if (in_link) {
                     flush_istyles_for(istyle, &istyle_depth, &link_text);
                     in_link = false;
@@ -631,7 +786,10 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                                    : &text;
         if (src[i] == '&') {
             size_t used = 1;
-            decode_entity(dst, src + i, len - i, &used, ascii);
+            if (reader)
+                used = reader_entity(dst, src + i, len - i, true);
+            else
+                decode_entity(dst, src + i, len - i, &used, ascii);
             i += used;
         } else if (!in_pre && isspace((unsigned char)src[i])) {
             if (dst->len > 0 && dst->data[dst->len - 1] != ' ')
@@ -640,6 +798,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
         } else {
             if (in_pre && src[i] == '\n' && dst == b) {
                 tam__rbuf_putc(b, '\n');
+                if (reader) tam__rbuf_puts(b, "  ");
             } else {
                 tam__rbuf_putc(dst, src[i]);
             }
@@ -649,7 +808,10 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
 
     if (text.len > 0) {
         flush_istyles_for(istyle, &istyle_depth, &text);
-        tam__rbuf_blank_line(b);
+        if (reader && after_break)
+            tam__rbuf_newline(b);
+        else
+            tam__rbuf_blank_line(b);
         tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
     }
     if (in_cell)
@@ -670,12 +832,18 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                      int width, bool ascii)
 {
-    render_html(b, src, len, width, ascii, false);
+    render_html(b, src, len, width, ascii, false, false);
 }
 
 void tam__render_html_document(struct tam_render_buf *b, const char *src,
                                size_t len, bool ascii)
 {
     /* Keep structural decoration and table columns independent of reflow. */
-    render_html(b, src, len, 72, ascii, true);
+    render_html(b, src, len, 72, ascii, true, false);
+}
+
+void tam_render_html_reader(struct tam_render_buf *b, const char *src,
+                            size_t len, int width)
+{
+    render_html(b, src, len, width, false, true, true);
 }

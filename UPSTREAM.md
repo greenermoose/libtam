@@ -46,6 +46,19 @@ An idea taken without its code goes in `ideas/`, not here.
   musl. No files are downloaded at build or run time.
 - **Taken:** 2026-11-29
 
+## WHATWG named character references
+
+- **Project:** [WHATWG HTML Standard](https://html.spec.whatwg.org/)
+- **License:** [BSD 3-Clause for incorporated source](https://html.spec.whatwg.org/multipage/acknowledgements.html)
+- **Source:** The `entities.json` snapshot whose SHA-256 appears in
+  `src/render/html_entities.inc`. The table and Unicode decoder were
+  carried over from `tam-bud/src/render.c` and `src/html_entities.inc`
+  at `733cfbf`.
+- **Here:** `src/render/html_entities.inc` and `src/render/render_html.c`.
+- **Changes:** `tools/gen-html-entities` reads a local JSON snapshot and
+  emits the semicolon-terminated names and their Unicode code points.
+- **Taken:** 2026-12-03
+
 ## How to record a piece
 
 One section per piece, newest last:

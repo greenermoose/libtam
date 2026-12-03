@@ -762,6 +762,32 @@ static void test_html_document_positions(void)
     tam_html_document_free(doc);
 }
 
+static void test_reader_word_wrap(void)
+{
+    const char html[] = "<p>12345678901234 <a href='#end'>remarkable</a></p>"
+                        "<h2 id='end'>Done &UnderBar;</h2>";
+    struct tam_render_buf buf = {0};
+    tam_render_html_reader(&buf, html, sizeof(html) - 1, 19);
+    struct tam_html_document *doc = tam_html_document_from_text(&buf, 19);
+    assert(doc);
+    tam_render_buf_free(&buf);
+
+    char text[1024];
+    off_t bytes[1024];
+    assert(tam_html_document_row_bytes(doc, 0, text, bytes) == TAM_RENDER_ROW);
+    assert(!strcmp(text, "12345678901234"));
+    assert(tam_html_document_row_bytes(doc, 1, text, bytes) == TAM_RENDER_ROW);
+    assert(!strcmp(text, "remarkable"));
+    const struct tam_render_links *links = tam_html_document_links(doc);
+    assert(links->count == 1 && bytes[0] == links->items[0].first_byte);
+    assert(tam_html_document_reflow(doc, 80) == 0);
+    assert(html_row_at(doc, links->items[0].first_byte) == 0);
+    size_t target = html_row_at(doc, html_anchor_byte(links, "end"));
+    assert(tam_html_document_row(doc, target, NULL, text) == TAM_RENDER_ROW);
+    assert(!strcmp(text, "Done _"));
+    tam_html_document_free(doc);
+}
+
 int main(void)
 {
     test_short_source();
@@ -777,6 +803,7 @@ int main(void)
     test_html_table_structure();
     test_html_document_links();
     test_html_document_positions();
+    test_reader_word_wrap();
     test_deep_nesting();
     test_linear_time();
     puts("render: ok");

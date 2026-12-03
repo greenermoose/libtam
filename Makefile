@@ -208,6 +208,8 @@ $(PORTAL_LIB): build/tam_portal.o
 build/render:
 	mkdir -p $@
 
+build/render/render_html.o build/render-san/render_html.o build/cov-render/render_html.o: src/render/html_entities.inc
+
 build/render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h build/.flags | build/render
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) -c $< -o $@
 

@@ -9,6 +9,8 @@ RUN xbps-install -Sy xbps && \
 		pkgconf \
 		dbus \
 		dbus-devel \
+		diffutils \
+		findutils \
 		LuaJIT \
 		linux-headers \
 		tar && \

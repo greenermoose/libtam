@@ -13,7 +13,7 @@ local mode = table.remove(arg, 1)
 local S = T.suite(mode)
 if mode == "man" then
     local version = assert(table.remove(arg, 1))
-    local groff = process.run({ "which", "groff" }).code == 0
+    local groff = process.run({ "sh", "-c", "command -v groff" }).code == 0
     T.ok(#arg > 0, "no man/man3 pages")
     for _, page in ipairs(arg) do
         S.test(page, function()

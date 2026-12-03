@@ -174,9 +174,7 @@ build/test_display: tests/test_display.c $(DISPLAY_SAN_OBJS) build/display-asan/
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -o $@
 
 test-display: build/test_display build/test_display_owned build/test_vt
-	./build/test_display
-	./build/test_display_owned
-	./build/test_vt
+	$(LUAJIT) tests/run-native.lua bins $^
 
 -include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d)
 
@@ -268,7 +266,7 @@ $(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) $(SAN_LIB) b
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c $(SAN_LIB) -o $@
 
 test-terminal: $(TERMINAL_TEST_BIN)
-	./$(TERMINAL_TEST_BIN)
+	$(LUAJIT) tests/run-native.lua bins $^
 
 # The whole core, built with sanitizers, behind the 0.11.0 primitives' tests.
 $(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
@@ -389,10 +387,7 @@ EXAMPLE_BINS = $(CORE_EXAMPLE_BINS) $(OPTIONAL_EXAMPLE_BINS)
 examples: $(EXAMPLE_BINS)
 
 run-examples: examples
-	@for bin in $(EXAMPLE_BINS); do \
-		echo "== $$bin"; \
-		./$$bin || exit 1; \
-	done
+	$(LUAJIT) tests/run-native.lua bins $(EXAMPLE_BINS)
 
 check-examples: run-examples
 
@@ -630,4 +625,4 @@ build/test_display_session: tests/test_display_session.c build/display-asan/tam_
 
 .PHONY: test-session
 test-session: build/test_display_session
-	./build/test_display_session
+	$(LUAJIT) tests/run-native.lua bins $^

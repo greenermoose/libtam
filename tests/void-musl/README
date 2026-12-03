@@ -12,7 +12,7 @@ IMAGE
 
 PACKAGES INSTALLED IN THE IMAGE
 
-  gcc, make, binutils, pkgconf, dbus-devel, linux-headers, LuaJIT, tar
+  gcc, make, binutils, pkgconf, dbus-devel, diffutils, findutils, linux-headers, LuaJIT, tar
 
 HOW TO RUN
 

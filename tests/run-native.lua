@@ -14,7 +14,7 @@ local mode = table.remove(arg, 1)
 if mode == "bus" then
     local portal, client = assert(arg[1]), assert(arg[2])
     S.test("portal private session", function()
-        if process.run({ "which", "dbus-run-session" }).code ~= 0 then
+        if process.run({ "sh", "-c", "command -v dbus-run-session" }).code ~= 0 then
             T.skip("dbus-run-session is unavailable")
         end
         checked({ "dbus-run-session", "--", portal, "--bus" },

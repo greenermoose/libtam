@@ -24,4 +24,4 @@ FAILED
 
 HANDOFF
 
-  Distro and coverage scripts are ported. Verify them in the test images.
+  Coverage and the Alpine and Void container checks passed.

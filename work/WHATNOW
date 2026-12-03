@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-02, with W40
+Updated: 2026-12-02, with W41
 
 
 STATE
+
+  0.22.0 in dev (W41) adds retained HTML layout for terminal readers.
+  Link IDs, style spans and explicit anchors use a retained rendering.
+  Reflow updates the row index using the existing terminal cell logic.
+  tam-bud still uses its own renderer.
 
   W40 shares subprocess launch between the two exec entry points.
 
@@ -238,14 +243,15 @@ STATE
 
 NEXT
 
-  1. 0.21.0 passed the libtam suite and a staged dock build. Verify
+  1. Continue the tam-bud migration with pager integration and verify
+     word wrapping, viewport restoration, link selection and anchor
+     jumps in the PTY tests before switching the default reader.
+     Folds, sandboxes, manual URL discovery, narrow tables and text
+     serialization are later slices. Retire old code after the switch.
+  2. 0.21.0 passed the libtam suite and a staged dock build. Verify
      the bus adapter through the dock's authorized desktop trial.
-  2. P08: libtam-render steps and wraps by grapheme cluster in
+  3. P08: libtam-render steps and wraps by grapheme cluster in
      src/render/layout.c and render.c (the consumers are done in W36).
-  3. P01/P05 follow-ups are done (W36): tam-open was already on libtam,
-     and tam-atom 0.4.9 runs on tam_loop.
-  4. Consumer migrations onto tam_parse.h (P04) and tam_json.h (P06):
-     done in W36.
 
 WAITING FOR FRED
 

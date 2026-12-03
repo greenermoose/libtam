@@ -1,4 +1,4 @@
-.TH TAM_RENDER 3 "libtam 0.21.0" "libtam" "LIBTAM"
+.TH TAM_RENDER 3 "libtam 0.22.0" "libtam" "LIBTAM"
 .SH NAME
 tam_render \- buffered document source and in-memory document rendering
 .SH SYNOPSIS
@@ -107,6 +107,41 @@ Renderer input is capped at
 .BR TAM_RENDER_MAX_INPUT ,
 16 MiB.
 .PP
+.B tam_html_document_open
+parses HTML for interactive use at a positive terminal width.
+It displays link labels and keeps the decoded destinations in
+.BR tam_html_document_links .
+Each rendered link has an index that identifies its occurrence for the
+life of the document, including when two labels share a destination.
+.B tam_html_document_styles
+and
+.B tam_html_document_links
+return metadata owned by the document.
+Styles, link spans, and explicit HTML anchors refer to bytes in the
+retained rendered content.
+.PP
+.B tam_html_document_reflow
+recalculates rows without reparsing the input.
+Rows wrap by terminal cell width using the shared row renderer.
+Table columns and rules are prepared at 72 columns, then wrapped with
+the rest of the document.
+.B tam_html_document_row_count
+returns the number of rows, and
+.B tam_html_document_row
+renders a zero-based row using the same style options and buffer
+capacities as
+.BR tam_render_row_styled .
+Use
+.B tam_html_document_row_position
+to save a viewport location and
+.B tam_html_document_position_row
+to find it after a resize.
+To find the row for a link or anchor, set
+.I tam_position.byte
+to its recorded byte and set both tab fields to zero.
+.B tam_html_document_free
+releases the document.
+.PP
 .B tam_source_open
 adopts an already open descriptor; the caller still owns
 .IR input ,
@@ -145,6 +180,13 @@ Boolean helpers return true on success, false on out-of-memory;
 returns an index or \-1.  Format detection returns an
 .I enum tam_render_format
 value.
+.B tam_html_document_open
+returns a document pointer or NULL with
+.IR errno .
+.B tam_html_document_reflow
+returns 0 on success or -1 with
+.I errno
+and leaves the previous layout available on failure.
 .SH ERRORS
 .B EINVAL
 for invalid arguments,

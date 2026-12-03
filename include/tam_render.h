@@ -246,6 +246,38 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
 void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                     int width, bool ascii);
 
+/* Retained HTML for interactive readers. Link labels are displayed on their
+ * own. Link indices are occurrence IDs for the life of the document, and
+ * styles, link spans and anchors use width-independent rendered bytes.
+ * The document owns its content and the borrowed metadata. */
+struct tam_html_document;
+
+/* Parse and lay out a document. Width must be positive. On failure the
+ * constructor returns NULL and reflow returns -1, both with errno.
+ * A failed reflow leaves the previous rows available. */
+struct tam_html_document *tam_html_document_open(const char *src, size_t len,
+                                                 int width, bool ascii);
+void tam_html_document_free(struct tam_html_document *doc);
+int tam_html_document_reflow(struct tam_html_document *doc, int width);
+const struct tam_render_styles *tam_html_document_styles(const struct tam_html_document *doc);
+const struct tam_render_links *tam_html_document_links(const struct tam_html_document *doc);
+
+/* Rows are zero-based. A position returned for a row can be saved and
+ * looked up after reflow. For a link or anchor, use a position with just
+ * .byte set to its first_byte or byte. Lookups outside the document
+ * return false and leave the output untouched. */
+size_t tam_html_document_row_count(const struct tam_html_document *doc);
+bool tam_html_document_row_position(const struct tam_html_document *doc, size_t row,
+                                    struct tam_position *position);
+bool tam_html_document_position_row(const struct tam_html_document *doc,
+                                    struct tam_position position, size_t *row);
+
+/* Render a row with the usual row functions' capacity and style contract.
+ * A NULL style renders without escape sequences. Returns TAM_RENDER_EOF
+ * when the row is out of range. */
+int tam_html_document_row(struct tam_html_document *doc, size_t row,
+                          const struct tam_render_row_style *style, char *out);
+
 #ifdef __cplusplus
 }
 #endif

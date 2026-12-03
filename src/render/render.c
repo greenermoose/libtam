@@ -429,6 +429,15 @@ void tam__rbuf_add_heading_anchor(struct tam_render_buf *b, const char *text, si
     }
 }
 
+void tam__rbuf_copy_block_anchors(struct tam_render_buf *dst,
+                                 const struct tam_render_buf *src)
+{
+    for (size_t i = 0; i < src->links.anchor_count; i++) {
+        const char *id = src->links.anchors[i].id;
+        tam__rbuf_add_anchor(dst, id, strlen(id), dst->len);
+    }
+}
+
 static ssize_t rbuf_link_at(const struct tam_render_buf *src, size_t off)
 {
     if (!src || src->links.span_count == 0)
@@ -522,6 +531,7 @@ void tam__rbuf_wrap_styled(struct tam_render_buf *b, const struct tam_render_buf
     ssize_t last_src_link = -1;
     size_t last_dst_link = 0;
     size_t pfx_start = b->len;
+    tam__rbuf_copy_block_anchors(b, src);
     tam__rbuf_puts(b, fp);
     if (pfx_style != TAM_RENDER_STYLE_NONE && b->len > pfx_start)
         tam__rbuf_push_span(b, pfx_start, b->len, pfx_style);
@@ -905,6 +915,8 @@ void tam__render_table(struct tam_render_buf *b, const struct tam__rtable *t, in
                                         ? &t->rows[r].cells[c] : NULL;
                 const char *cell = (cb && cb->data) ? cb->data : "";
                 tam__rbuf_putc(b, ' ');
+                if (cb && sub == 0)
+                    tam__rbuf_copy_block_anchors(b, cb);
                 if (sub < cell_lines[c].count) {
                     struct table_cell_seg seg = cell_lines[c].segs[sub];
                     size_t cell_dst = b->len;
@@ -1103,6 +1115,30 @@ static int read_all_source(struct tam_source *s, char **out_buf, size_t *out_len
     return 0;
 }
 
+int tam__render_buf_source(const struct tam_render_buf *b, struct tam_source *out)
+{
+    FILE *fp = tam__tmpfile();
+    if (!fp)
+        return -1;
+    if ((b->len > 0 && fwrite(b->data, 1, b->len, fp) != b->len) ||
+        fflush(fp) != 0) {
+        int error = errno;
+        fclose(fp);
+        errno = error;
+        return -1;
+    }
+
+    *out = (struct tam_source){
+        .input = -1,
+        .fd = fileno(fp),
+        .spool = fp,
+        .eof = true,
+        .block = -1,
+        .size = (off_t)b->len
+    };
+    return 0;
+}
+
 int tam_render_source(struct tam_source *raw, const char *path, int width,
                        bool ascii, bool force_render, struct tam_source *out,
                        struct tam_render_styles *styles_out,
@@ -1143,17 +1179,10 @@ int tam_render_source(struct tam_source *raw, const char *path, int width,
         return -1;
     }
 
-    FILE *fp = tam__tmpfile();
-    if (!fp) {
+    if (tam__render_buf_source(&b, out) < 0) {
         int err = errno;
         tam_render_buf_free(&b);
         errno = err;
-        return -1;
-    }
-    if (b.len > 0 && fwrite(b.data, 1, b.len, fp) != b.len) {
-        fclose(fp);
-        tam_render_buf_free(&b);
-        errno = EIO;
         return -1;
     }
     struct tam_render_styles captured = b.styles;
@@ -1161,29 +1190,6 @@ int tam_render_source(struct tam_source *raw, const char *path, int width,
     b.styles = (struct tam_render_styles){0};
     b.links = (struct tam_render_links){0};
     tam_render_buf_free(&b);
-    if (fflush(fp) != 0) {
-        tam_render_styles_free(&captured);
-        tam_render_links_free(&captured_links);
-        fclose(fp);
-        return -1;
-    }
-    rewind(fp);
-
-    *out = (struct tam_source){
-        .input = -1,
-        .fd = fileno(fp),
-        .spool = fp,
-        .eof = true,
-        .block = -1
-    };
-    off_t end = lseek(out->fd, 0, SEEK_END);
-    if (end < 0) {
-        tam_render_styles_free(&captured);
-        tam_render_links_free(&captured_links);
-        tam_source_close(out);
-        return -1;
-    }
-    out->size = end;
     if (styles_out)
         *styles_out = captured;
     else

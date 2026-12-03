@@ -40,6 +40,8 @@ void tam__rbuf_add_link(struct tam_render_buf *b, size_t start, size_t end,
                    const char *url, size_t url_len);
 void tam__rbuf_add_anchor(struct tam_render_buf *b, const char *id, size_t id_len,
                      size_t byte);
+void tam__rbuf_copy_block_anchors(struct tam_render_buf *dst,
+                                 const struct tam_render_buf *src);
 void tam__rbuf_add_heading_anchor(struct tam_render_buf *b, const char *text, size_t len,
                              size_t byte);
 void tam__rbuf_copy_links(struct tam_render_buf *dst, size_t dst_off, const struct tam_render_buf *src,
@@ -50,6 +52,10 @@ void tam__rbuf_wrap(struct tam_render_buf *b, const char *text, int width,
 void tam__rbuf_wrap_styled(struct tam_render_buf *b, const struct tam_render_buf *src, int width,
                       const char *first_prefix, const char *cont_prefix,
                       unsigned char pfx_style);
+
+void tam__render_html_document(struct tam_render_buf *b, const char *src,
+                               size_t len, bool ascii);
+int tam__render_buf_source(const struct tam_render_buf *b, struct tam_source *out);
 
 int tam__render_str_width(const char *s, size_t len);
 void tam__render_table(struct tam_render_buf *b, const struct tam__rtable *t, int width, bool ascii);

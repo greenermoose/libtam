@@ -1,0 +1,49 @@
+W41 RETAINED HTML LAYOUT
+
+Date: 2026-12-02
+AI harness: codex 0.173.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Start the first implementation slice of the tam-bud HTML
+  renderer migration to libtam-render. The audit used tam-bud at
+  87b3b98 and libtam at 9fd245b. Both checkouts were clean. Read the
+  workstation and repo instructions, then verify the current heads.
+
+  Start in libtam. Add an opt-in HTML layout that renders link labels
+  without appending their destinations, preserves a stable ID for
+  each link occurrence across wrapping and resize, and maps
+  width-independent document positions to rendered rows. Preserve
+  existing output for other callers. Keep this slice to shared
+  layout and position mapping. Leave the tam-bud renderer wired as
+  it is.
+
+  Use tests/render/links.html, tests/fixtures/guide/b4-same-href.html,
+  and tests/fixtures/pager-anchors.html from tam-bud as fixtures. Show
+  that all five hrefs in links.html survive, that the two same-href
+  links remain distinct at widths 100 and 56, and that explicit id
+  and <a name> anchors map to the intended content after reflow,
+  including at 20 columns. Run the existing libtam renderer and
+  layout tests.
+
+  Report what passed and what remains before tam-bud can switch.
+  Defer folds, sandboxes, manual URL discovery, narrow-table parity,
+  plain-text serialization, and legacy code deletion to later
+  slices."
+
+DONE
+
+  Both starting heads matched the audit. Retained rendering gives the
+  pager stable byte positions and link indices. Resize rebuilds the
+  row index against those same positions.
+
+  The renderer and layout suites pass with ASan, UBSan and leak
+  checking. The three audit fixtures are copied unchanged. Header
+  checks pass in C17 and C23, and groff renders all 33 man3 pages.
+
+HANDOFF
+
+  The shared row renderer wraps by cells. Prose word wrapping and
+  narrow tables still need parity work. Wire the pager and verify its
+  resize, selection and anchor navigation before switching tam-bud.

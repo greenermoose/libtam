@@ -2,6 +2,7 @@
 #include "tam_render.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <locale.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -618,6 +619,143 @@ static void test_html_table_structure(void)
     free(out);
 }
 
+/* These fixtures come from tam-bud 87b3b98. Keep local copies so libtam's
+ * test suite can run on its own. */
+static struct tam_html_document *open_html_fixture(const char *path)
+{
+    size_t len;
+    char *html = tam_fs_read(path, TAM_RENDER_MAX_INPUT, &len);
+    assert(html);
+    struct tam_html_document *doc = tam_html_document_open(html, len, 100, true);
+    free(html);
+    assert(doc);
+    return doc;
+}
+
+static size_t html_row_at(const struct tam_html_document *doc, off_t byte)
+{
+    size_t row;
+    assert(tam_html_document_position_row(doc, (struct tam_position){.byte = byte},
+                                           &row));
+    return row;
+}
+
+static off_t html_anchor_byte(const struct tam_render_links *links, const char *id)
+{
+    for (size_t i = 0; i < links->anchor_count; i++)
+        if (strcmp(links->anchors[i].id, id) == 0)
+            return links->anchors[i].byte;
+    abort();
+}
+
+static void test_html_document_links(void)
+{
+    static const char *const hrefs[] = {
+        "blocks.html", "https://example.org/", "man:ls(1)",
+        "info:coreutils", "tam:welcome"
+    };
+    static const char *const labels[] = {
+        "internal page", "external site", "manual page", "Info node", "tam topic"
+    };
+    const char *path = "tests/fixtures/html-layout/links.html";
+    struct tam_html_document *doc = open_html_fixture(path);
+    const struct tam_render_links *links = tam_html_document_links(doc);
+    char row[4096];
+    assert(links->count == 5);
+    size_t link_row = html_row_at(doc, links->items[0].first_byte);
+    assert(tam_html_document_row(doc, link_row, NULL, row) == TAM_RENDER_ROW);
+    for (size_t i = 0; i < links->count; i++) {
+        assert(!strcmp(links->items[i].url, hrefs[i]));
+        assert(strstr(row, labels[i]));
+        assert(!strstr(row, hrefs[i]));
+    }
+    tam_html_document_free(doc);
+
+    char *html = tam_fs_read(path, TAM_RENDER_MAX_INPUT, NULL);
+    assert(html);
+    char *legacy = render_str(TAM_RENDER_FORMAT_HTML, html, 100, true);
+    for (size_t i = 0; i < sizeof(hrefs) / sizeof(hrefs[0]); i++)
+        assert(strstr(legacy, hrefs[i]));
+    free(legacy);
+    free(html);
+
+    doc = open_html_fixture("tests/fixtures/html-layout/b4-same-href.html");
+    links = tam_html_document_links(doc);
+    assert(links->count == 3);
+    assert(links->span_count == 3);
+    off_t first = links->items[1].first_byte;
+    off_t second = links->items[2].first_byte;
+    const int widths[] = {100, 56, 20, 100};
+    for (size_t i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) {
+        assert(tam_html_document_reflow(doc, widths[i]) == 0);
+        assert(tam_html_document_links(doc) == links);
+        assert(!strcmp(links->items[1].url, "welcome.html"));
+        assert(!strcmp(links->items[2].url, "welcome.html"));
+        assert(first < second);
+        assert(links->items[1].first_byte == first && links->items[2].first_byte == second);
+        assert(links->spans[1].link_index == 1 && links->spans[1].start == first);
+        assert(links->spans[2].link_index == 2 && links->spans[2].start == second);
+        size_t first_row = html_row_at(doc, first);
+        size_t second_row = html_row_at(doc, second);
+        assert(tam_html_document_row(doc, first_row, NULL, row) == TAM_RENDER_ROW);
+        assert(strstr(row, "First label"));
+        assert(tam_html_document_row(doc, second_row, NULL, row) == TAM_RENDER_ROW);
+        assert(strstr(row, widths[i] == 20 ? "Second" : "Second label"));
+        if (widths[i] == 20)
+            assert(html_row_at(doc, links->spans[2].end - 1) == second_row + 1);
+    }
+    tam_html_document_free(doc);
+}
+
+static void test_html_document_positions(void)
+{
+    struct tam_html_document *doc =
+        open_html_fixture("tests/fixtures/html-layout/pager-anchors.html");
+    const struct tam_render_links *links = tam_html_document_links(doc);
+    off_t named = html_anchor_byte(links, "Second part");
+    off_t explicit_id = html_anchor_byte(links, "third");
+    size_t wide_third_row = html_row_at(doc, explicit_id);
+    const int widths[] = {100, 56, 20, 100};
+    for (size_t i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) {
+        assert(tam_html_document_reflow(doc, widths[i]) == 0);
+        assert(named == html_anchor_byte(links, "Second part"));
+        assert(explicit_id == html_anchor_byte(links, "third"));
+        char row[4096];
+        assert(tam_html_document_row(doc, html_row_at(doc, named), NULL, row) == TAM_RENDER_ROW);
+        assert(!strcmp(row, "Second part"));
+        size_t third_row = html_row_at(doc, explicit_id);
+        assert(tam_html_document_row(doc, third_row, NULL, row) == TAM_RENDER_ROW);
+        assert(!strcmp(row, "Third part"));
+        if (widths[i] == 20)
+            assert(third_row > wide_third_row);
+        else if (widths[i] == 100)
+            assert(third_row == wide_third_row);
+
+        for (size_t n = 0; n < tam_html_document_row_count(doc); n++) {
+            struct tam_position position;
+            size_t restored;
+            assert(tam_html_document_row_position(doc, n, &position));
+            assert(tam_html_document_position_row(doc, position, &restored));
+            assert(n == restored);
+        }
+    }
+    assert(tam_html_document_reflow(doc, 0) == -1 && errno == EINVAL);
+    assert(html_row_at(doc, explicit_id) == wide_third_row);
+    tam_html_document_free(doc);
+
+    const char pre[] = "<pre>ab\tcd</pre>";
+    doc = tam_html_document_open(pre, sizeof(pre) - 1, 3, true);
+    assert(doc);
+    struct tam_position start;
+    assert(tam_html_document_row_position(doc, 2, &start));
+    assert(start.tab_left > 0);
+    size_t row;
+    assert(tam_html_document_position_row(doc, start, &row) && row == 2);
+    assert(tam_html_document_reflow(doc, 20) == 0);
+    assert(tam_html_document_position_row(doc, start, &row) && row == 0);
+    tam_html_document_free(doc);
+}
+
 int main(void)
 {
     test_short_source();
@@ -631,6 +769,8 @@ int main(void)
     test_mermaid();
     test_links_and_anchors();
     test_html_table_structure();
+    test_html_document_links();
+    test_html_document_positions();
     test_deep_nesting();
     test_linear_time();
     puts("render: ok");

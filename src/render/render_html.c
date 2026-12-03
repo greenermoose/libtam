@@ -3,6 +3,7 @@
 #include <tam_uni.h>
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -195,7 +196,8 @@ static bool tag_start(const char *src, size_t i, size_t len)
 }
 
 /* Store the open cell, trimmed, in the table's last row (B6). */
-static void end_cell(struct tam__rtable *table, struct tam_render_buf *cell_buf,
+static void end_cell(struct tam_render_buf *b, struct tam__rtable *table,
+                     struct tam_render_buf *cell_buf,
                      struct html_istyle *istyle, int *istyle_depth)
 {
     flush_istyles_for(istyle, istyle_depth, cell_buf);
@@ -215,7 +217,13 @@ static void end_cell(struct tam__rtable *table, struct tam_render_buf *cell_buf,
         tam__rbuf_copy_spans(&trimmed, 0, cell_buf, cstart, cl);
         tam__rbuf_copy_links(&trimmed, 0, cell_buf, cstart, cl, NULL, NULL);
     }
-    (void)tam__rtable_add_cell(table, &trimmed);
+    tam__rbuf_copy_block_anchors(&trimmed, cell_buf);
+    if (trimmed.oom || cell_buf->oom) {
+        b->oom = true;
+        tam_render_buf_free(&trimmed);
+    } else if (!tam__rtable_add_cell(table, &trimmed)) {
+        b->oom = true;
+    }
 }
 
 static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
@@ -226,12 +234,13 @@ static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
     tam__rtable_free(table);
 }
 
-void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
-                 int width, bool ascii)
+static void render_html(struct tam_render_buf *b, const char *src, size_t len,
+                        int width, bool ascii, bool retained)
 {
     const struct tam_render_box *box = tam_render_box_chars(ascii);
     if (width < 20)
         width = 20;
+    int flow_width = retained ? INT_MAX : width;
 
     struct tam_render_buf text;
     tam_render_buf_init(&text);
@@ -271,7 +280,7 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
     bool loose = false;
     bool no_gt = false;
 
-    for (size_t i = 0; i < len;) {
+    for (size_t i = 0; i < len && !b->oom;) {
         if (src[i] == '<' && tag_start(src, i, len)) {
             if (i + 3 < len && memcmp(src + i, "<!--", 4) == 0) {
                 size_t cend = i + 4;
@@ -369,10 +378,11 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                         tam__rbuf_add_anchor(b, heading_id.data, heading_id.len, h_anchor);
                         tam_render_buf_clear(&heading_id);
                     }
-                    tam__rbuf_add_heading_anchor(b, text.data ? text.data : "", text.len,
-                                            h_anchor);
+                    if (!retained)
+                        tam__rbuf_add_heading_anchor(b, text.data ? text.data : "",
+                                                     text.len, h_anchor);
                     tam__rbuf_fill_style(&text, 0, text.len, hstyle);
-                    tam__rbuf_wrap_styled(b, &text, width, "", "", TAM_RENDER_STYLE_NONE);
+                    tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
                     if (heading <= 2) {
                         int w = tam__render_str_width(text.data, text.len);
                         if (w > width)
@@ -390,30 +400,46 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                     snprintf(pfx, sizeof(pfx), "%s ", box->v);
                     tam__rbuf_blank_line(b);
                     tam__rbuf_fill_style(&text, 0, text.len, TAM_RENDER_STYLE_QUOTE);
-                    tam__rbuf_wrap_styled(b, &text, width, pfx, pfx, TAM_RENDER_STYLE_QUOTE);
+                    tam__rbuf_wrap_styled(b, &text, flow_width, pfx, pfx, TAM_RENDER_STYLE_QUOTE);
                 } else if (in_li) {
                     tam__rbuf_newline(b);
-                    tam__rbuf_wrap_styled(b, &text, width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
+                    tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
                     in_li = false;
                 } else {
                     tam__rbuf_blank_line(b);
-                    tam__rbuf_wrap_styled(b, &text, width, "", "", TAM_RENDER_STYLE_NONE);
+                    tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
                 }
                 tam_render_buf_clear(&text);
             }
 
             if (!closing) {
                 tam_render_buf_clear(&attr_id);
-                extract_attr(tag, tlen, "id", &attr_id, ascii);
-                if (attr_id.len == 0 && tag_eq(name, "a"))
+                extract_attr(tag, tlen, "id", &attr_id, ascii && !retained);
+                if (!retained && attr_id.len == 0 && tag_eq(name, "a"))
                     extract_attr(tag, tlen, "name", &attr_id, ascii);
+                bool cell_start = in_table && (tag_eq(name, "th") || tag_eq(name, "td"));
+                struct tam_render_buf *anchor_dst = b;
+                if (retained && !in_pre && !cell_start) {
+                    if (in_cell)
+                        anchor_dst = &cell_buf;
+                    else if (heading || text.len || is_heading || tag_eq(name, "p") ||
+                             tag_eq(name, "li") || tag_eq(name, "blockquote"))
+                        anchor_dst = &text;
+                }
                 if (attr_id.len > 0) {
-                    if (is_heading) {
+                    if (is_heading && !retained) {
                         tam_render_buf_clear(&heading_id);
                         tam__rbuf_putn(&heading_id, attr_id.data, attr_id.len);
-                    } else {
-                        tam__rbuf_add_anchor(b, attr_id.data, attr_id.len, b->len);
+                    } else if (!retained || !cell_start) {
+                        tam__rbuf_add_anchor(anchor_dst, attr_id.data, attr_id.len,
+                                             anchor_dst->len);
                     }
+                }
+                if (retained && tag_eq(name, "a")) {
+                    tam_render_buf_clear(&attr_id);
+                    extract_attr(tag, tlen, "name", &attr_id, false);
+                    tam__rbuf_add_anchor(anchor_dst, attr_id.data, attr_id.len,
+                                         anchor_dst->len);
                 }
             }
 
@@ -451,14 +477,16 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                     heading = name[1] - '0';
                 }
             } else if (tag_eq(name, "br")) {
-                if (in_cell)
+                if (retained && in_link)
+                    tam__rbuf_putc(&link_text, in_pre ? '\n' : ' ');
+                else if (in_cell)
                     tam__rbuf_putc(&cell_buf, ' ');
                 else if (in_pre)
                     tam__rbuf_putc(b, '\n');
                 else if (text.len > 0) {
                     flush_istyles_for(istyle, &istyle_depth, &text);
                     tam__rbuf_newline(b);
-                    tam__rbuf_wrap_styled(b, &text, width, "", "", TAM_RENDER_STYLE_NONE);
+                    tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
                     tam_render_buf_clear(&text);
                 }
             } else if (tag_eq(name, "hr")) {
@@ -515,7 +543,7 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                     if (text.len > 0) {
                         flush_istyles_for(istyle, &istyle_depth, &text);
                         tam__rbuf_newline(b);
-                        tam__rbuf_wrap_styled(b, &text, width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
+                        tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
                         tam_render_buf_clear(&text);
                     }
                     in_li = false;
@@ -525,11 +553,12 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                     in_link = true;
                     tam_render_buf_clear(&link_href);
                     tam_render_buf_clear(&link_text);
-                    extract_attr(tag, tlen, "href", &link_href, ascii);
+                    extract_attr(tag, tlen, "href", &link_href, ascii && !retained);
                 } else if (in_link) {
                     flush_istyles_for(istyle, &istyle_depth, &link_text);
                     in_link = false;
-                    struct tam_render_buf *dst = in_cell ? &cell_buf : &text;
+                    struct tam_render_buf *dst = in_cell ? &cell_buf
+                                               : retained && in_pre ? b : &text;
                     size_t l0 = dst->len;
                     size_t l1 = l0;
                     if (link_text.len > 0) {
@@ -540,7 +569,7 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                         if (link_href.len > 0)
                             tam__rbuf_add_link(dst, l0, l1, link_href.data, link_href.len);
                     }
-                    if (link_href.len > 0 &&
+                    if (!retained && link_href.len > 0 &&
                         !(link_href.len == link_text.len &&
                           memcmp(link_href.data, link_text.data, link_href.len) == 0)) {
                         size_t u0 = dst->len;
@@ -557,7 +586,7 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                 /* A cell, row or table end tag may be left out; the next
                  * cell, row or table, or the end, closes it (B6). */
                 if (in_cell) {
-                    end_cell(&table, &cell_buf, istyle, &istyle_depth);
+                    end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
                     in_cell = false;
                 }
                 if (in_table) {
@@ -571,23 +600,25 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                 }
             } else if (tag_eq(name, "tr") && in_table) {
                 if (in_cell) {
-                    end_cell(&table, &cell_buf, istyle, &istyle_depth);
+                    end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
                     in_cell = false;
                 }
-                if (!closing)
-                    (void)tam__rtable_add_row(&table);
+                if (!closing && !tam__rtable_add_row(&table))
+                    b->oom = true;
             } else if ((tag_eq(name, "th") || tag_eq(name, "td")) && in_table) {
                 if (!closing) {
                     if (in_cell)
-                        end_cell(&table, &cell_buf, istyle, &istyle_depth);
-                    if (table.nrows == 0)
-                        (void)tam__rtable_add_row(&table);
+                        end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
+                    if (table.nrows == 0 && !tam__rtable_add_row(&table))
+                        b->oom = true;
                     in_cell = true;
                     tam_render_buf_clear(&cell_buf);
+                    if (retained)
+                        tam__rbuf_add_anchor(&cell_buf, attr_id.data, attr_id.len, 0);
                     if (tag_eq(name, "th") && table.nrows == 1)
                         table.has_header = true;
                 } else if (in_cell) {
-                    end_cell(&table, &cell_buf, istyle, &istyle_depth);
+                    end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
                     in_cell = false;
                 }
             }
@@ -619,17 +650,32 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
     if (text.len > 0) {
         flush_istyles_for(istyle, &istyle_depth, &text);
         tam__rbuf_blank_line(b);
-        tam__rbuf_wrap_styled(b, &text, width, "", "", TAM_RENDER_STYLE_NONE);
+        tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
     }
     if (in_cell)
-        end_cell(&table, &cell_buf, istyle, &istyle_depth);
+        end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
     if (in_table)
         end_table(b, &table, width, ascii);
 
+    b->oom |= cell_buf.oom || heading_id.oom || attr_id.oom ||
+              link_text.oom || link_href.oom || text.oom;
     tam_render_buf_free(&cell_buf);
     tam_render_buf_free(&heading_id);
     tam_render_buf_free(&attr_id);
     tam_render_buf_free(&link_text);
     tam_render_buf_free(&link_href);
     tam_render_buf_free(&text);
+}
+
+void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
+                     int width, bool ascii)
+{
+    render_html(b, src, len, width, ascii, false);
+}
+
+void tam__render_html_document(struct tam_render_buf *b, const char *src,
+                               size_t len, bool ascii)
+{
+    /* Keep structural decoration and table columns independent of reflow. */
+    render_html(b, src, len, 72, ascii, true);
 }

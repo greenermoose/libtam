@@ -104,7 +104,8 @@ OOM_WRAPS = malloc calloc realloc strdup strndup
 # libtam-render.a: tam-view's document source, layout and renderers. It
 # needs only libtam.a, so it is built and installed by default.
 RENDER_SRCS = src/render/source.c src/render/layout.c src/render/render.c \
-              src/render/render_md.c src/render/render_html.c src/render/render_mermaid.c
+              src/render/render_md.c src/render/render_html.c src/render/render_mermaid.c \
+              src/render/html_document.c
 RENDER_OBJS = $(patsubst src/render/%.c,build/render/%.o,$(RENDER_SRCS))
 RENDER_SAN_OBJS = $(patsubst src/render/%.c,build/render-san/%.o,$(RENDER_SRCS))
 RENDER_LIB = build/libtam-render.a

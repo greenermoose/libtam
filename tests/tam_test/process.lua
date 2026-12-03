@@ -64,7 +64,8 @@ end
 function M.remove_tree(path)
     -- Only called on scratch directories created by mkdtemp.
     local quoted = "'" .. path:gsub("'", "'\\''") .. "'"
-    assert(os.execute("/bin/rm -rf -- " .. quoted) == 0, "cannot remove " .. path)
+    local status = os.execute("/bin/rm -rf -- " .. quoted)
+    assert(status == 0 or status == true, "cannot remove " .. path)
 end
 
 function M.spawn(argv, opts)

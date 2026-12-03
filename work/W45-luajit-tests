@@ -19,8 +19,8 @@ DONE
 
 FAILED
 
-  HEAD already has 0.24.1 manual stamps against VERSION 0.24.2.
-  The migrated manual check passed with VERSION=0.24.1.
+  The original 0.24.1 manual stamps disagreed with VERSION 0.24.2.
+  Updated the stamps so the default version check passes.
 
 HANDOFF
 

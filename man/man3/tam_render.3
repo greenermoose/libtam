@@ -1,4 +1,4 @@
-.TH TAM_RENDER 3 "libtam 0.22.0" "libtam" "LIBTAM"
+.TH TAM_RENDER 3 "libtam 0.23.0" "libtam" "LIBTAM"
 .SH NAME
 tam_render \- buffered document source and in-memory document rendering
 .SH SYNOPSIS
@@ -131,6 +131,12 @@ returns the number of rows, and
 renders a zero-based row using the same style options and buffer
 capacities as
 .BR tam_render_row_styled .
+.B tam_html_document_row_bytes
+renders a plain row and maps each output byte to an offset in the
+retained text. Allocate both arrays with
+.B tam_render_row_capacity
+entries. Offsets for expanded tabs and replacement glyphs refer to the
+original character.
 Use
 .B tam_html_document_row_position
 to save a viewport location and

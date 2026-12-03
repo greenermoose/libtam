@@ -6,8 +6,8 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.20.7` (branch `dev`)
-- **Progress:** 6 of 8 phases done; PH07 in progress (`0.20.7` done, `0.20.8` next)
+- **Current version:** `0.23.0` (branch `dev`)
+- **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
   exact `libtam` version. `1.0.0` freezes the API.
@@ -135,6 +135,7 @@ Linux.
 | **0.20.8** | `man3` reference pages and examples for all public modules and archives; B7 split-sequence key timeout fix | Developed (2026-11-30, W37; Fred acceptance pending) |
 | **0.21.0** | Optional libdbus adapter on tam_loop with asynchronous calls, owner watches and object export | Development |
 | **0.22.0** | Opt-in retained HTML layout with stable link occurrences, explicit anchors and position mapping across resize | Development |
+| **0.23.0** | Map the output bytes of a retained HTML row to positions for structured pager drawing | Development |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 
 ### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)

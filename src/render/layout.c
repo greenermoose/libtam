@@ -1,4 +1,4 @@
-#include "tam_render.h"
+#include "render_internal.h"
 
 #include <tam_pager.h>
 #include <tam_uni.h>
@@ -388,9 +388,9 @@ static unsigned char resolve_style(const struct tam_render_row_style *st,
     return TAM_RENDER_STYLE_NONE;
 }
 
-int tam_render_row_styled(struct tam_source *s, struct tam_position start, int width,
-                    int skip, bool chop, const struct tam_render_row_style *style,
-                    char *out, struct tam_position *next)
+static int render_row(struct tam_source *s, struct tam_position start, int width,
+                      int skip, bool chop, const struct tam_render_row_style *style,
+                      char *out, struct tam_position *next, off_t *bytes)
 {
     bool has_links = style && style->links && style->links->span_count > 0;
     bool has_style = style && (style->doc_count > 0 || style->search_count > 0 ||
@@ -494,6 +494,10 @@ int tam_render_row_styled(struct tam_source *s, struct tam_position start, int w
                     emit_style(out, &used, &active, want, linux_vt, attention);
                 }
                 memcpy(out + used, g.bytes, g.len);
+                if (bytes) {
+                    for (size_t i = 0; i < g.len; i++)
+                        bytes[used + i] = glyph_byte;
+                }
                 used += g.len;
             }
         }
@@ -687,6 +691,20 @@ int tam_render_row_styled(struct tam_source *s, struct tam_position start, int w
     }
     *next = p;
     return TAM_RENDER_ROW;
+}
+
+int tam_render_row_styled(struct tam_source *s, struct tam_position start, int width,
+                    int skip, bool chop, const struct tam_render_row_style *style,
+                    char *out, struct tam_position *next)
+{
+    return render_row(s, start, width, skip, chop, style, out, next, NULL);
+}
+
+int tam__render_row_bytes(struct tam_source *s, struct tam_position start,
+                          int width, char *out, off_t *bytes)
+{
+    struct tam_position next;
+    return render_row(s, start, width, 0, false, NULL, out, &next, bytes);
 }
 
 int tam_render_row_h(struct tam_source *s, struct tam_position start, int width,

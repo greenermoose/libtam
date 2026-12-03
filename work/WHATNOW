@@ -3,15 +3,18 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-02, with W41
+Updated: 2026-12-03, with W42
 
 
 STATE
 
+  0.23.0 in dev (W42) exposes retained positions for each output byte
+  of a row. The tam-bud pager uses them to draw its own styles and links.
+  The retained pager is opt-in.
+
   0.22.0 in dev (W41) adds retained HTML layout for terminal readers.
   Link IDs, style spans and explicit anchors use a retained rendering.
   Reflow updates the row index using the existing terminal cell logic.
-  tam-bud still uses its own renderer.
 
   W40 shares subprocess launch between the two exec entry points.
 
@@ -243,9 +246,9 @@ STATE
 
 NEXT
 
-  1. Continue the tam-bud migration with pager integration and verify
-     word wrapping, viewport restoration, link selection and anchor
-     jumps in the PTY tests before switching the default reader.
+  1. Bring retained prose wrapping to word boundaries and check it in
+     the tam-bud PTY. W42 verified viewport restoration, same-href
+     link occurrence focus and explicit anchors through reflow.
      Folds, sandboxes, manual URL discovery, narrow tables and text
      serialization are later slices. Retire old code after the switch.
   2. 0.21.0 passed the libtam suite and a staged dock build. Verify

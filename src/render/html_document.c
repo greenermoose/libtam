@@ -169,3 +169,12 @@ int tam_html_document_row(struct tam_html_document *doc, size_t row,
     return tam_render_row_styled(&doc->source, start, doc->width, 0, false,
                                  style, out, &next);
 }
+
+int tam_html_document_row_bytes(struct tam_html_document *doc, size_t row,
+                                char *out, off_t *bytes)
+{
+    struct tam_position start;
+    if (!tam_html_document_row_position(doc, row, &start))
+        return TAM_RENDER_EOF;
+    return tam__render_row_bytes(&doc->source, start, doc->width, out, bytes);
+}

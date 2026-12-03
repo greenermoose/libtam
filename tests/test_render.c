@@ -749,6 +749,12 @@ static void test_html_document_positions(void)
     struct tam_position start;
     assert(tam_html_document_row_position(doc, 2, &start));
     assert(start.tab_left > 0);
+    char text[128];
+    off_t bytes[128];
+    assert(tam_render_row_capacity(3) <= sizeof(text));
+    assert(tam_html_document_row_bytes(doc, 2, text, bytes) == TAM_RENDER_ROW);
+    assert(!strcmp(text, "  c"));
+    assert(bytes[0] == 2 && bytes[1] == 2 && bytes[2] == 3);
     size_t row;
     assert(tam_html_document_position_row(doc, start, &row) && row == 2);
     assert(tam_html_document_reflow(doc, 20) == 0);

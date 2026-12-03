@@ -1,0 +1,46 @@
+W42 RETAINED ROW BYTE POSITIONS
+
+Date: 2026-12-03
+AI harness: codex 0.173.0
+AI model: gpt-6.2-sol
+Continues: W41
+
+GUIDANCE
+
+  Fred: "Continue the tam-bud HTML renderer migration. Read the workstation
+  and repo instructions and libtam’s work/WHATNOW and work/W41-html-layout.
+  Verify both checkout heads. The first slice is in local libtam commit
+  52d241e (0.22.0), and tam-bud was left at 87b3b98.
+
+  Wire the tam-bud pager to libtam’s retained HTML API behind an opt-in
+  path. Keep the existing renderer as the default. Use width-independent
+  positions to restore the viewport after resize, and use link occurrence
+  IDs to preserve focus when two links share an href.
+
+  Run the relevant terminal tests. Verify that Tab and Enter distinguish the
+  same-href links at 100 and 56 columns, and that explicit id and <a name>
+  jumps land on the intended headings after resize, including at 20 columns.
+  Report any parity gaps, especially prose word wrapping.
+
+  Keep this slice to pager integration and verification. Defer folds,
+  sandboxes, manual URL discovery, narrow-table parity, plain-text
+  serialization, and legacy code deletion."
+
+DONE
+
+  Started from the clean 52d241e checkout at 0.22.0. Exposed row byte
+  positions for clients that draw their own spans. The pager consumes
+  that map and the existing retained style and link tables.
+  Renderer and layout tests passed under ASan, UBSan and LeakSanitizer.
+  Header checks passed in C17 and C23. Groff rendered all 33 pages.
+
+FAILED
+
+  LeakSanitizer could not inspect the sandboxed test processes.
+  Both suites passed with leak checking outside the sandbox.
+
+HANDOFF
+
+  The tam-bud PTY verified resize, link occurrence focus and anchor
+  jumps. Retained prose still wraps by cells and needs word wrapping
+  parity before the default switches.

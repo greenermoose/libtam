@@ -278,6 +278,13 @@ bool tam_html_document_position_row(const struct tam_html_document *doc,
 int tam_html_document_row(struct tam_html_document *doc, size_t row,
                           const struct tam_render_row_style *style, char *out);
 
+/* Render a plain row and map each output byte into the retained text.
+ * Both arrays have tam_render_row_capacity(width) entries. The position
+ * array has no terminator. Expanded tabs and replacement glyphs report
+ * the byte of the original character. */
+int tam_html_document_row_bytes(struct tam_html_document *doc, size_t row,
+                                char *out, off_t *bytes);
+
 #ifdef __cplusplus
 }
 #endif

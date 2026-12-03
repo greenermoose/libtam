@@ -27,6 +27,10 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
 
 ## Versions
 
+- **0.23.0: Structured pager row positions** — **Development (W42)**
+  - The retained HTML row byte map lets a pager render with its own
+    styles and link focus using the retained document's metadata.
+
 - **0.20.0: Full API and cross-distro audit** — **Done (2026-11-29, W33)**
   - Audited all 24 public headers (`include/tam*.h`):
     - Added missing `extern "C"` guards and concise ownership/error comments to `include/tam_render.h`.

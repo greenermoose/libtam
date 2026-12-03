@@ -55,6 +55,8 @@ void tam__rbuf_wrap_styled(struct tam_render_buf *b, const struct tam_render_buf
 
 void tam__render_html_document(struct tam_render_buf *b, const char *src,
                                size_t len, bool ascii);
+int tam__render_row_bytes(struct tam_source *s, struct tam_position start,
+                          int width, char *out, off_t *bytes);
 int tam__render_buf_source(const struct tam_render_buf *b, struct tam_source *out);
 
 int tam__render_str_width(const char *s, size_t len);

@@ -16,3 +16,6 @@ T.with_tempdir to clean up test fixtures even if assertions fail.
 Sync consumer snapshots with tools/sync-tam-test.lua REPOSITORY REVISION.
 Use tools/sync-tam-test.lua --check REPOSITORY to verify the pinned files.
 Both commands use the local libtam Git checkout.
+
+Use require("tam_test.pty").capture(argv, options) for a bounded transcript
+from a real terminal, including its terminal line endings and exit status.

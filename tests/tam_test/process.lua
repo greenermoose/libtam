@@ -74,8 +74,9 @@ function M.spawn(argv, opts)
     if opts.env then
         command = { "/usr/bin/env" }
         if opts.clear_env then command[#command + 1] = "-i" end
+        command[#command + 1] = "--"
         for key, value in pairs(opts.env) do
-            assert(key:match("^[%a_][%w_]*$"), "invalid environment name")
+            assert(key ~= "" and not key:find("=", 1, true), "invalid environment name")
             command[#command + 1] = key .. "=" .. value
         end
     end
@@ -86,7 +87,8 @@ function M.spawn(argv, opts)
         cargv[i - 1] = ffi.cast("char *", value)
     end
     local dir = M.tmpdir("tam-proc")
-    local input, output, stderr = dir .. "/stdin", dir .. "/stdout", dir .. "/stderr"
+    local input, output = dir .. "/stdin", dir .. "/stdout"
+    local stderr = opts.merge_stderr and output or dir .. "/stderr"
     local prepared, err = pcall(function()
         if opts.stdin ~= nil then M.write(input, opts.stdin) end
         M.write(output, "")
@@ -96,11 +98,21 @@ function M.spawn(argv, opts)
     local pid = C.fork()
     if pid == 0 then
         if C.setpgid(0, 0) ~= 0 then C._exit(127) end
-        local paths = { opts.stdin ~= nil and input or "/dev/null", output, stderr }
-        for i, path in ipairs(paths) do
-            local fd = C.open(path, i == 1 and 0 or 1)
-            if fd < 0 or C.dup2(fd, i - 1) < 0 then C._exit(127) end
-            if fd ~= i - 1 then C.close(fd) end
+        if opts.terminal then
+            local terminal = opts.terminal
+            C.close(terminal.master)
+            for fd = 0, 2 do
+                if C.dup2(terminal.slave, fd) < 0 then C._exit(127) end
+            end
+            if terminal.slave > 2 then C.close(terminal.slave) end
+        else
+            local paths = { opts.stdin ~= nil and input or "/dev/null", output, stderr }
+            for i, path in ipairs(paths) do
+                -- O_APPEND for outputs that can share the same file.
+                local fd = C.open(path, i == 1 and 0 or 1025)
+                if fd < 0 or C.dup2(fd, i - 1) < 0 then C._exit(127) end
+                if fd ~= i - 1 then C.close(fd) end
+            end
         end
         if opts.cwd and C.chdir(opts.cwd) ~= 0 then C._exit(127) end
         C.execvp(command[1], cargv)
@@ -117,12 +129,14 @@ function M.spawn(argv, opts)
         C.kill(-pid, sig)
     end
     function handle:finish()
+        if self.result then return self.result end
         self:signal(9)
         if self.code == nil then self.code = wait(pid, 0) end
         local ok, out, errout = pcall(function() return M.read(output), M.read(stderr) end)
         M.remove_tree(dir)
         if not ok then error(out, 0) end
-        return { code = self.code, stdout = out, stderr = errout }
+        self.result = { code = self.code, stdout = out, stderr = opts.merge_stderr and "" or errout }
+        return self.result
     end
     return handle
 end

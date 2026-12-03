@@ -17,6 +17,7 @@ PACKAGES INSTALLED IN THE IMAGE
   fortify-headers  _FORTIFY_SOURCE=3 wrappers for musl
   dbus-dev         headers and library for libtam-portal.a tests
   pkgconf          pkg-config for dbus-1
+  luajit           test runner
 
 HOW TO RUN
 
@@ -35,8 +36,8 @@ WHAT IT RUNS AND WHAT IT SKIPS
     `-O2 -D_FORTIFY_SOURCE=3 -Wframe-larger-than=4096`.
   - All core, portal, render, OOM (`tests/oom.c`), and seeded fuzz
     (`tests/fuzz.c`) test suites.
-  - `tests/check-headers.sh` (strict C17 and C23 standalone header checks).
-  - `tests/deps.sh` (`readelf -d` check that core/render test binaries link
+  - `tests/check-source.lua headers` (strict C17 and C23 standalone header checks).
+  - `tests/check-source.lua deps` (`readelf -d` check that core/render test binaries link
     only musl libc and any active sanitizer runtime).
 
   Skips:

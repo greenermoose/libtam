@@ -407,8 +407,7 @@ test-musl:
 		exit 1; \
 	}
 	@if ! $(PODMAN) image exists $(MUSL_IMAGE) || [ ! -f build/.musl-image ] || \
-	    [ tests/musl/Containerfile -nt build/.musl-image ] || \
-	    [ tests/musl/run.sh -nt build/.musl-image ]; then \
+	    [ tests/musl/Containerfile -nt build/.musl-image ]; then \
 		mkdir -p build && $(PODMAN) build -t $(MUSL_IMAGE) tests/musl && touch build/.musl-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(MUSL_IMAGE)
@@ -419,8 +418,7 @@ test-void-glibc:
 		exit 1; \
 	}
 	@if ! $(PODMAN) image exists $(VOID_GLIBC_IMAGE) || [ ! -f build/.void-glibc-image ] || \
-	    [ tests/void-glibc/Containerfile -nt build/.void-glibc-image ] || \
-	    [ tests/void-glibc/run.sh -nt build/.void-glibc-image ]; then \
+	    [ tests/void-glibc/Containerfile -nt build/.void-glibc-image ]; then \
 		mkdir -p build && $(PODMAN) build -t $(VOID_GLIBC_IMAGE) tests/void-glibc && touch build/.void-glibc-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(VOID_GLIBC_IMAGE)
@@ -431,8 +429,7 @@ test-void-musl:
 		exit 1; \
 	}
 	@if ! $(PODMAN) image exists $(VOID_MUSL_IMAGE) || [ ! -f build/.void-musl-image ] || \
-	    [ tests/void-musl/Containerfile -nt build/.void-musl-image ] || \
-	    [ tests/void-musl/run.sh -nt build/.void-musl-image ]; then \
+	    [ tests/void-musl/Containerfile -nt build/.void-musl-image ]; then \
 		mkdir -p build && $(PODMAN) build -t $(VOID_MUSL_IMAGE) tests/void-musl && touch build/.void-musl-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(VOID_MUSL_IMAGE)
@@ -493,8 +490,8 @@ build/cov/test_render: tests/test_render.c $(COV_RENDER_LIB) $(COV_LIB) | build/
 coverage:
 	rm -rf build/cov build/cov-render
 	$(MAKE) $(COV_BINS)
-	@for bin in $(COV_BINS); do ./"$$bin" || exit 1; done
-	sh tools/coverage-report.sh $(SRCS) $(RENDER_SRCS)
+	$(LUAJIT) tests/run-native.lua bins $(COV_BINS)
+	$(LUAJIT) tools/coverage-report.lua $(SRCS) $(RENDER_SRCS)
 
 clean:
 	rm -rf build

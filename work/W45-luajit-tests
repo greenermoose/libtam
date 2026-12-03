@@ -14,6 +14,8 @@ DONE
   Added the common LuaJIT assertions, runner and process helpers.
   Ported the native, private-bus, header, man and dependency drivers.
   The framework and header checks passed on the Arch workstation.
+  Added PTY capture and LuaJIT distro and coverage drivers.
+  Native sanitizer and private bus tests passed on the Arch workstation.
 
 FAILED
 
@@ -22,4 +24,4 @@ FAILED
 
 HANDOFF
 
-  Complete distro and coverage parity checks with the common runner.
+  Distro and coverage scripts are ported. Verify them in the test images.

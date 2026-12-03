@@ -8,11 +8,9 @@ RUN xbps-install -Sy xbps && \
 		binutils \
 		pkgconf \
 		dbus-devel \
+		LuaJIT \
 		linux-headers \
 		tar && \
 	rm -rf /var/cache/xbps/*
 
-COPY run.sh /usr/local/bin/run-void-musl-tests.sh
-RUN chmod +x /usr/local/bin/run-void-musl-tests.sh
-
-ENTRYPOINT ["/usr/local/bin/run-void-musl-tests.sh"]
+ENTRYPOINT ["luajit", "/src/tests/distro.lua", "void-musl", "/src"]

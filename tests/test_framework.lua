@@ -31,4 +31,11 @@ suite.test("cleanup after an assertion", function()
     T.eq(process.run({ "test", "-e", dir }).code, 1)
 end)
 
+suite.test("captures terminal output and status", function()
+    local pty = require("tam_test.pty")
+    local result = pty.capture({ "sh", "-c", "test -t 1 && printf 'terminal\\n'; exit 3" })
+    T.eq(result.code, 3)
+    T.eq(result.output, "terminal\r\n")
+end)
+
 return suite

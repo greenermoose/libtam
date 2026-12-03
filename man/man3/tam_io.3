@@ -47,8 +47,9 @@ on success.
 uses EIO for a zero-byte write, plus the underlying write or poll
 errors.
 .B tam_read_line
-uses ERANGE when the line does not fit, EINVAL for a FIFO, device or
-directory, and otherwise reports the open or read error.
+uses ERANGE when the line does not fit, EINVAL for an embedded NUL,
+FIFO or device, and EISDIR for a directory. Other errors come from
+the underlying open or read.
 .SH EXAMPLE
 From
 .IR examples/files.c :

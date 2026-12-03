@@ -3,10 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-03, with W43
+Updated: 2026-12-03, with W44
 
 
 STATE
+
+  0.24.2 rejects embedded NUL bytes in text line reads.
 
   0.24.0–0.24.1 in dev (W43) add Unicode HTML reader text, word and
   grapheme reflow, and hanging indents. Tam-bud uses retained text for

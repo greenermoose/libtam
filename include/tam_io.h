@@ -18,7 +18,8 @@ int tam_write_all(int fd, const void *buf, size_t len);
  * attribute, into buf without the newline, trimmed of spaces, tabs and
  * carriage returns at both ends. An empty line gives "". 0, or -1 with
  * errno: ERANGE when the line does not fit in `size` (nothing is cut
- * short), EINVAL for a FIFO, device or directory, or open's errno. */
+ * short), EINVAL for an embedded NUL or a FIFO or device, EISDIR for a
+ * directory, or the underlying open or read error. */
 int tam_read_line(const char *path, char *buf, size_t size);
 
 #ifdef __cplusplus

@@ -90,6 +90,13 @@ static void test_io(void)
     assert(tam_read_line(at("line"), line, sizeof line) == 0 && strcmp(line, "42") == 0);
     put("noeol", "abc");
     assert(tam_read_line(at("noeol"), line, sizeof line) == 0 && strcmp(line, "abc") == 0);
+    const char malformed[] = "42\0extra\n";
+    int line_fd = open(at("malformed"), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(line_fd >= 0);
+    assert(tam_write_all(line_fd, malformed, sizeof malformed - 1) == 0);
+    assert(close(line_fd) == 0);
+    assert(tam_read_line(at("malformed"), line, sizeof line) == -1);
+    assert(errno == EINVAL && line[0] == '\0');
     put("empty", "\n");
     assert(tam_read_line(at("empty"), line, sizeof line) == 0 && line[0] == '\0');
     put("long", "0123456789abcdefXYZ\n");

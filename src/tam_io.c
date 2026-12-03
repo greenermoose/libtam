@@ -80,6 +80,12 @@ int tam_read_line(const char *path, char *buf, size_t size)
                 done = 1;
                 break;
             }
+            if (chunk[i] == '\0') {
+                close(fd);
+                buf[0] = '\0';
+                errno = EINVAL;
+                return -1;
+            }
             if (used == 0 && is_blank(chunk[i])) continue;
             if (used + 1 < size) {
                 buf[used++] = chunk[i];

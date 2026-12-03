@@ -21,6 +21,7 @@ DONE
   Renderer, layout, terminal, and 12 seeded fuzz targets passed with
   sanitizers and leak checking. Header checks passed in C17 and C23.
   Groff rendered all 33 reference pages.
+  0.24.1 keeps list, definition and code indents on wrapped rows.
 
 FAILED
 

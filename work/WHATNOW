@@ -8,9 +8,9 @@ Updated: 2026-12-03, with W43
 
 STATE
 
-  0.24.0 in dev (W43) adds Unicode HTML reader text and reflows it at
-  word and grapheme boundaries. Tam-bud uses retained text for all
-  reader output. It applies its own Guide metadata and pager widgets.
+  0.24.0–0.24.1 in dev (W43) add Unicode HTML reader text, word and
+  grapheme reflow, and hanging indents. Tam-bud uses retained text for
+  reader output and applies its own Guide metadata and pager widgets.
 
   0.23.0 in dev (W42) exposes retained positions for each output byte
   of a row. The tam-bud pager uses them to draw its own styles and links.

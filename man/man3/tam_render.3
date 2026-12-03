@@ -1,4 +1,4 @@
-.TH TAM_RENDER 3 "libtam 0.24.0" "libtam" "LIBTAM"
+.TH TAM_RENDER 3 "libtam 0.24.1" "libtam" "LIBTAM"
 .SH NAME
 tam_render \- buffered document source and in-memory document rendering
 .SH SYNOPSIS
@@ -116,6 +116,9 @@ tables on success. Rows wrap at spaces when possible and keep grapheme
 clusters together. Mark literal text with
 .B TAM_RENDER_STYLE_PREFORMATTED
 to wrap by cells.
+Mark a list or definition prefix with
+.B TAM_RENDER_STYLE_HANGING_PREFIX
+to preserve its indent on continuation rows.
 .B tam_html_decode_entities
 decodes a plain text or attribute fragment without interpreting markup.
 The caller frees the string.

@@ -90,7 +90,8 @@ enum tam_render_style {
     TAM_RENDER_STYLE_EDGE,
     TAM_RENDER_STYLE_SEARCH,
     TAM_RENDER_STYLE_SEARCH_CUR,
-    TAM_RENDER_STYLE_PREFORMATTED
+    TAM_RENDER_STYLE_PREFORMATTED,
+    TAM_RENDER_STYLE_HANGING_PREFIX
 };
 
 struct tam_render_span {
@@ -269,7 +270,8 @@ struct tam_html_document *tam_html_document_open(const char *src, size_t len,
 /* Open a reader document from already rendered text. The input buffer stays
  * owned by the caller. On success its style and link tables move into the
  * document. Soft line breaks prefer spaces; hard line breaks and preformatted
- * rows are preserved. */
+ * rows are preserved. On continuation rows, a HANGING_PREFIX span at the
+ * start of a logical line is replaced by spaces of the same width. */
 struct tam_html_document *tam_html_document_from_text(struct tam_render_buf *buf,
                                                        int width);
 void tam_html_document_free(struct tam_html_document *doc);

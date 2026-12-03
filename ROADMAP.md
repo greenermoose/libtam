@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.24.0` (branch `dev`)
+- **Current version:** `0.24.1` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -137,6 +137,7 @@ Linux.
 | **0.22.0** | Opt-in retained HTML layout with stable link occurrences, explicit anchors and position mapping across resize | Development |
 | **0.23.0** | Map the output bytes of a retained HTML row to positions for structured pager drawing | Development |
 | **0.24.0** | Retain Unicode HTML text and reflow it at words and grapheme boundaries | Development |
+| **0.24.1** | Preserve hanging indents when list items and code lines wrap | Development |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 
 ### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)

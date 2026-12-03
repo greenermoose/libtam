@@ -167,6 +167,7 @@ static const char *style_sgr(unsigned char style, bool linux_vt)
     case TAM_RENDER_STYLE_H2:         return "\033[1;34m";
     case TAM_RENDER_STYLE_H3:         return "\033[1;33m";
     case TAM_RENDER_STYLE_BOLD:       return "\033[1m";
+    case TAM_RENDER_STYLE_HANGING_PREFIX: return "\033[1m";
     case TAM_RENDER_STYLE_ITALIC:     return linux_vt ? "\033[36m" : "\033[3m";
     case TAM_RENDER_STYLE_STRIKE:     return linux_vt ? "\033[2m" : "\033[9;2m";
     case TAM_RENDER_STYLE_CODE:
@@ -349,6 +350,7 @@ struct row_input {
     const char *text;
     off_t len;
     bool clusters;
+    int indent;
 };
 
 static int row_byte(const struct row_input *input, off_t byte)
@@ -432,11 +434,24 @@ static int render_row(const struct row_input *s, struct tam_position start, int 
 
     if (skip == 0 && !chop) {
         struct tam_position p = start;
-        int cells = 0;
+        int cells = s->indent;
         unsigned marks = 0;
         size_t payload = 0;
         size_t used = 0;
         bool attn_started = false;
+        if (out && s->indent) {
+            if (attention) {
+                emit_raw(out, &used, tam_pager_attention_sgr(linux_vt));
+                attn_started = true;
+            }
+            memset(out + used, ' ', (size_t)s->indent);
+            if (bytes) {
+                off_t byte = start.byte - (start.tab_left && start.byte > 0);
+                for (int i = 0; i < s->indent; i++)
+                    bytes[used + (size_t)i] = byte;
+            }
+            used += (size_t)s->indent;
+        }
 
         for (;;) {
             if (end && tam_position_equal(p, *end))
@@ -757,11 +772,12 @@ int tam_render_row_styled(struct tam_source *s, struct tam_position start, int w
 
 int tam__render_text_row(const char *text, off_t len, bool clusters,
                          struct tam_position start,
-                         const struct tam_position *end, int width,
+                         const struct tam_position *end, int width, int indent,
                          const struct tam_render_row_style *style,
                          char *out, off_t *bytes, struct tam_position *next)
 {
-    const struct row_input input = {.text = text, .len = len, .clusters = clusters};
+    const struct row_input input = {.text = text, .len = len,
+                                    .clusters = clusters, .indent = indent};
     return render_row(&input, start, width, 0, false, style, out, next, bytes, end);
 }
 

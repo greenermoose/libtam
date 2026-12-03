@@ -1,6 +1,7 @@
 #include "render_internal.h"
 
 #include <tam_vec.h>
+#include <tam_uni.h>
 
 #include <errno.h>
 #include <stdlib.h>
@@ -9,6 +10,7 @@
 struct html_row {
     struct tam_position start;
     struct tam_position end;
+    int indent;
 };
 
 struct tam_html_document {
@@ -81,23 +83,37 @@ int tam_html_document_reflow(struct tam_html_document *doc, int width)
     tam_vec_t rows = TAM_VEC_INIT(struct html_row);
     struct tam_position start = {0}, next;
     size_t style = 0;
-    int result;
-    while ((result = tam__render_text_row(doc->text, doc->len, doc->wrap_words,
-                                          start, NULL, width,
-                                          NULL, NULL, NULL, &next))
-           == TAM_RENDER_ROW) {
-        struct html_row row = {.start = start, .end = next};
-        if (doc->wrap_words) {
+    int result, hanging = 0;
+    bool hard_line = true, literal = false;
+    for (;;) {
+        if (doc->wrap_words && hard_line) {
             while (style < doc->styles.count && doc->styles.spans[style].end <= start.byte)
                 style++;
-            bool literal = style < doc->styles.count &&
-                           doc->styles.spans[style].start <= start.byte &&
-                           doc->styles.spans[style].style == TAM_RENDER_STYLE_PREFORMATTED;
-            if (!literal)
-                next = wrap_position(doc, &row, next);
+            const struct tam_render_span *span = style < doc->styles.count
+                ? &doc->styles.spans[style] : NULL;
+            literal = span && span->start <= start.byte &&
+                      span->style == TAM_RENDER_STYLE_PREFORMATTED;
+            hanging = 0;
+            if (literal && doc->len - start.byte >= 2 &&
+                !memcmp(doc->text + start.byte, "  ", 2)) {
+                hanging = 2;
+            } else if (span && span->start == start.byte && span->end <= doc->len &&
+                       span->style == TAM_RENDER_STYLE_HANGING_PREFIX) {
+                hanging = tam_uni_str_width(doc->text + start.byte,
+                                            (size_t)(span->end - start.byte));
+            }
+            int max_indent = width > 2 ? width - 2 : 0;
+            if (hanging > max_indent) hanging = max_indent;
         }
+        struct html_row row = {.start = start, .indent = hard_line ? 0 : hanging};
+        result = tam__render_text_row(doc->text, doc->len, doc->wrap_words, start,
+                                      NULL, width, row.indent, NULL, NULL, NULL, &next);
+        if (result != TAM_RENDER_ROW) break;
+        row.end = next;
+        if (doc->wrap_words && !literal) next = wrap_position(doc, &row, next);
         if (tam_vec_push(&rows, &row) < 0)
             goto fail;
+        hard_line = !next.tab_left && next.byte > 0 && doc->text[next.byte - 1] == '\n';
         start = next;
     }
     if (result != TAM_RENDER_EOF)
@@ -256,7 +272,7 @@ int tam_html_document_row(struct tam_html_document *doc, size_t row,
     struct tam_position next;
     return tam__render_text_row(doc->text, doc->len, doc->wrap_words,
                                 rows[row].start, &rows[row].end,
-                                doc->width, style, out, NULL, &next);
+                                doc->width, rows[row].indent, style, out, NULL, &next);
 }
 
 int tam_html_document_row_bytes(struct tam_html_document *doc, size_t row,
@@ -268,5 +284,5 @@ int tam_html_document_row_bytes(struct tam_html_document *doc, size_t row,
     struct tam_position next;
     return tam__render_text_row(doc->text, doc->len, doc->wrap_words,
                                 rows[row].start, &rows[row].end,
-                                doc->width, NULL, out, bytes, &next);
+                                doc->width, rows[row].indent, NULL, out, bytes, &next);
 }

@@ -27,6 +27,10 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
 
 ## Versions
 
+- **0.24.1: Hanging indents on reader rows** — **Development (W43)**
+  - Wrapped list items, definitions and code lines carry their indent
+    into continuation rows.
+
 - **0.24.0: Retained reader text** — **Development (W43)**
   - The reader can use decoded text and annotated links with word-aware,
     grapheme-aware reflow. Existing renderer callers keep their APIs.

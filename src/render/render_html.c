@@ -526,7 +526,8 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         tam__rbuf_blank_line(b);
                     else
                         tam__rbuf_newline(b);
-                    tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
+                    tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp,
+                        reader ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_BOLD);
                     in_li = false;
                     prior_list_depth = list_depth;
                 } else if (reader && (in_term || in_definition)) {
@@ -536,7 +537,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         tam__rbuf_fill_style(&text, 0, text.len, TAM_RENDER_STYLE_BOLD);
                     const char *prefix = in_definition ? "    " : "";
                     tam__rbuf_wrap_styled(b, &text, flow_width, prefix, prefix,
-                                         TAM_RENDER_STYLE_NONE);
+                        in_definition ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_NONE);
                     after_term = in_term;
                 } else {
                     if (reader && after_break)
@@ -581,7 +582,8 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                 }
             }
 
-            unsigned char isty = inline_tag_style(name);
+            unsigned char isty = reader && tag_eq(name, "dfn")
+                ? TAM_RENDER_STYLE_ITALIC : inline_tag_style(name);
             if (isty != TAM_RENDER_STYLE_NONE && !in_pre) {
                 struct tam_render_buf *cur_dst = in_link ? &link_text
                                      : in_cell ? &cell_buf
@@ -697,7 +699,8 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                             tam__rbuf_blank_line(b);
                         else
                             tam__rbuf_newline(b);
-                        tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp, TAM_RENDER_STYLE_BOLD);
+                        tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp,
+                            reader ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_BOLD);
                         tam_render_buf_clear(&text);
                         prior_list_depth = list_depth;
                     }

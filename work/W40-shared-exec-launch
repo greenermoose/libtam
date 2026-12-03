@@ -1,0 +1,23 @@
+W40 SHARED SUBPROCESS LAUNCH
+
+Date: 2026-12-02
+AI harness: codex 0.173.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Implement the plan."
+
+DONE
+
+  Blocking and asynchronous execution share pipe setup, spawn and
+  descriptor cleanup. Their completion and stdin contracts are retained.
+
+VERIFICATION
+
+  Subprocess, loop and OOM tests passed on Arch and Alpine. The full
+  Alpine suite stopped at the D-Bus test because dbus-daemon is absent.
+
+HANDOFF
+
+  First-pass consolidation is complete for this repository.

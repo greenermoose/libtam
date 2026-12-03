@@ -143,6 +143,18 @@ static inline void tam__exec_kill_and_reap(pid_t pid, int *status) {
     }
 }
 
+/* Parent ends of the pipes after a successful launch. The caller owns them. */
+typedef struct {
+    pid_t pid;
+    int in_fd;
+    int out_fd;
+    int err_fd;
+    int exec_errno;
+} tam__exec_launch_t;
+
+int tam__exec_launch(const char *const argv[], bool pipe_stdin,
+                     tam__exec_launch_t *launch);
+
 /* Default deadline and output cap shared by tam_exec and tam_exec_start. */
 #define TAM__EXEC_DEFAULT_TIMEOUT_MS 30000
 #define TAM__EXEC_DEFAULT_MAX_OUTPUT ((size_t)16 * 1024 * 1024)

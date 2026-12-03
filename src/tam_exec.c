@@ -29,6 +29,57 @@ static void close_fd(int *fd) {
     }
 }
 
+int tam__exec_launch(const char *const argv[], bool pipe_stdin,
+                     tam__exec_launch_t *launch) {
+    int out[2] = {-1, -1}, err[2] = {-1, -1}, in[2] = {-1, -1};
+    int report[2] = {-1, -1};
+
+    if (pipe2(out, O_CLOEXEC) < 0 || pipe2(err, O_CLOEXEC) < 0 ||
+        pipe2(report, O_CLOEXEC) < 0 ||
+        (pipe_stdin && pipe2(in, O_CLOEXEC) < 0))
+        goto fail;
+
+    pid_t pid = fork();
+    if (pid == 0) tam__exec_child(argv, in[0], out[1], err[1], report[1]);
+    if (pid < 0) goto fail;
+
+    close_fd(&in[0]);
+    close_fd(&out[1]);
+    close_fd(&err[1]);
+    close_fd(&report[1]);
+    (void)setpgid(pid, pid);
+
+    /* The report descriptor closes on exec, or carries the child's errno. */
+    int exec_errno = 0;
+    ssize_t got;
+    do {
+        got = read(report[0], &exec_errno, sizeof(exec_errno));
+    } while (got < 0 && errno == EINTR);
+    close_fd(&report[0]);
+
+    (void)fcntl(out[0], F_SETFL, O_NONBLOCK);
+    (void)fcntl(err[0], F_SETFL, O_NONBLOCK);
+    if (in[1] >= 0) (void)fcntl(in[1], F_SETFL, O_NONBLOCK);
+    *launch = (tam__exec_launch_t){
+        .pid = pid, .in_fd = in[1], .out_fd = out[0], .err_fd = err[0],
+        .exec_errno = got == (ssize_t)sizeof(exec_errno) ? exec_errno : 0,
+    };
+    return 0;
+
+fail:
+    {
+        int saved_errno = errno;
+        for (int i = 0; i < 2; i++) {
+            close_fd(&out[i]);
+            close_fd(&err[i]);
+            close_fd(&in[i]);
+            close_fd(&report[i]);
+        }
+        errno = saved_errno;
+        return -1;
+    }
+}
+
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms) {
     tam_exec_opts_t opts = { .timeout_ms = timeout_ms };
     return tam_exec_opts(argv, &opts);
@@ -45,53 +96,16 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
     const char *input = opts ? (const char *)opts->input : NULL;
     size_t input_len = input ? opts->input_len : 0;
 
-    int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1}, in_pipe[2] = {-1, -1};
-    int report[2] = {-1, -1};
-    if (pipe2(out_pipe, O_CLOEXEC) < 0 || pipe2(err_pipe, O_CLOEXEC) < 0 ||
-        pipe2(report, O_CLOEXEC) < 0 ||
-        (input && pipe2(in_pipe, O_CLOEXEC) < 0)) {
+    tam__exec_launch_t launch;
+    if (tam__exec_launch(argv, input != NULL, &launch) < 0) {
         res.error = errno;
-        close_fd(&out_pipe[0]); close_fd(&out_pipe[1]);
-        close_fd(&err_pipe[0]); close_fd(&err_pipe[1]);
-        close_fd(&report[0]); close_fd(&report[1]);
         return res;
     }
 
-    pid_t pid = fork();
-    if (pid == 0) {
-        tam__exec_child(argv, in_pipe[0], out_pipe[1], err_pipe[1], report[1]);
-    }
-    int fork_errno = errno;
-    close_fd(&in_pipe[0]);
-    close_fd(&out_pipe[1]);
-    close_fd(&err_pipe[1]);
-    close_fd(&report[1]);
-    if (pid < 0) {
-        res.error = fork_errno;
-        close_fd(&in_pipe[1]);
-        close_fd(&out_pipe[0]);
-        close_fd(&err_pipe[0]);
-        close_fd(&report[0]);
-        return res;
-    }
-    setpgid(pid, pid);
-
-    /* The report pipe closes on a successful exec, or carries the errno of a
-     * failed one; either comes at once. */
-    int exec_errno = 0;
-    ssize_t got;
-    do {
-        got = read(report[0], &exec_errno, sizeof(exec_errno));
-    } while (got < 0 && errno == EINTR);
-    close_fd(&report[0]);
-    if (got == (ssize_t)sizeof(exec_errno)) res.error = exec_errno;
-
-    fcntl(out_pipe[0], F_SETFL, O_NONBLOCK);
-    fcntl(err_pipe[0], F_SETFL, O_NONBLOCK);
-    if (in_pipe[1] >= 0) {
-        fcntl(in_pipe[1], F_SETFL, O_NONBLOCK);
-        if (input_len == 0) close_fd(&in_pipe[1]);
-    }
+    pid_t pid = launch.pid;
+    int out_fd = launch.out_fd, err_fd = launch.err_fd, in_fd = launch.in_fd;
+    res.error = launch.exec_errno;
+    if (input_len == 0) close_fd(&in_fd);
 
     tam__capture_t out = {0}, err = {0};
     size_t written = 0;
@@ -101,7 +115,7 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
     bool oom = false;
     bool lost = false;
 
-    while (out_pipe[0] >= 0 || err_pipe[0] >= 0) {
+    while (out_fd >= 0 || err_fd >= 0) {
         int64_t remaining = deadline - tam_monotonic_ms();
         if (remaining <= 0) {
             res.timed_out = true;
@@ -109,9 +123,9 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
         }
         struct pollfd fds[3];
         int nfds = 0, out_i = -1, err_i = -1, in_i = -1;
-        if (out_pipe[0] >= 0) { out_i = nfds; fds[nfds++] = (struct pollfd){ out_pipe[0], POLLIN, 0 }; }
-        if (err_pipe[0] >= 0) { err_i = nfds; fds[nfds++] = (struct pollfd){ err_pipe[0], POLLIN, 0 }; }
-        if (in_pipe[1] >= 0) { in_i = nfds; fds[nfds++] = (struct pollfd){ in_pipe[1], POLLOUT, 0 }; }
+        if (out_fd >= 0) { out_i = nfds; fds[nfds++] = (struct pollfd){ out_fd, POLLIN, 0 }; }
+        if (err_fd >= 0) { err_i = nfds; fds[nfds++] = (struct pollfd){ err_fd, POLLIN, 0 }; }
+        if (in_fd >= 0) { in_i = nfds; fds[nfds++] = (struct pollfd){ in_fd, POLLOUT, 0 }; }
         int p = poll(fds, (nfds_t)nfds, (int)remaining);
         if (p < 0) {
             if (errno == EINTR) continue;
@@ -120,21 +134,21 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
         if (in_i >= 0 && fds[in_i].revents) {
             /* A child that exits before reading all its input must not
              * kill the caller with SIGPIPE. */
-            ssize_t n = tam__write_nosigpipe(in_pipe[1], input + written,
+            ssize_t n = tam__write_nosigpipe(in_fd, input + written,
                                              input_len - written);
             if (n > 0) written += (size_t)n;
             if ((n < 0 && errno != EAGAIN && errno != EINTR) || written == input_len)
-                close_fd(&in_pipe[1]);
+                close_fd(&in_fd);
         }
         int capped = 0;
         if (out_i >= 0 && fds[out_i].revents) {
-            int r = tam__capture_drain(out_pipe[0], &out, max);
-            if (r == 0) close_fd(&out_pipe[0]);
+            int r = tam__capture_drain(out_fd, &out, max);
+            if (r == 0) close_fd(&out_fd);
             if (r < 0) capped = r;
         }
         if (err_i >= 0 && fds[err_i].revents) {
-            int r = tam__capture_drain(err_pipe[0], &err, max);
-            if (r == 0) close_fd(&err_pipe[0]);
+            int r = tam__capture_drain(err_fd, &err, max);
+            if (r == 0) close_fd(&err_fd);
             if (r < 0 && capped != -2) capped = r;
         }
         if (capped == -2) {
@@ -147,9 +161,9 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
             break;
         }
     }
-    close_fd(&in_pipe[1]);
-    close_fd(&out_pipe[0]);
-    close_fd(&err_pipe[0]);
+    close_fd(&in_fd);
+    close_fd(&out_fd);
+    close_fd(&err_fd);
 
     /* The output is closed; the child still has until the deadline to exit.
      * Sleep on its pidfd until it exits or the deadline passes; only a

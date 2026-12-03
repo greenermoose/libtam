@@ -3,10 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-02, with W39
+Updated: 2026-12-02, with W40
 
 
 STATE
+
+  W40 shares subprocess launch between the two exec entry points.
 
   0.21.0 in dev (W39) adds libtam-dbus, an opt-in libdbus adapter for
   tam_loop with asynchronous calls, subscriptions, owner tracking,

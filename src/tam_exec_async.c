@@ -3,7 +3,6 @@
 #include "tam_internal.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,14 +38,6 @@ static void close_watched_fd(tam_loop_t *loop, int *fd)
 {
     if (*fd >= 0) {
         tam_loop_unwatch(loop, *fd);
-        close(*fd);
-        *fd = -1;
-    }
-}
-
-static void close_raw_fd(int *fd)
-{
-    if (*fd >= 0) {
         close(*fd);
         *fd = -1;
     }
@@ -235,10 +226,6 @@ tam_exec_proc_t *tam_exec_start(tam_loop_t *loop, const char *const argv[],
     const void *input = (opts != NULL) ? opts->input : NULL;
     size_t input_len = (input != NULL) ? opts->input_len : 0;
 
-    int out_pipe[2] = { -1, -1 };
-    int err_pipe[2] = { -1, -1 };
-    int in_pipe[2]  = { -1, -1 };
-    int report[2]   = { -1, -1 };
     int saved_errno = 0;
 
     tam_exec_proc_t *proc = calloc(1, sizeof(*proc));
@@ -273,48 +260,16 @@ tam_exec_proc_t *tam_exec_start(tam_loop_t *loop, const char *const argv[],
         proc->input_len = input_len;
     }
 
-    if (pipe2(out_pipe, O_CLOEXEC) < 0 || pipe2(err_pipe, O_CLOEXEC) < 0 ||
-        pipe2(report, O_CLOEXEC) < 0 ||
-        (input_len > 0 && pipe2(in_pipe, O_CLOEXEC) < 0)) {
+    tam__exec_launch_t launch;
+    if (tam__exec_launch(argv, input_len > 0, &launch) < 0) {
         saved_errno = errno;
         goto fail;
     }
-
-    pid_t pid = fork();
-    if (pid == 0) {
-        tam__exec_child(argv, in_pipe[0], out_pipe[1], err_pipe[1], report[1]);
-    }
-    saved_errno = errno;
-    close_raw_fd(&in_pipe[0]);
-    close_raw_fd(&out_pipe[1]);
-    close_raw_fd(&err_pipe[1]);
-    close_raw_fd(&report[1]);
-    if (pid < 0)
-        goto fail;
-
-    proc->pid = pid;
-    (void)setpgid(pid, pid);
-
-    int exec_errno = 0;
-    ssize_t got;
-    do {
-        got = read(report[0], &exec_errno, sizeof(exec_errno));
-    } while (got < 0 && errno == EINTR);
-    close_raw_fd(&report[0]);
-    if (got == (ssize_t)sizeof(exec_errno))
-        proc->exec_errno = exec_errno;
-
-    (void)fcntl(out_pipe[0], F_SETFL, O_NONBLOCK);
-    (void)fcntl(err_pipe[0], F_SETFL, O_NONBLOCK);
-    if (in_pipe[1] >= 0)
-        (void)fcntl(in_pipe[1], F_SETFL, O_NONBLOCK);
-
-    proc->out_fd = out_pipe[0];
-    out_pipe[0] = -1;
-    proc->err_fd = err_pipe[0];
-    err_pipe[0] = -1;
-    proc->in_fd = in_pipe[1];
-    in_pipe[1] = -1;
+    proc->pid = launch.pid;
+    proc->exec_errno = launch.exec_errno;
+    proc->out_fd = launch.out_fd;
+    proc->err_fd = launch.err_fd;
+    proc->in_fd = launch.in_fd;
 
     if (tam_loop_watch(loop, proc->out_fd, TAM_FD_READ, on_out_fd, proc) < 0 ||
         tam_loop_watch(loop, proc->err_fd, TAM_FD_READ, on_err_fd, proc) < 0 ||
@@ -346,14 +301,6 @@ tam_exec_proc_t *tam_exec_start(tam_loop_t *loop, const char *const argv[],
     return proc;
 
 fail:
-    close_raw_fd(&out_pipe[0]);
-    close_raw_fd(&out_pipe[1]);
-    close_raw_fd(&err_pipe[0]);
-    close_raw_fd(&err_pipe[1]);
-    close_raw_fd(&in_pipe[0]);
-    close_raw_fd(&in_pipe[1]);
-    close_raw_fd(&report[0]);
-    close_raw_fd(&report[1]);
     detach_resources(proc);
     if (proc->pid > 0 && !proc->child_exited) {
         int st = 0;

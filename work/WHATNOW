@@ -3,10 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-03, with W44
+Updated: 2026-12-03, with W45
 
 
 STATE
+
+  W45 introduces the shared LuaJIT test framework and native runner.
 
   0.24.2 rejects embedded NUL bytes in text line reads.
 

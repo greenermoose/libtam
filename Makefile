@@ -17,7 +17,7 @@ FRAME_FLAGS = -Wframe-larger-than=4096
 # the directory it was built in, so builds in different places are identical.
 override CFLAGS += -g -fPIC -Iinclude -ffile-prefix-map=$(CURDIR)=.
 # libtam is C17 with Linux and GNU interfaces. The public headers set no
-# feature macros: programs choose theirs (tests/check-headers.sh).
+# feature macros: programs choose theirs (tests/check-source.lua).
 override CFLAGS += -std=c17 -D_GNU_SOURCE
 # Development installs default to $(HOME)/.local so they need no root;
 # /usr/local is retired on Tamlinux. An explicit PREFIX still wins.
@@ -333,52 +333,17 @@ CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_T
                  $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
-test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man
-	./$(TEST_BIN)
-	./$(FILES_TEST_BIN)
-	./$(PORTAL_TEST_BIN)
-	sh tests/portal-bus.sh ./$(PORTAL_TEST_BIN)
-	sh tests/dbus-bus.sh ./$(DBUS_TEST_BIN)
-	./$(CULTIVAR_TEST_BIN)
-	./$(TERMINAL_TEST_BIN)
-	./$(PRIMITIVES_TEST_BIN)
-	./$(CHK_TEST_BIN)
-	./$(PARSE_TEST_BIN)
-	./$(UNI_TEST_BIN)
-	./$(LOOP_TEST_BIN)
-	./$(WATCH_TEST_BIN)
-	./$(ARENA_TEST_BIN)
-	./$(SV_TEST_BIN)
-	./$(VEC_TEST_BIN)
-	./$(MAP_TEST_BIN)
-	./$(JSON_TEST_BIN)
-	./$(TIME_TEST_BIN)
-	./$(RENDER_LAYOUT_TEST_BIN)
-	./$(RENDER_TEST_BIN)
-	./$(OOM_TEST_BIN)
-	./$(FUZZ_TEST_BIN)
-	CC='$(CC)' sh tests/check-headers.sh $(DBUS_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS)
-	sh tests/deps.sh $(CORE_TEST_BINS)
+LUAJIT ?= luajit
 
-# Render every reference page. groff is optional: where it is absent the
-# target still checks that the page set and its version stamps exist.
+test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man
+	$(LUAJIT) tests/tam_test/run.lua tests/test_framework.lua
+	$(LUAJIT) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
+	$(LUAJIT) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
+	CC='$(CC)' $(LUAJIT) tests/check-source.lua headers $(DBUS_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS)
+	$(LUAJIT) tests/check-source.lua deps $(CORE_TEST_BINS)
+
 check-man:
-	@set -e; \
-	test -n "$(MAN3_PAGES)" || { echo "check-man: no man/man3 pages" >&2; exit 1; }; \
-	for page in $(MAN3_PAGES); do \
-		grep -q '^\.TH .* 3 "libtam $(VERSION)"' "$$page" || { \
-			echo "check-man: bad .TH in $$page" >&2; exit 1; \
-		}; \
-	done; \
-	if command -v groff >/dev/null 2>&1; then \
-		for page in $(MAN3_PAGES); do \
-			out=$$(groff -man -Tascii -ww -z "$$page" 2>&1) || exit 1; \
-			test -z "$$out" || { printf '%s\n' "$$out" >&2; exit 1; }; \
-		done; \
-		echo "man pages: rendered $(words $(MAN3_PAGES)) pages with groff"; \
-	else \
-		echo "man pages: groff not found; version stamps checked"; \
-	fi
+	$(LUAJIT) tests/check-source.lua man $(VERSION) $(MAN3_PAGES)
 
 $(EXAMPLE_DIR):
 	mkdir -p $@

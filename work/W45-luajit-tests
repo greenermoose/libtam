@@ -1,0 +1,25 @@
+W45 LUAJIT TEST FRAMEWORK
+
+Date: 2026-12-03
+AI harness: Codex 0.173.0
+AI model: gpt-6.2-sol
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "Implement the plan."
+
+DONE
+
+  Added the common LuaJIT assertions, runner and process helpers.
+  Ported the native, private-bus, header, man and dependency drivers.
+  The framework and header checks passed on the Arch workstation.
+
+FAILED
+
+  HEAD already has 0.24.1 manual stamps against VERSION 0.24.2.
+  The migrated manual check passed with VERSION=0.24.1.
+
+HANDOFF
+
+  Complete distro and coverage parity checks with the common runner.

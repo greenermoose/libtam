@@ -32,11 +32,17 @@ typedef void (*tam_dbus_reply_fn)(enum tam_dbus_status status,
 typedef void (*tam_dbus_signal_fn)(DBusMessage *signal, void *data);
 typedef void (*tam_dbus_disconnect_fn)(void *data);
 typedef DBusMessage *(*tam_dbus_object_fn)(DBusMessage *method, void *data);
+typedef bool (*tam_dbus_async_fn)(DBusMessage *method, void *data);
 typedef void (*tam_dbus_owner_fn)(const char *unique_name, void *data);
 
 tam_dbus_t *tam_dbus_open(tam_loop_t *loop, DBusBusType type,
                          tam_dbus_disconnect_fn disconnected, void *data);
 void tam_dbus_close(tam_dbus_t *bus);
+const char *tam_dbus_unique_name(const tam_dbus_t *bus);
+
+/* Queue a message (such as a deferred method reply or error) on the bus.
+ * The caller keeps its message reference. Returns 0 on success, -1 on error. */
+int tam_dbus_send(tam_dbus_t *bus, DBusMessage *message);
 
 /* The caller keeps its message reference. Signature and match strings are
  * copied. A NULL expected sender accepts any sender of the correlated reply.
@@ -56,6 +62,12 @@ tam_dbus_id_t tam_dbus_subscribe(tam_dbus_t *bus, const char *sender,
  * (consumed by the adapter), or NULL to let the default handler answer. */
 tam_dbus_id_t tam_dbus_export(tam_dbus_t *bus, const char *path,
                              tam_dbus_object_fn fn, void *data);
+
+/* Export an asynchronous method handler at path. Return true when the handler
+ * claims the call (keeping a dbus_message_ref to reply later with
+ * tam_dbus_send), or false to let the default handler answer. */
+tam_dbus_id_t tam_dbus_export_async(tam_dbus_t *bus, const char *path,
+                                   tam_dbus_async_fn fn, void *data);
 
 /* Report initial ownership, then changes. An empty name indicates absence.
  * Name strings are borrowed. Cancel the returned ID to suppress callbacks. */

@@ -12,7 +12,8 @@ struct test {
     tam_dbus_t *bus;
     DBusConnection *peer;
     DBusMessage *delayed;
-    unsigned ticks, replies, owners, losses;
+    DBusMessage *async_req;
+    unsigned ticks, replies, owners, losses, async_calls;
 };
 
 static const char name[] = "org.tamlinux.DBusTest";
@@ -112,6 +113,30 @@ static DBusConnection *peer(void)
     return connection;
 }
 
+static bool async_handler(DBusMessage *request, void *data)
+{
+    struct test *test = data;
+    if (!dbus_message_is_method_call(request, name, "Hold"))
+        return false;
+    test->async_req = dbus_message_ref(request);
+    test->async_calls++;
+    return true;
+}
+
+static bool send_async_reply(void *data)
+{
+    struct test *test = data;
+    assert(test->async_req);
+    DBusMessage *reply = dbus_message_new_method_return(test->async_req);
+    const char *ok = "deferred-ok";
+    assert(reply && dbus_message_append_args(reply, DBUS_TYPE_STRING, &ok, DBUS_TYPE_INVALID));
+    assert(tam_dbus_send(test->bus, reply) == 0);
+    dbus_message_unref(reply);
+    dbus_message_unref(test->async_req);
+    test->async_req = NULL;
+    return false;
+}
+
 static void wait_count(struct test *test, unsigned *counter, unsigned expected)
 {
     for (unsigned i = 0; *counter < expected && i < 500; ++i)
@@ -127,6 +152,27 @@ int main(void)
     assert(dbus_connection_add_filter(test.peer, mock, &test, NULL));
     assert(tam_loop_timer(test.loop, 1, tick, &test) > 0);
     assert(tam_dbus_watch_name(test.bus, name, owner_changed, &test));
+    assert(tam_dbus_export_async(test.bus, "/async", async_handler, &test));
+    const char *bus_unique = tam_dbus_unique_name(test.bus);
+    assert(bus_unique && *bus_unique == ':');
+    DBusMessage *hold = dbus_message_new_method_call(bus_unique, "/async", name, "Hold");
+    assert(hold);
+    DBusPendingCall *hold_pending = NULL;
+    assert(dbus_connection_send_with_reply(test.peer, hold, &hold_pending, 2000) && hold_pending);
+    dbus_message_unref(hold);
+    wait_count(&test, &test.async_calls, 1);
+    assert(tam_loop_timer(test.loop, 10, send_async_reply, &test) > 0);
+    for (unsigned i = 0; !dbus_pending_call_get_completed(hold_pending) && i < 500; ++i)
+        assert(tam_loop_iterate(test.loop, 10) == 0);
+    assert(dbus_pending_call_get_completed(hold_pending));
+    DBusMessage *hold_reply = dbus_pending_call_steal_reply(hold_pending);
+    const char *hold_val = NULL;
+    assert(hold_reply &&
+           dbus_message_get_type(hold_reply) == DBUS_MESSAGE_TYPE_METHOD_RETURN &&
+           dbus_message_get_args(hold_reply, NULL, DBUS_TYPE_STRING, &hold_val, DBUS_TYPE_INVALID) &&
+           strcmp(hold_val, "deferred-ok") == 0);
+    dbus_message_unref(hold_reply);
+    dbus_pending_call_unref(hold_pending);
     call(&test, DBUS_SERVICE_DBUS, "ListNames", "u", 1000, check_bad_reply);
     const char *unique = dbus_bus_get_unique_name(test.peer);
     tam_dbus_cancel(test.bus, call(&test, unique, "Delayed", "", 1000, cancelled));

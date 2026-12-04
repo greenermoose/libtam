@@ -27,6 +27,7 @@ struct operation {
     tam_dbus_signal_fn signal;
     tam_dbus_owner_fn owner;
     tam_dbus_object_fn object;
+    tam_dbus_async_fn async_object;
     tam_dbus_id_t lookup;
     void *data;
     char *signature;
@@ -331,8 +332,14 @@ static DBusHandlerResult filter(DBusConnection *connection, DBusMessage *message
     if (!bus->closing && !bus->lost &&
         dbus_message_get_type(message) == DBUS_MESSAGE_TYPE_METHOD_CALL) {
         for (struct operation *op = bus->operations; op; op = op->next) {
-            if (!op->object || !dbus_message_has_path(message, op->fields[1]))
+            if ((!op->object && !op->async_object) ||
+                !dbus_message_has_path(message, op->fields[1]))
                 continue;
+            if (op->async_object) {
+                return op->async_object(message, op->data) ?
+                    DBUS_HANDLER_RESULT_HANDLED :
+                    DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+            }
             DBusMessage *reply = op->object(message, op->data);
             if (!reply)
                 return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
@@ -543,6 +550,47 @@ tam_dbus_id_t tam_dbus_export(tam_dbus_t *bus, const char *path,
     op->object = fn;
     op->data = data;
     return op->id;
+}
+
+tam_dbus_id_t tam_dbus_export_async(tam_dbus_t *bus, const char *path,
+                                   tam_dbus_async_fn fn, void *data)
+{
+    if (!path || !dbus_validate_path(path, NULL) || !fn) {
+        errno = EINVAL;
+        return 0;
+    }
+    struct operation *op = new_operation(bus);
+    if (!op)
+        return 0;
+    op->fields[1] = strdup(path);
+    if (!op->fields[1]) {
+        tam_dbus_cancel(bus, op->id);
+        return 0;
+    }
+    op->async_object = fn;
+    op->data = data;
+    return op->id;
+}
+
+const char *tam_dbus_unique_name(const tam_dbus_t *bus)
+{
+    if (!bus || bus->closing || !bus->connection)
+        return NULL;
+    return dbus_bus_get_unique_name(bus->connection);
+}
+
+int tam_dbus_send(tam_dbus_t *bus, DBusMessage *message)
+{
+    if (!bus || bus->closing || bus->lost || !bus->connection || !message) {
+        errno = !bus || !message ? EINVAL : ENOTCONN;
+        return -1;
+    }
+    if (!dbus_connection_send(bus->connection, message, NULL)) {
+        errno = ENOMEM;
+        return -1;
+    }
+    schedule_dispatch(bus);
+    return 0;
 }
 
 static void report_owner(struct operation *op, const char *owner)

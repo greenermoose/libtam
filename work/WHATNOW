@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-03, with W45
+Updated: 2026-12-04, with W46
 
 
 STATE
+
+  Ported the HTML entity generator to LuaJIT using jq and sha256sum.
+  Matched generated C output and checked rejection of malformed JSON.
 
   W45 introduces the shared LuaJIT test framework and native runner.
 

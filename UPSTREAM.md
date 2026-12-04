@@ -55,8 +55,8 @@ An idea taken without its code goes in `ideas/`, not here.
   carried over from `tam-bud/src/render.c` and `src/html_entities.inc`
   at `733cfbf`.
 - **Here:** `src/render/html_entities.inc` and `src/render/render_html.c`.
-- **Changes:** `tools/gen-html-entities` reads a local JSON snapshot and
-  emits the semicolon-terminated names and their Unicode code points.
+- **Changes:** `tools/gen-html-entities` uses LuaJIT, jq, and sha256sum to read
+  a local JSON snapshot and emit the semicolon-terminated names and their Unicode code points.
 - **Taken:** 2026-12-03
 
 ## How to record a piece

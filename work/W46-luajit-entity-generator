@@ -1,0 +1,23 @@
+W46 LUAJIT ENTITY GENERATOR
+
+Date: 2026-12-04
+AI harness: codex 0.174.0
+AI model: gpt-6.2-sol
+Authorship: AI-assisted
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "Audit every Tamlinux repo for python scripts. The goal is to purge
+  python scripts from every single repo and replace them with LuaJIT
+  scripts."
+  Fred: "Implement the plan."
+
+DONE
+
+  Ported the HTML entity generator to LuaJIT using jq and sha256sum.
+  Matched generated C output and checked rejection of malformed JSON.
+
+HANDOFF
+
+  See WHATNOW for the current project status.

@@ -1,0 +1,51 @@
+.TH TAM_KMS 3 "libtam 0.25.0" "libtam" "LIBTAM"
+.SH NAME
+tam_kms \- compositor-mode atomic KMS snapshot, routing solver, and request builder
+.SH SYNOPSIS
+.nf
+.B #include <tam_kms.h>
+.sp
+enum tam_kms_result tam_kms_snapshot_read(int fd,
+    struct tam_kms_snapshot **out, struct tam_kms_error *err);
+void tam_kms_snapshot_free(struct tam_kms_snapshot *snap);
+enum tam_kms_result tam_kms_parse_in_formats(const void *blob, size_t len,
+    struct tam_kms_format *out, size_t max_formats, size_t *out_count,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_solve_routing(const struct tam_kms_snapshot *snap,
+    const struct tam_kms_desired_output *desired, size_t desired_count,
+    unsigned int flags, struct tam_kms_routing *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_build_modeset(const struct tam_kms_snapshot *snap,
+    const struct tam_kms_output_config *outputs, size_t output_count,
+    struct tam_kms_request *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_build_pageflip(const struct tam_kms_snapshot *snap,
+    const struct tam_kms_output_config *output,
+    struct tam_kms_request *out, struct tam_kms_error *err);
+.fi
+.SH DESCRIPTION
+.B tam_kms
+provides fd-based, session-agnostic atomic KMS primitives for compositors.
+.B tam_kms_snapshot_read
+reads a fresh snapshot of connectors, CRTCs, planes, property IDs, and
+.B IN_FORMATS
+modifiers from a caller-supplied DRM file descriptor.
+.B tam_kms_solve_routing
+is a pure solver that prefers the kernel's current connector-to-CRTC routing
+(then previous routing, then deterministic backtracking over
+.IR possible_crtcs )
+and pairs each CRTC with a unique primary plane.
+.B tam_kms_build_modeset
+builds a whole-device atomic modeset request that names every connector,
+CRTC, and plane in the snapshot, explicitly turning off unused lit resources.
+.B tam_kms_build_pageflip
+builds a per-output non-modeset page flip request.
+.SH RETURN VALUE
+All functions return
+.B TAM_KMS_OK
+on success or a non-zero
+.B enum tam_kms_result
+code on failure, populating
+.I err
+when non-NULL.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_display (3)

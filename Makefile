@@ -115,6 +115,10 @@ RENDER_TEST_BIN = build/test_tam_render
 RENDER_LAYOUT_TEST_BIN = build/test_tam_render_layout
 DISPLAY_SRCS = src/tam_display_discovery.c src/tam_display_kms.c src/tam_display_plan.c src/tam_display_fbcon.c src/tam_vt.c src/tam_display_access.c src/tam_display_restore.c src/tam_display_atomic.c
 DISPLAY_OBJS = $(patsubst src/%.c,build/display/%.o,$(DISPLAY_SRCS))
+KMS_SRCS = src/tam_kms_read.c src/tam_kms_solve.c src/tam_kms_req.c
+KMS_OBJS = $(patsubst src/%.c,build/kms/%.o,$(KMS_SRCS))
+KMS_SAN_OBJS = $(patsubst src/%.c,build/kms-asan/%.o,$(KMS_SRCS))
+KMS_LIB = build/libtam-kms.a
 SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
 SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
@@ -125,7 +129,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-man FORCE
+.PHONY: all core portal render display kms test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
 dbus: $(DBUS_LIB)
@@ -133,6 +137,7 @@ core: $(CORE_LIB)
 portal: $(PORTAL_LIB)
 render: $(RENDER_LIB)
 display: $(DISPLAY_LIB)
+kms: $(KMS_LIB)
 
 session: $(SESSION_LIB)
 
@@ -148,7 +153,7 @@ $(SESSION_LIB): build/display/tam_display_session.o
 
 -include build/display/tam_display_session.d
 
-build/display build/display-asan:
+build/display build/display-asan build/kms build/kms-asan:
 	mkdir -p $@
 
 # Track compiler/flags as well as source/header dependencies, without forcing
@@ -176,7 +181,23 @@ build/test_display: tests/test_display.c $(DISPLAY_SAN_OBJS) build/display-asan/
 test-display: build/test_display build/test_display_owned build/test_vt
 	$(LUAJIT) tests/run-native.lua bins $^
 
--include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d)
+build/kms/%.o: src/%.c include/tam_kms.h build/.display-flags | build/kms
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(DISPLAY_CFLAGS) -MMD -MP -c $< -o $@
+
+build/kms-asan/%.o: src/%.c include/tam_kms.h build/.display-flags | build/kms-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+
+$(KMS_LIB): $(KMS_OBJS) build/display/tam_display_discovery.o
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_kms: tests/test_kms.c $(KMS_SAN_OBJS) build/display-asan/tam_display_discovery.o include/tam_kms.h build/.display-flags
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) $< $(KMS_SAN_OBJS) build/display-asan/tam_display_discovery.o -o $@
+
+test-kms: build/test_kms
+	$(LUAJIT) tests/run-native.lua bins $^
+
+-include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d)
 
 build:
 	mkdir -p build
@@ -559,7 +580,18 @@ install-display: install-core $(DISPLAY_LIB)
 		'Libs: -L$${libdir} -ltam-display' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-session uninstall-man
+install-kms: install-core $(KMS_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_kms.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(KMS_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-kms' \
+		'Description: Tamlinux compositor-mode atomic KMS library' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-kms' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
+
+uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-session uninstall-man
 
 uninstall-man:
 	rm -f $(foreach page,$(MAN3_PAGES),$(DESTDIR)$(MAN3DIR)/$(notdir $(page)))
@@ -592,6 +624,10 @@ uninstall-portal:
 uninstall-display:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_display.h $(DESTDIR)$(PREFIX)/include/tam_vt.h $(DESTDIR)$(PREFIX)/lib/libtam-display.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
+
+uninstall-kms:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_kms.h $(DESTDIR)$(PREFIX)/lib/libtam-kms.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
 
 .PHONY: session install-session uninstall-session
 install-session: install-display $(SESSION_LIB)

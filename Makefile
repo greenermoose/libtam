@@ -120,6 +120,15 @@ KMS_SRCS = src/tam_kms_read.c src/tam_kms_solve.c src/tam_kms_req.c \
 KMS_OBJS = $(patsubst src/%.c,build/kms/%.o,$(KMS_SRCS))
 KMS_SAN_OBJS = $(patsubst src/%.c,build/kms-asan/%.o,$(KMS_SRCS))
 KMS_LIB = build/libtam-kms.a
+KEYMAP_LAYOUTS = layouts/us.layout layouts/uk.layout layouts/de.layout \
+                 layouts/fr.layout layouts/us-intl.layout \
+                 layouts/dvorak.layout layouts/colemak.layout
+KEYMAP_SRCS = src/tam_keymap_syms.c src/tam_keymap_map.c \
+              src/tam_keymap_state.c src/tam_keymap_xkb.c
+KEYMAP_GEN = build/keymap_tables_gen.c
+KEYMAP_OBJS = $(patsubst src/%.c,build/keymap/%.o,$(KEYMAP_SRCS)) build/keymap/keymap_tables_gen.o
+KEYMAP_SAN_OBJS = $(patsubst src/%.c,build/keymap-asan/%.o,$(KEYMAP_SRCS)) build/keymap-asan/keymap_tables_gen.o
+KEYMAP_LIB = build/libtam-keymap.a
 SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
 SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
@@ -130,7 +139,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display kms test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-man FORCE
+.PHONY: all core portal render display kms keymap test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
 dbus: $(DBUS_LIB)
@@ -139,6 +148,7 @@ portal: $(PORTAL_LIB)
 render: $(RENDER_LIB)
 display: $(DISPLAY_LIB)
 kms: $(KMS_LIB)
+keymap: $(KEYMAP_LIB)
 
 session: $(SESSION_LIB)
 
@@ -198,7 +208,38 @@ build/test_kms: tests/test_kms.c $(KMS_SAN_OBJS) build/display-asan/tam_display_
 test-kms: build/test_kms
 	$(LUAJIT) tests/run-native.lua bins $^
 
--include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d)
+build/keymap build/keymap-asan:
+	mkdir -p $@
+
+build/gen-keymap: tools/gen-keymap.c include/tam_keymap.h src/tam_keymap_internal.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc $< -o $@
+
+$(KEYMAP_GEN): build/gen-keymap $(KEYMAP_LAYOUTS)
+	./build/gen-keymap -o $@ $(KEYMAP_LAYOUTS)
+
+build/keymap/%.o: src/%.c include/tam_keymap.h src/tam_keymap_internal.h | build/keymap
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+build/keymap/keymap_tables_gen.o: $(KEYMAP_GEN) include/tam_keymap.h src/tam_keymap_internal.h | build/keymap
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+build/keymap-asan/%.o: src/%.c include/tam_keymap.h src/tam_keymap_internal.h | build/keymap-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+build/keymap-asan/keymap_tables_gen.o: $(KEYMAP_GEN) include/tam_keymap.h src/tam_keymap_internal.h | build/keymap-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+$(KEYMAP_LIB): $(KEYMAP_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_keymap: tests/test_keymap.c $(KEYMAP_SAN_OBJS) include/tam_keymap.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(KEYMAP_SAN_OBJS) -o $@
+
+test-keymap: build/test_keymap
+	$(LUAJIT) tests/run-native.lua bins $^
+
+-include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d)
 
 build:
 	mkdir -p build
@@ -592,7 +633,22 @@ install-kms: install-core $(KMS_LIB)
 		'Libs: -L$${libdir} -ltam-kms' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-session uninstall-man
+install-keymap: install-core $(KEYMAP_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_keymap.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(KEYMAP_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-keymap' \
+		'Description: Tamlinux compiled keymaps and XKB_V1 export' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
+
+uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-session uninstall-man
+
+uninstall-keymap:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 
 uninstall-man:
 	rm -f $(foreach page,$(MAN3_PAGES),$(DESTDIR)$(MAN3DIR)/$(notdir $(page)))

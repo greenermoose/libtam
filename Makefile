@@ -129,6 +129,11 @@ KEYMAP_GEN = build/keymap_tables_gen.c
 KEYMAP_OBJS = $(patsubst src/%.c,build/keymap/%.o,$(KEYMAP_SRCS)) build/keymap/keymap_tables_gen.o
 KEYMAP_SAN_OBJS = $(patsubst src/%.c,build/keymap-asan/%.o,$(KEYMAP_SRCS)) build/keymap-asan/keymap_tables_gen.o
 KEYMAP_LIB = build/libtam-keymap.a
+TAM_SESSION_SRCS = src/tam_session_dbus.c src/tam_session_logind.c \
+                   src/tam_session_gpu.c
+TAM_SESSION_OBJS = $(patsubst src/%.c,build/tam-session/%.o,$(TAM_SESSION_SRCS))
+TAM_SESSION_SAN_OBJS = $(patsubst src/%.c,build/tam-session-asan/%.o,$(TAM_SESSION_SRCS))
+TAM_SESSION_LIB = build/libtam-session.a
 SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
 SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
@@ -139,7 +144,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display kms keymap test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-man FORCE
+.PHONY: all core portal render display kms keymap tam-session test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
 dbus: $(DBUS_LIB)
@@ -149,6 +154,7 @@ render: $(RENDER_LIB)
 display: $(DISPLAY_LIB)
 kms: $(KMS_LIB)
 keymap: $(KEYMAP_LIB)
+tam-session: $(TAM_SESSION_LIB)
 
 session: $(SESSION_LIB)
 
@@ -239,7 +245,26 @@ build/test_keymap: tests/test_keymap.c $(KEYMAP_SAN_OBJS) include/tam_keymap.h
 test-keymap: build/test_keymap
 	$(LUAJIT) tests/run-native.lua bins $^
 
--include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d)
+build/tam-session build/tam-session-asan:
+	mkdir -p $@
+
+build/tam-session/%.o: src/%.c include/tam_session.h src/tam_session_internal.h | build/tam-session
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+build/tam-session-asan/%.o: src/%.c include/tam_session.h src/tam_session_internal.h | build/tam-session-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+$(TAM_SESSION_LIB): $(TAM_SESSION_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_session: tests/test_session.c $(TAM_SESSION_SAN_OBJS) include/tam_session.h src/tam_session_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(TAM_SESSION_SAN_OBJS) -o $@
+
+test-tam-session: build/test_session
+	$(LUAJIT) tests/run-native.lua bins $^
+
+-include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d) $(TAM_SESSION_OBJS:.o=.d) $(TAM_SESSION_SAN_OBJS:.o=.d)
 
 build:
 	mkdir -p build
@@ -644,7 +669,22 @@ install-keymap: install-core $(KEYMAP_LIB)
 		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-session uninstall-man
+install-tam-session: install-core $(TAM_SESSION_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_session.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(TAM_SESSION_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-session' \
+		'Description: Tamlinux libc-only logind device session library' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-session' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
+
+uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-session uninstall-man
+
+uninstall-tam-session:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_session.h $(DESTDIR)$(PREFIX)/lib/libtam-session.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
 
 uninstall-keymap:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a

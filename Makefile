@@ -115,7 +115,8 @@ RENDER_TEST_BIN = build/test_tam_render
 RENDER_LAYOUT_TEST_BIN = build/test_tam_render_layout
 DISPLAY_SRCS = src/tam_display_discovery.c src/tam_display_kms.c src/tam_display_plan.c src/tam_display_fbcon.c src/tam_vt.c src/tam_display_access.c src/tam_display_restore.c src/tam_display_atomic.c
 DISPLAY_OBJS = $(patsubst src/%.c,build/display/%.o,$(DISPLAY_SRCS))
-KMS_SRCS = src/tam_kms_read.c src/tam_kms_solve.c src/tam_kms_req.c
+KMS_SRCS = src/tam_kms_read.c src/tam_kms_solve.c src/tam_kms_req.c \
+           src/tam_kms_apply.c src/tam_kms_event.c src/tam_kms_uevent.c
 KMS_OBJS = $(patsubst src/%.c,build/kms/%.o,$(KMS_SRCS))
 KMS_SAN_OBJS = $(patsubst src/%.c,build/kms-asan/%.o,$(KMS_SRCS))
 KMS_LIB = build/libtam-kms.a

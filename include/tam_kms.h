@@ -260,6 +260,128 @@ enum tam_kms_result tam_kms_build_pageflip(const struct tam_kms_snapshot *snap,
     const struct tam_kms_output_config *output,
     struct tam_kms_request *out, struct tam_kms_error *err);
 
+/* ---- Apply side, blobs, and framebuffer import (K2) ---- */
+
+#define TAM_KMS_APPLY_TEST_ONLY       (1u << 0)
+#define TAM_KMS_APPLY_NONBLOCK        (1u << 1)
+#define TAM_KMS_APPLY_PAGE_FLIP_EVENT (1u << 2)
+#define TAM_KMS_APPLY_ALLOW_MODESET   (1u << 3)
+
+/* Commit or test an atomic request built by tam_kms_build_modeset/pageflip.
+ * If req->allow_modeset is true, DRM_MODE_ATOMIC_ALLOW_MODESET is included. */
+enum tam_kms_result tam_kms_apply(int fd, const struct tam_kms_request *req,
+    unsigned int flags, uint64_t user_data, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_apply_with(int fd, const struct tam_kms_request *req,
+    unsigned int flags, uint64_t user_data, struct tam_kms_error *err,
+    tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+/* Owned property blobs (modes and gamma LUTs).
+ * tam_kms_blob_destroy* is a no-op when !blob->owned, so blobs owned by a
+ * previous DRM master are never deleted. */
+struct tam_kms_gamma_lut_entry {
+    uint16_t red;
+    uint16_t green;
+    uint16_t blue;
+    uint16_t reserved;
+};
+
+struct tam_kms_blob {
+    uint32_t id;
+    bool owned;
+};
+
+enum tam_kms_result tam_kms_blob_create_mode(int fd,
+    const struct tam_kms_mode *mode, struct tam_kms_blob *out,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_blob_create_mode_with(int fd,
+    const struct tam_kms_mode *mode, struct tam_kms_blob *out,
+    struct tam_kms_error *err, tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+enum tam_kms_result tam_kms_blob_create_gamma(int fd,
+    const struct tam_kms_gamma_lut_entry *lut, size_t count,
+    struct tam_kms_blob *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_blob_create_gamma_with(int fd,
+    const struct tam_kms_gamma_lut_entry *lut, size_t count,
+    struct tam_kms_blob *out, struct tam_kms_error *err,
+    tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+enum tam_kms_result tam_kms_blob_destroy(int fd, struct tam_kms_blob *blob,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_blob_destroy_with(int fd, struct tam_kms_blob *blob,
+    struct tam_kms_error *err, tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+/* DMABUF framebuffer import via PRIME_FD_TO_HANDLE + ADDFB2 (with modifiers). */
+struct tam_kms_dmabuf {
+    uint32_t width;
+    uint32_t height;
+    uint32_t fourcc;
+    uint64_t modifier;
+    bool has_modifier;
+    size_t num_planes;
+    int fds[4];
+    uint32_t strides[4];
+    uint32_t offsets[4];
+};
+
+struct tam_kms_fb {
+    uint32_t fb_id;
+    bool owned;
+};
+
+enum tam_kms_result tam_kms_fb_import_dmabuf(int fd,
+    const struct tam_kms_dmabuf *buf, struct tam_kms_fb *out,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_fb_import_dmabuf_with(int fd,
+    const struct tam_kms_dmabuf *buf, struct tam_kms_fb *out,
+    struct tam_kms_error *err, tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+enum tam_kms_result tam_kms_fb_destroy(int fd, struct tam_kms_fb *fb,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_fb_destroy_with(int fd, struct tam_kms_fb *fb,
+    struct tam_kms_error *err, tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+/* ---- Page-flip event dispatch (K2) ---- */
+
+struct tam_kms_flip_event {
+    uint32_t crtc_id;
+    uint32_t sequence;
+    uint32_t tv_sec;
+    uint32_t tv_usec;
+    uint64_t user_data;
+};
+
+typedef void (*tam_kms_flip_cb)(const struct tam_kms_flip_event *ev, void *ctx);
+
+/* Read and dispatch available DRM page-flip events from fd.
+ * Safe for non-blocking fds (returns TAM_KMS_OK with *out_dispatched = 0 on EAGAIN). */
+enum tam_kms_result tam_kms_dispatch_events(int fd, tam_kms_flip_cb cb,
+    void *ctx, size_t *out_dispatched, struct tam_kms_error *err);
+
+/* ---- Kernel netlink DRM uevent hotplug monitor (K2, no libudev) ---- */
+
+struct tam_kms_uevent {
+    bool hotplug;
+    bool lease;
+    uint32_t connector_id;
+    char action[16];
+    char subsystem[32];
+    char devname[64];
+};
+
+/* Open a non-blocking, CLOEXEC NETLINK_KOBJECT_UEVENT socket bound to kernel
+ * uevents (nl_groups = 1). Returns >= 0 fd on success or -1 on error. */
+int tam_kms_uevent_open(struct tam_kms_error *err);
+
+/* Pure parser for a NUL-separated kernel uevent payload. */
+enum tam_kms_result tam_kms_uevent_parse(const char *buf, size_t len,
+    struct tam_kms_uevent *out);
+
+/* Read one kernel-originated uevent from netlink_fd (accepts only nl_pid == 0).
+ * On EAGAIN/EWOULDBLOCK sets *out_got_event = false and returns TAM_KMS_OK. */
+enum tam_kms_result tam_kms_uevent_read(int netlink_fd,
+    struct tam_kms_uevent *out, bool *out_got_event,
+    struct tam_kms_error *err);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,6 +1,6 @@
-.TH TAM_KMS 3 "libtam 0.25.0" "libtam" "LIBTAM"
+.TH TAM_KMS 3 "libtam 0.26.0" "libtam" "LIBTAM"
 .SH NAME
-tam_kms \- compositor-mode atomic KMS snapshot, routing solver, and request builder
+tam_kms \- compositor-mode atomic KMS snapshot, routing solver, request builder, and apply primitives
 .SH SYNOPSIS
 .nf
 .B #include <tam_kms.h>
@@ -20,10 +20,38 @@ enum tam_kms_result tam_kms_build_modeset(const struct tam_kms_snapshot *snap,
 enum tam_kms_result tam_kms_build_pageflip(const struct tam_kms_snapshot *snap,
     const struct tam_kms_output_config *output,
     struct tam_kms_request *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_apply(int fd, const struct tam_kms_request *req,
+    unsigned int flags, uint64_t user_data, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_blob_create_mode(int fd,
+    const struct tam_kms_mode *mode, struct tam_kms_blob *out,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_blob_create_gamma(int fd,
+    const struct tam_kms_gamma_lut_entry *lut, size_t count,
+    struct tam_kms_blob *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_blob_destroy(int fd, struct tam_kms_blob *blob,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_fb_import_dmabuf(int fd,
+    const struct tam_kms_dmabuf *buf, struct tam_kms_fb *out,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_fb_destroy(int fd, struct tam_kms_fb *fb,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_dispatch_events(int fd, tam_kms_flip_cb cb,
+    void *ctx, size_t *out_dispatched, struct tam_kms_error *err);
+int tam_kms_uevent_open(struct tam_kms_error *err);
+enum tam_kms_result tam_kms_uevent_parse(const char *buf, size_t len,
+    struct tam_kms_uevent *out);
+enum tam_kms_result tam_kms_uevent_read(int netlink_fd,
+    struct tam_kms_uevent *out, bool *out_got_event,
+    struct tam_kms_error *err);
 .fi
 .SH DESCRIPTION
 .B tam_kms
-provides fd-based, session-agnostic atomic KMS primitives for compositors.
+provides fd-based, session-agnostic atomic KMS primitives for compositors
+with no
+.I libdrm
+or
+.I libudev
+runtime dependency.
 .B tam_kms_snapshot_read
 reads a fresh snapshot of connectors, CRTCs, planes, property IDs, and
 .B IN_FORMATS
@@ -36,16 +64,38 @@ and pairs each CRTC with a unique primary plane.
 .B tam_kms_build_modeset
 builds a whole-device atomic modeset request that names every connector,
 CRTC, and plane in the snapshot, explicitly turning off unused lit resources.
-.B tam_kms_build_pageflip
-builds a per-output non-modeset page flip request.
+.B tam_kms_apply
+commits or tests an atomic request via
+.BR DRM_IOCTL_MODE_ATOMIC .
+Owned mode and gamma LUT blobs never destroy blobs owned by a previous master.
+.B tam_kms_fb_import_dmabuf
+imports DMABUF framebuffers via
+.B DRM_IOCTL_PRIME_FD_TO_HANDLE
+and
+.B DRM_IOCTL_MODE_ADDFB2
+and destroys them via
+.B DRM_IOCTL_MODE_CLOSEFB
+(with
+.B DRM_IOCTL_MODE_RMFB
+fallback).
+.B tam_kms_dispatch_events
+dispatches non-blocking DRM page-flip events, and
+.B tam_kms_uevent_open
+/
+.B tam_kms_uevent_read
+monitor kernel-originated
+.B NETLINK_KOBJECT_UEVENT
+messages directly.
 .SH RETURN VALUE
-All functions return
-.B TAM_KMS_OK
-on success or a non-zero
+Functions returning
 .B enum tam_kms_result
-code on failure, populating
+return
+.B TAM_KMS_OK
+on success or a non-zero error code on failure, populating
 .I err
 when non-NULL.
+.B tam_kms_uevent_open
+returns a non-negative file descriptor on success or \-1 on error.
 .SH SEE ALSO
 .BR libtam (3),
 .BR tam_display (3)

@@ -3,9 +3,11 @@
 #include <drm.h>
 #include <drm_mode.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* Helper property IDs for synthetic snapshots. */
 enum {
@@ -604,6 +606,242 @@ static void test_snapshot_read_end_to_end(void)
     tam_kms_snapshot_free(snap);
 }
 
+/* ---- K2 tests: apply, blobs, dmabuf FB import, flip events, uevents ---- */
+
+struct fake_apply_ctx {
+    uint32_t last_flags;
+    uint32_t last_count_objs;
+    uint32_t last_total_props;
+    uint64_t last_user_data;
+    int atomic_errno;
+
+    uint32_t next_blob_id;
+    int blob_destroy_calls;
+    uint32_t last_destroyed_blob;
+
+    int prime_calls;
+    int gem_close_calls;
+    int addfb2_calls;
+    uint32_t last_addfb2_flags;
+    uint64_t last_addfb2_modifier;
+    bool closefb_unsupported;
+    int closefb_calls;
+    int rmfb_calls;
+};
+
+static int fake_apply_ioctl(void *ctx, int fd, unsigned long req, void *arg)
+{
+    struct fake_apply_ctx *a = (struct fake_apply_ctx *)ctx;
+    (void)fd;
+
+    if (req == DRM_IOCTL_MODE_ATOMIC) {
+        struct drm_mode_atomic *at = (struct drm_mode_atomic *)arg;
+        a->last_flags = at->flags;
+        a->last_count_objs = at->count_objs;
+        a->last_user_data = at->user_data;
+        const uint32_t *counts = (const uint32_t *)(uintptr_t)at->count_props_ptr;
+        uint32_t tot = 0;
+        for (uint32_t i = 0; i < at->count_objs; ++i) tot += counts[i];
+        a->last_total_props = tot;
+        if (a->atomic_errno != 0) {
+            errno = a->atomic_errno;
+            return -1;
+        }
+        return 0;
+    }
+    if (req == DRM_IOCTL_MODE_CREATEPROPBLOB) {
+        struct drm_mode_create_blob *cb = (struct drm_mode_create_blob *)arg;
+        assert(cb->data != 0 && cb->length > 0);
+        cb->blob_id = ++a->next_blob_id;
+        return 0;
+    }
+    if (req == DRM_IOCTL_MODE_DESTROYPROPBLOB) {
+        struct drm_mode_destroy_blob *db = (struct drm_mode_destroy_blob *)arg;
+        a->blob_destroy_calls++;
+        a->last_destroyed_blob = db->blob_id;
+        return 0;
+    }
+    if (req == DRM_IOCTL_PRIME_FD_TO_HANDLE) {
+        struct drm_prime_handle *ph = (struct drm_prime_handle *)arg;
+        a->prime_calls++;
+        /* Return the same handle for both planes to test GEM_CLOSE dedup. */
+        ph->handle = 77;
+        return 0;
+    }
+    if (req == DRM_IOCTL_GEM_CLOSE) {
+        a->gem_close_calls++;
+        return 0;
+    }
+    if (req == DRM_IOCTL_MODE_ADDFB2) {
+        struct drm_mode_fb_cmd2 *cmd = (struct drm_mode_fb_cmd2 *)arg;
+        a->addfb2_calls++;
+        a->last_addfb2_flags = cmd->flags;
+        a->last_addfb2_modifier = cmd->modifier[0];
+        cmd->fb_id = 333;
+        return 0;
+    }
+#ifdef DRM_IOCTL_MODE_CLOSEFB
+    if (req == DRM_IOCTL_MODE_CLOSEFB) {
+        a->closefb_calls++;
+        if (a->closefb_unsupported) {
+            errno = EINVAL;
+            return -1;
+        }
+        return 0;
+    }
+#endif
+    if (req == DRM_IOCTL_MODE_RMFB) {
+        a->rmfb_calls++;
+        return 0;
+    }
+    errno = EINVAL;
+    return -1;
+}
+
+static void test_apply_blobs_and_fb_import(void)
+{
+    struct fake_apply_ctx actx = {.next_blob_id = 900};
+    struct tam_kms_error err;
+
+    /* Atomic apply grouping & flags. */
+    struct tam_kms_request *req = calloc(1, sizeof(*req));
+    assert(req != NULL);
+    req->allow_modeset = true;
+    req->entries[0] = (struct tam_kms_prop_entry){.obj_id = 128, .prop_id = 10, .value = 108};
+    req->entries[1] = (struct tam_kms_prop_entry){.obj_id = 108, .prop_id = 20, .value = 1};
+    req->entries[2] = (struct tam_kms_prop_entry){.obj_id = 108, .prop_id = 21, .value = 901};
+    req->count = 3;
+
+    enum tam_kms_result rc = tam_kms_apply_with(5, req,
+        TAM_KMS_APPLY_TEST_ONLY | TAM_KMS_APPLY_NONBLOCK, 0x1234u,
+        &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK);
+    assert(actx.last_count_objs == 2);
+    assert(actx.last_total_props == 3);
+    assert(actx.last_user_data == 0x1234u);
+    assert((actx.last_flags & DRM_MODE_ATOMIC_TEST_ONLY) != 0);
+    assert((actx.last_flags & DRM_MODE_ATOMIC_NONBLOCK) != 0);
+    assert((actx.last_flags & DRM_MODE_ATOMIC_ALLOW_MODESET) != 0);
+
+    actx.atomic_errno = EINVAL;
+    rc = tam_kms_apply_with(5, req, TAM_KMS_APPLY_TEST_ONLY, 0,
+        &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_IO && err.system_errno == EINVAL);
+    free(req);
+
+    /* Mode and gamma LUT blobs + previous-master unowned safety. */
+    struct tam_kms_mode mode = {.clock = 148500, .hdisplay = 1920, .vdisplay = 1080, .name = "1920x1080"};
+    struct tam_kms_blob mblob = {0};
+    rc = tam_kms_blob_create_mode_with(5, &mode, &mblob, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && mblob.owned && mblob.id == 901);
+
+    struct tam_kms_gamma_lut_entry lut[4] = {{0, 0, 0, 0}, {21845, 21845, 21845, 0},
+        {43690, 43690, 43690, 0}, {65535, 65535, 65535, 0}};
+    struct tam_kms_blob gblob = {0};
+    rc = tam_kms_blob_create_gamma_with(5, lut, 4, &gblob, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && gblob.owned && gblob.id == 902);
+
+    struct tam_kms_blob foreign = {.id = 501, .owned = false};
+    rc = tam_kms_blob_destroy_with(5, &foreign, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && actx.blob_destroy_calls == 0);
+
+    rc = tam_kms_blob_destroy_with(5, &mblob, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && !mblob.owned && mblob.id == 0 && actx.blob_destroy_calls == 1);
+    rc = tam_kms_blob_destroy_with(5, &gblob, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && !gblob.owned && gblob.id == 0 && actx.blob_destroy_calls == 2);
+
+    /* DMABUF FB import with modifier + GEM_CLOSE dedup + CLOSEFB / RMFB fallback. */
+    struct tam_kms_dmabuf dmabuf = {
+        .width = 1920, .height = 1080, .fourcc = 0x34325258u,
+        .modifier = UINT64_C(0x0200000000000001), .has_modifier = true,
+        .num_planes = 2, .fds = {10, 11, -1, -1}, .strides = {7680, 7680, 0, 0},
+        .offsets = {0, 8294400, 0, 0}
+    };
+    struct tam_kms_fb fb = {0};
+    rc = tam_kms_fb_import_dmabuf_with(5, &dmabuf, &fb, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && fb.owned && fb.fb_id == 333);
+    assert(actx.prime_calls == 2);
+    assert(actx.gem_close_calls == 1); /* Deduplicated handle 77 closed once. */
+    assert((actx.last_addfb2_flags & DRM_MODE_FB_MODIFIERS) != 0);
+    assert(actx.last_addfb2_modifier == UINT64_C(0x0200000000000001));
+
+    rc = tam_kms_fb_destroy_with(5, &fb, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && !fb.owned && fb.fb_id == 0);
+    assert(actx.closefb_calls == 1 && actx.rmfb_calls == 0);
+
+    /* Fallback to RMFB when CLOSEFB returns EINVAL. */
+    actx.closefb_unsupported = true;
+    fb.fb_id = 444;
+    fb.owned = true;
+    rc = tam_kms_fb_destroy_with(5, &fb, &err, fake_apply_ioctl, &actx);
+    assert(rc == TAM_KMS_OK && actx.rmfb_calls == 1);
+}
+
+struct flip_log {
+    size_t count;
+    struct tam_kms_flip_event events[4];
+};
+
+static void record_flip(const struct tam_kms_flip_event *ev, void *ctx)
+{
+    struct flip_log *log = (struct flip_log *)ctx;
+    if (log->count < 4) log->events[log->count++] = *ev;
+}
+
+static void test_flip_event_dispatch_and_uevent_parse(void)
+{
+    int pfd[2];
+    assert(pipe(pfd) == 0);
+    int fl = fcntl(pfd[0], F_GETFL, 0);
+    assert(fl >= 0 && fcntl(pfd[0], F_SETFL, fl | O_NONBLOCK) == 0);
+
+    struct drm_event_vblank evs[2] = {
+        {
+            .base = {.type = DRM_EVENT_FLIP_COMPLETE, .length = sizeof(struct drm_event_vblank)},
+            .user_data = 0xaaaa, .tv_sec = 100, .tv_usec = 250000,
+            .sequence = 42, .crtc_id = 108
+        },
+        {
+            .base = {.type = DRM_EVENT_FLIP_COMPLETE, .length = sizeof(struct drm_event_vblank)},
+            .user_data = 0xbbbb, .tv_sec = 100, .tv_usec = 266667,
+            .sequence = 43, .crtc_id = 114
+        }
+    };
+    assert(write(pfd[1], evs, sizeof(evs)) == (ssize_t)sizeof(evs));
+
+    struct flip_log log = {0};
+    size_t dispatched = 0;
+    struct tam_kms_error err;
+    enum tam_kms_result rc = tam_kms_dispatch_events(pfd[0], record_flip, &log, &dispatched, &err);
+    assert(rc == TAM_KMS_OK && dispatched == 2 && log.count == 2);
+    assert(log.events[0].crtc_id == 108 && log.events[0].sequence == 42 && log.events[0].user_data == 0xaaaa);
+    assert(log.events[1].crtc_id == 114 && log.events[1].sequence == 43 && log.events[1].tv_usec == 266667);
+
+    /* Non-blocking empty pipe returns TAM_KMS_OK with 0 dispatched. */
+    rc = tam_kms_dispatch_events(pfd[0], record_flip, &log, &dispatched, &err);
+    assert(rc == TAM_KMS_OK && dispatched == 0);
+    close(pfd[0]);
+    close(pfd[1]);
+
+    /* Pure netlink uevent payload parser. */
+    static const char payload[] =
+        "change@/devices/pci0000:00/0000:05:00.0/drm/card1\0"
+        "ACTION=change\0"
+        "SUBSYSTEM=drm\0"
+        "DEVNAME=dri/card1\0"
+        "HOTPLUG=1\0"
+        "CONNECTOR=139\0";
+    struct tam_kms_uevent uev;
+    rc = tam_kms_uevent_parse(payload, sizeof(payload), &uev);
+    assert(rc == TAM_KMS_OK);
+    assert(uev.hotplug == true);
+    assert(uev.lease == false);
+    assert(uev.connector_id == 139);
+    assert(strcmp(uev.action, "change") == 0);
+    assert(strcmp(uev.subsystem, "drm") == 0);
+    assert(strcmp(uev.devname, "dri/card1") == 0);
+}
+
 int main(void)
 {
     test_b14_resume_keeps_kernel_routing_and_modesets_whole_device();
@@ -611,6 +849,8 @@ int main(void)
     test_no_possible_crtc_and_backtracking();
     test_parse_in_formats();
     test_snapshot_read_end_to_end();
-    printf("test_kms: all 5 suites passed\n");
+    test_apply_blobs_and_fb_import();
+    test_flip_event_dispatch_and_uevent_parse();
+    printf("test_kms: all 7 suites passed\n");
     return 0;
 }

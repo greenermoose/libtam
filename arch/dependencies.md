@@ -14,7 +14,7 @@ only the archives and object files they use.
 | `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` | `pkg-config`, `libdrm`, `libsystemd` headers |
 
 Core and render dependency discipline is enforced automatically by
-`tests/deps.sh` in `make test`, which runs `readelf -d` on every core and
+`tests/check-source.lua deps` in `make test`, which runs `readelf -d` on every core and
 render test binary and fails if any shared library outside `libc` (plus
 dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
 
@@ -22,8 +22,8 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
 
 - C17 compiler (`gcc` or `clang`; GCC 15+ defaults to `gnu23`, so headers are
   verified under both `-std=c17` and `-std=c23`).
-- `make`, `ar`, `install`, `pkg-config`, POSIX `/bin/sh`.
-- `readelf` (from `binutils`), used by `tests/deps.sh`.
+- `make`, `ar`, `install`, `pkg-config`, POSIX `/bin/sh`, `luajit` (`LUAJIT ?= luajit`).
+- `readelf` (from `binutils`), used by `tests/check-source.lua deps`.
 
 ## Test-only dependencies
 
@@ -35,8 +35,8 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
     `fortify-headers`, `dbus-dev`, `pkgconf`.
   - Void glibc (`tests/void-glibc/`) and Void musl (`tests/void-musl/`):
     `gcc`, `make`, `binutils`, `pkgconf`, `dbus-devel`, `linux-headers`, `tar`.
-- **`gcov` (from `gcc`) and `python3`** for `make coverage` branch-coverage
-  reports (`tools/coverage-report.sh`). Not required for plain `make test`.
+- **`gcov` (from `gcc`) and `luajit`** for `make coverage` branch-coverage
+  reports (`tools/coverage-report.lua`). Not required for plain `make test`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against
   `tests/fuzz.c --target=<ini|rec|key|b64|parse|uni|json|time|md|html|mmd> @@` using
   `tests/fuzz-corpus/`. Not required for `make test`.

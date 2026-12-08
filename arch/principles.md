@@ -8,7 +8,7 @@ C programs, and Fred's recorded decisions.
 
 - **One libc-only core archive (`libtam.a`).** `libtam.a` and `libtam-render.a`
   link statically and depend only on the C library at run time (enforced by
-  `tests/deps.sh` using `readelf -d`). Anything needing an external library
+  `tests/check-source.lua deps` using `readelf -d`). Anything needing an external library
   lives in its own archive (`libtam-portal.a` for D-Bus, experimental
   `libtam-display.a` for DRM, `libtam-display-session.a` for logind).
 - **Identical across Arch (glibc), Void (glibc and musl), and Alpine (musl).**
@@ -22,7 +22,7 @@ C programs, and Fred's recorded decisions.
 - **C17 source, C17+C23 clean public headers.** `libtam` builds as `-std=c17
   -D_GNU_SOURCE` with `-O2 -D_FORTIFY_SOURCE=3`. Public headers set no feature
   macros (since `0.15.0`) and compile standalone under strict `-std=c17` and
-  `-std=c23` with `-Wall -Wextra -Wpedantic -Werror` (`tests/check-headers.sh`).
+  `-std=c23` with `-Wall -Wextra -Wpedantic -Werror` (`tests/check-source.lua headers`).
 - **Explicit cleanup, no `__attribute__((cleanup))`** (Fred, 2026-11-28).
   Use explicit `goto` / cleanup blocks (and `tam_arena` once P06 lands) so
   lifetimes, cleanup order, and `errno` preservation stay visible and the

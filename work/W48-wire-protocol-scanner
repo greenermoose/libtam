@@ -1,0 +1,41 @@
+W48 LIBTAM-WIRE XML PROTOCOL SCANNER (0.28.0)
+
+Date: 2026-12-08
+AI harness: Cursor 3.33.23
+AI model: Composer (Grok Build)
+Commits: (in this commit)
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of tam-pane's plan P6."
+  Plan: P6 next slice is the XML protocol scanner in libtam (scene-graph
+  remainder stays later; no tam-pane runtime cutover).
+
+DONE
+
+  - Added libc-only tools/gen-wire-protocol (+ sh wrapper) with --check,
+    parsing the Wayland protocol XML subset needed for wire tables.
+  - Vendored protocols/wayland.xml; generated checked-in
+    src/tam_wire_protocol_gen.c and include/tam_wire_protocol.h for all
+    23 core interfaces (wl_display / wl_callback / wl_registry keep the
+    existing tam_wire_*_interface names).
+  - Removed hand-written core tables from src/tam_wire_msg.c; linked the
+    generated file into libtam-wire.a.
+  - Added tests/test_wire_protocol.c (231 checks), Makefile
+    check-wire-protocol / test-wire-protocol, and install of
+    tam_wire_protocol.h. Bumped VERSION to 0.28.0.
+  - Verified: test_wire 656, test_wire_cap 658, test_wire_protocol 231,
+    test_wire_interop 25 (ASan/UBSan); --check matches checked-in stubs.
+  - Updated ROADMAP.md, plans/P03-queued-requests.md, arch/dependencies.md,
+    man/man3/tam_wire.3, work/WHATNOW, and tam-pane P6/ROADMAP/WHATNOW/
+    arch/dependencies.md.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - Next P6 slice: remaining scene graph in tam-pane (surface/damage over
+    explicit GLES2; wlr_cursor; pixman stays until 0.8.x), then extension
+    protocol XML stubs as needed for the 0.8.x wire cutover.

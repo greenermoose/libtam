@@ -26,11 +26,14 @@ work begins.
     - A compact keymap format compiled at build time, matching
       xkbcommon's modifier state rules.
     - A reviewable quirks file in `tam_rec` format.
-  - **Wayland wire** (tam-pane 0.7.x, `libtam-wire.a` — **0.27.0 core in progress**):
+  - **Wayland wire** (tam-pane 0.7.x, `libtam-wire.a` — **0.28.0 scanner done**):
     - Socket, message framing, object ids and fd passing (`libtam-wire.a`
       core landed in `0.27.0`, libc-only, ASan/UBSan + real libwayland
       1.26 interop tests).
-    - A protocol scanner whose generated stubs are checked in (next slice).
+    - Protocol scanner (`tools/gen-wire-protocol`) generating checked-in
+      `tam_wire_interface` tables from `protocols/wayland.xml` landed in
+      `0.28.0` (`test_wire_protocol` + `--check`). Extension protocol XML
+      stubs wait for the tam-pane 0.8.x cutover.
     - The socket fd is exposed to `tam_loop` (P05). Seed:
       `tam-atom/src/wl/conn.c`.
     - Decision (Fred, 2026-12-08): `libtam` owns the shared Wayland wire

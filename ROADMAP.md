@@ -147,7 +147,8 @@ Linux.
 | --- | --- | --- |
 | **TBD** | Kitty keyboard protocol decoding in `tam_key` (CSI u, release events, flags query) | Deferred |
 | **TBD** | tam-pane P6 input and compiled keymaps (experimental archive) | Deferred |
-| **0.27.0** | Experimental libc-only `libtam-wire.a` core (Wayland socket, framing, client/server object maps, signature-validated demarshal, `SCM_RIGHTS` fds, `tam_loop`-visible fd); XML protocol scanner next | In progress |
+| **0.27.0** | Experimental libc-only `libtam-wire.a` core (Wayland socket, framing, client/server object maps, signature-validated demarshal, `SCM_RIGHTS` fds, `tam_loop`-visible fd) | Done (2026-12-08) |
+| **0.28.0** | XML protocol scanner (`tools/gen-wire-protocol`) generating checked-in `tam_wire_interface` tables from `protocols/wayland.xml` (23 core interfaces); `test_wire_protocol` + `--check` | Done (2026-12-08) |
 | **TBD** | tam-pane P6 compositor display mode beside `tam_display` (experimental archive) | Deferred |
 | **TBD** | Declarative command-line options (`tam_args`), after a tam-idol option convention | Deferred |
 | **TBD** | Daemon readiness notification (`sd_notify` and s6 notification fd) | Deferred |

@@ -1,72 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Wayland wire signature parsing, marshaling, and demarshaling (OS-free).
  *
- * Also defines the built-in core interfaces (wl_display, wl_callback,
- * wl_registry) until the XML protocol scanner slice regenerates them. */
+ * Core interface tables (wl_display, wl_callback, wl_registry, and the rest
+ * of wayland.xml) live in tam_wire_protocol_gen.c from tools/gen-wire-protocol. */
 #include "tam_wire_internal.h"
 
 #include <errno.h>
 #include <string.h>
-
-/* --- Built-in core interfaces (wayland.xml) --- */
-
-static const struct tam_wire_interface *const display_sync_types[] = {
-	&tam_wire_callback_interface
-};
-
-static const struct tam_wire_interface *const display_get_registry_types[] = {
-	&tam_wire_registry_interface
-};
-
-static const struct tam_wire_message display_methods[] = {
-	{ "sync", "n", display_sync_types },
-	{ "get_registry", "n", display_get_registry_types },
-};
-
-static const struct tam_wire_message display_events[] = {
-	{ "error", "ous", NULL },
-	{ "delete_id", "u", NULL },
-};
-
-const struct tam_wire_interface tam_wire_display_interface = {
-	.name = "wl_display",
-	.version = 1,
-	.method_count = 2,
-	.event_count = 2,
-	.methods = display_methods,
-	.events = display_events,
-};
-
-static const struct tam_wire_message callback_events[] = {
-	{ "done", "u", NULL },
-};
-
-const struct tam_wire_interface tam_wire_callback_interface = {
-	.name = "wl_callback",
-	.version = 1,
-	.method_count = 0,
-	.event_count = 1,
-	.methods = NULL,
-	.events = callback_events,
-};
-
-static const struct tam_wire_message registry_methods[] = {
-	{ "bind", "usun", NULL },
-};
-
-static const struct tam_wire_message registry_events[] = {
-	{ "global", "usu", NULL },
-	{ "global_remove", "u", NULL },
-};
-
-const struct tam_wire_interface tam_wire_registry_interface = {
-	.name = "wl_registry",
-	.version = 1,
-	.method_count = 1,
-	.event_count = 2,
-	.methods = registry_methods,
-	.events = registry_events,
-};
 
 /* --- Signature parser --- */
 

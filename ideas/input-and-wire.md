@@ -39,9 +39,10 @@ Fred decided on 2026-11-25 that this waits until after Tamlinux 0.7.0.
 - **Keep the wire layer fd-transparent** (consider, PH08 / P03).
   libwayland's connection buffers fds alongside bytes; any libtam wire
   module must expose its socket fd to `tam_loop` (P05) and never hide it.
-- **Generate protocol stubs from XML with our own scanner** (consider,
-  PH08 / P03). Generated code is checked in, as with the Unicode tables
-  (`ideas/unicode-text.md`).
+- **Generate protocol stubs from XML with our own scanner** (landed,
+  `libtam` 0.28.0 / W48). `tools/gen-wire-protocol` emits checked-in
+  `tam_wire_interface` tables from `protocols/wayland.xml`, as with the
+  Unicode tables (`ideas/unicode-text.md`).
 
 ## Things to avoid
 

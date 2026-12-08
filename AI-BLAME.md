@@ -91,3 +91,8 @@ D-Bus adapter and its tests. [Record](work/W39-native-dbus).
 implemented on `gemini-4-neon-medium`) added the experimental libc-only
 `libtam-wire.a` Wayland wire core (`0.27.0`) with ASan/UBSan, zero-alloc,
 map-cap, and real libwayland 1.26 interop tests. [Record](work/W47-wire-core).
+
+2026-12-08: Cursor `3.33.23` (Composer / Grok Build) added the libc-only
+Wayland XML protocol scanner (`tools/gen-wire-protocol`) and checked-in
+core `wayland.xml` `tam_wire_interface` tables (`0.28.0`).
+[Record](work/W48-wire-protocol-scanner).

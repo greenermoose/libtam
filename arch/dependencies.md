@@ -12,7 +12,7 @@ only the archives and object files they use.
 | `libtam-portal.a` | Default (freezes at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
 | `libtam-display.a` | Experimental (optional) | `libtam.a` (`libc`), `libdrm` ioctl structs only | `pkg-config`, `libdrm` headers |
 | `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` | `pkg-config`, `libdrm`, `libsystemd` headers |
-| `libtam-wire.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler |
+| `libtam-wire.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler; build-time `tools/gen-wire-protocol` (libc-only) regenerates checked-in stubs from `protocols/wayland.xml` |
 
 Core and render dependency discipline is enforced automatically by
 `tests/check-source.lua deps` in `make test`, which runs `readelf -d` on every core and
@@ -45,3 +45,7 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
   `make test-wire-interop` (`tests/test_wire_interop.c`), which verifies
   wire interoperability against real libwayland. Skipped if `pkg-config`
   cannot find them; `libtam-wire.a` itself links `libc` only.
+- **Pinned `protocols/wayland.xml`** is the input to
+  `tools/gen-wire-protocol`; `make check-wire-protocol` fails if the
+  checked-in `src/tam_wire_protocol_gen.c` /
+  `include/tam_wire_protocol.h` drift from a fresh generation.

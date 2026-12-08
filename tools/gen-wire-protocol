@@ -1,0 +1,16 @@
+#!/bin/sh
+# Generate or verify tam_wire protocol stubs from pinned Wayland XML.
+# Compiles tools/gen-wire-protocol.c into a temporary binary so the source
+# tree stays clean and no extra build tool is required.
+#
+#   tools/gen-wire-protocol [-o OUT.c] [--header OUT.h] protocols/wayland.xml
+#   tools/gen-wire-protocol --check [-o OUT.c] [--header OUT.h] protocols/wayland.xml
+set -eu
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+src="$here/tools/gen-wire-protocol.c"
+tmp=$(mktemp "${TMPDIR:-/tmp}/libtam-gen-wire-protocol.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM
+
+"${CC:-cc}" -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror "$src" -o "$tmp"
+"$tmp" "$@"

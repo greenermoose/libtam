@@ -135,11 +135,15 @@ TAM_SESSION_OBJS = $(patsubst src/%.c,build/tam-session/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_SAN_OBJS = $(patsubst src/%.c,build/tam-session-asan/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_LIB = build/libtam-session.a
 WIRE_SRCS = src/tam_wire_msg.c src/tam_wire_map.c \
-            src/tam_wire_conn.c src/tam_wire_sock.c
+            src/tam_wire_conn.c src/tam_wire_sock.c \
+            src/tam_wire_protocol_gen.c
 WIRE_OBJS = $(patsubst src/%.c,build/wire/%.o,$(WIRE_SRCS))
 WIRE_SAN_OBJS = $(patsubst src/%.c,build/wire-asan/%.o,$(WIRE_SRCS))
 WIRE_LIB = build/libtam-wire.a
 WIRE_WRAPS = malloc calloc realloc
+WIRE_XML = protocols/wayland.xml
+WIRE_GEN_C = src/tam_wire_protocol_gen.c
+WIRE_GEN_H = include/tam_wire_protocol.h
 WAYLAND_INTEROP_CFLAGS ?= $(shell pkg-config --cflags wayland-client wayland-server 2>/dev/null)
 WAYLAND_INTEROP_LIBS ?= $(shell pkg-config --libs wayland-client wayland-server 2>/dev/null)
 SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
@@ -152,7 +156,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display kms keymap tam-session wire test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
+.PHONY: all core portal render display kms keymap tam-session wire test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
 dbus: $(DBUS_LIB)
@@ -276,15 +280,18 @@ test-tam-session: build/test_session
 build/wire build/wire-asan:
 	mkdir -p $@
 
-build/wire/%.o: src/%.c include/tam_wire.h src/tam_wire_internal.h | build/wire
+build/wire/%.o: src/%.c include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
-build/wire-asan/%.o: src/%.c include/tam_wire.h src/tam_wire_internal.h | build/wire-asan
+build/wire-asan/%.o: src/%.c include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
 $(WIRE_LIB): $(WIRE_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
+
+check-wire-protocol: $(WIRE_XML) $(WIRE_GEN_C) $(WIRE_GEN_H) tools/gen-wire-protocol.c
+	sh ./tools/gen-wire-protocol --check -o $(WIRE_GEN_C) --header $(WIRE_GEN_H) $(WIRE_XML)
 
 build/test_wire: tests/test_wire.c $(WIRE_SAN_OBJS) include/tam_wire.h src/tam_wire_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -292,8 +299,14 @@ build/test_wire: tests/test_wire.c $(WIRE_SAN_OBJS) include/tam_wire.h src/tam_w
 build/test_wire_cap: tests/test_wire.c $(WIRE_SRCS) include/tam_wire.h src/tam_wire_internal.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -DTAM_WIRE_MAP_MAX_TEST=64 -Isrc tests/test_wire.c $(WIRE_SRCS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
 
-test-wire: build/test_wire build/test_wire_cap
-	$(LUAJIT) tests/run-native.lua bins build/test_wire build/test_wire_cap
+build/test_wire_protocol: tests/test_wire_protocol.c $(WIRE_SAN_OBJS) include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) -o $@
+
+test-wire-protocol: build/test_wire_protocol check-wire-protocol
+	$(LUAJIT) tests/run-native.lua bins build/test_wire_protocol
+
+test-wire: build/test_wire build/test_wire_cap build/test_wire_protocol check-wire-protocol
+	$(LUAJIT) tests/run-native.lua bins build/test_wire build/test_wire_cap build/test_wire_protocol
 
 build/test_wire_interop: tests/test_wire_interop.c $(WIRE_SAN_OBJS) include/tam_wire.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(WAYLAND_INTEROP_CFLAGS) $< $(WIRE_SAN_OBJS) $(WAYLAND_INTEROP_LIBS) -o $@
@@ -723,7 +736,7 @@ install-tam-session: install-core $(TAM_SESSION_LIB)
 
 install-wire: install-core $(WIRE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
-	install -m 644 include/tam_wire.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 include/tam_wire.h include/tam_wire_protocol.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(WIRE_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-wire' \
@@ -735,7 +748,9 @@ install-wire: install-core $(WIRE_LIB)
 uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-session uninstall-man
 
 uninstall-wire:
-	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h $(DESTDIR)$(PREFIX)/lib/libtam-wire.a
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
+		$(DESTDIR)$(PREFIX)/include/tam_wire_protocol.h \
+		$(DESTDIR)$(PREFIX)/lib/libtam-wire.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
 
 uninstall-tam-session:

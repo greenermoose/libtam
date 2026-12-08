@@ -1,0 +1,47 @@
+W47 LIBTAM-WIRE CORE (0.27.0)
+
+Date: 2026-12-08
+AI harness: agy 1.5.26
+AI model: gemini-4-neon-medium (planned on claude-opus-5.5-medium)
+Commits: (in this commit)
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of tam-pane's plan P6."
+  Fred (choices): "libtam-wire.a core: new experimental archive in libtam
+  (socket, framing, object-id maps for client and server roles, SCM_RIGHTS
+  fds, tam_loop-visible fd), ASan/UBSan socketpair tests; scanner is the
+  following slice" and "libtam owns it as experimental libtam-wire.a;
+  tam-atom migrates later".
+  Fred: "/plan Explain how libwayland handles the object table. Sounds
+  like it doesn't put an upper bound on it. Why do we need to?"
+  Fred: "go"
+
+DONE
+
+  - Added experimental libc-only libtam-wire.a (0.27.0):
+    include/tam_wire.h, src/tam_wire_internal.h, src/tam_wire_msg.c,
+    src/tam_wire_map.c, src/tam_wire_conn.c, src/tam_wire_sock.c, and
+    man/man3/tam_wire.3.
+  - Matched libwayland's wl_map design (two doubling flat arrays,
+    TAM_WIRE_MAP_MAX = 0x00f00000 per side, next-or-freed peer new_id,
+    client zombies, server delete_id) and built-in wl_display /
+    wl_callback / wl_registry descriptors.
+  - Added Makefile targets (wire, test-wire, test-wire-interop,
+    install-wire, uninstall-wire) and bumped VERSION to 0.27.0.
+  - Added tests/test_wire.c (656 checks under ASan/UBSan, zero steady-
+    state heap allocations via --wrap, 60-fd transfer, fd-leak checks,
+    ops seam, socket helpers), test_wire_cap (658 checks with
+    TAM_WIRE_MAP_MAX_TEST=64), and tests/test_wire_interop.c (25 checks
+    against real libwayland-client and libwayland-server 1.26).
+  - Updated ROADMAP.md, plans/P03-queued-requests.md, arch/dependencies.md,
+    work/WHATNOW, and AI-BLAME.md.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - Next slice: XML protocol scanner in libtam generating
+    struct tam_wire_interface tables checked into the repo.

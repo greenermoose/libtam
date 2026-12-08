@@ -134,6 +134,14 @@ TAM_SESSION_SRCS = src/tam_session_dbus.c src/tam_session_logind.c \
 TAM_SESSION_OBJS = $(patsubst src/%.c,build/tam-session/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_SAN_OBJS = $(patsubst src/%.c,build/tam-session-asan/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_LIB = build/libtam-session.a
+WIRE_SRCS = src/tam_wire_msg.c src/tam_wire_map.c \
+            src/tam_wire_conn.c src/tam_wire_sock.c
+WIRE_OBJS = $(patsubst src/%.c,build/wire/%.o,$(WIRE_SRCS))
+WIRE_SAN_OBJS = $(patsubst src/%.c,build/wire-asan/%.o,$(WIRE_SRCS))
+WIRE_LIB = build/libtam-wire.a
+WIRE_WRAPS = malloc calloc realloc
+WAYLAND_INTEROP_CFLAGS ?= $(shell pkg-config --cflags wayland-client wayland-server 2>/dev/null)
+WAYLAND_INTEROP_LIBS ?= $(shell pkg-config --libs wayland-client wayland-server 2>/dev/null)
 SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
 SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
@@ -144,7 +152,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display kms keymap tam-session test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-man FORCE
+.PHONY: all core portal render display kms keymap tam-session wire test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
 dbus: $(DBUS_LIB)
@@ -155,6 +163,7 @@ display: $(DISPLAY_LIB)
 kms: $(KMS_LIB)
 keymap: $(KEYMAP_LIB)
 tam-session: $(TAM_SESSION_LIB)
+wire: $(WIRE_LIB)
 
 session: $(SESSION_LIB)
 
@@ -264,7 +273,39 @@ build/test_session: tests/test_session.c $(TAM_SESSION_SAN_OBJS) include/tam_ses
 test-tam-session: build/test_session
 	$(LUAJIT) tests/run-native.lua bins $^
 
--include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d) $(TAM_SESSION_OBJS:.o=.d) $(TAM_SESSION_SAN_OBJS:.o=.d)
+build/wire build/wire-asan:
+	mkdir -p $@
+
+build/wire/%.o: src/%.c include/tam_wire.h src/tam_wire_internal.h | build/wire
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+build/wire-asan/%.o: src/%.c include/tam_wire.h src/tam_wire_internal.h | build/wire-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+$(WIRE_LIB): $(WIRE_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_wire: tests/test_wire.c $(WIRE_SAN_OBJS) include/tam_wire.h src/tam_wire_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
+
+build/test_wire_cap: tests/test_wire.c $(WIRE_SRCS) include/tam_wire.h src/tam_wire_internal.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -DTAM_WIRE_MAP_MAX_TEST=64 -Isrc tests/test_wire.c $(WIRE_SRCS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
+
+test-wire: build/test_wire build/test_wire_cap
+	$(LUAJIT) tests/run-native.lua bins build/test_wire build/test_wire_cap
+
+build/test_wire_interop: tests/test_wire_interop.c $(WIRE_SAN_OBJS) include/tam_wire.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(WAYLAND_INTEROP_CFLAGS) $< $(WIRE_SAN_OBJS) $(WAYLAND_INTEROP_LIBS) -o $@
+
+test-wire-interop:
+	@if pkg-config --exists wayland-client wayland-server 2>/dev/null; then \
+		$(MAKE) build/test_wire_interop && $(LUAJIT) tests/run-native.lua bins build/test_wire_interop; \
+	else \
+		echo "test-wire-interop: skipped (wayland-client/wayland-server not found via pkg-config)"; \
+	fi
+
+-include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d) $(TAM_SESSION_OBJS:.o=.d) $(TAM_SESSION_SAN_OBJS:.o=.d) $(WIRE_OBJS:.o=.d) $(WIRE_SAN_OBJS:.o=.d)
 
 build:
 	mkdir -p build
@@ -680,7 +721,22 @@ install-tam-session: install-core $(TAM_SESSION_LIB)
 		'Libs: -L$${libdir} -ltam-session' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-session uninstall-man
+install-wire: install-core $(WIRE_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_wire.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(WIRE_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-wire' \
+		'Description: Tamlinux experimental Wayland wire protocol library' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-wire' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
+
+uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-session uninstall-man
+
+uninstall-wire:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h $(DESTDIR)$(PREFIX)/lib/libtam-wire.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
 
 uninstall-tam-session:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_session.h $(DESTDIR)$(PREFIX)/lib/libtam-session.a

@@ -86,3 +86,8 @@ libtam's existing APIs and wrote the two ideas notes.
 
 2026-12-02: Codex `0.172.0` (`gpt-6.2-sol`) added the optional native
 D-Bus adapter and its tests. [Record](work/W39-native-dbus).
+
+2026-12-08: Antigravity CLI `1.5.26` (planned on Claude Opus 5.5 Medium,
+implemented on `gemini-4-neon-medium`) added the experimental libc-only
+`libtam-wire.a` Wayland wire core (`0.27.0`) with ASan/UBSan, zero-alloc,
+map-cap, and real libwayland 1.26 interop tests. [Record](work/W47-wire-core).

@@ -26,11 +26,15 @@ work begins.
     - A compact keymap format compiled at build time, matching
       xkbcommon's modifier state rules.
     - A reviewable quirks file in `tam_rec` format.
-  - **Wayland wire** (tam-pane 0.6.x):
-    - Socket, message framing, object ids and fd passing.
-    - A protocol scanner whose generated stubs are checked in.
+  - **Wayland wire** (tam-pane 0.7.x, `libtam-wire.a` — **0.27.0 core in progress**):
+    - Socket, message framing, object ids and fd passing (`libtam-wire.a`
+      core landed in `0.27.0`, libc-only, ASan/UBSan + real libwayland
+      1.26 interop tests).
+    - A protocol scanner whose generated stubs are checked in (next slice).
     - The socket fd is exposed to `tam_loop` (P05). Seed:
       `tam-atom/src/wl/conn.c`.
+    - Decision (Fred, 2026-12-08): `libtam` owns the shared Wayland wire
+      as experimental `libtam-wire.a`; `tam-atom` migrates later.
   - **Compositor display mode** (tam-pane 0.7.x): a new layer beside
     `tam_display` with device control, buffer allocation, page flips,
     vblank events, cursor planes, mode setting and hotplug (libtam review
@@ -71,8 +75,5 @@ kernel headers only by design, but still start as separate archives.
 ## Open points
 
 - Which queued item (if any) Fred wants started next.
-- Whether the shared Wayland wire and evdev keymap layer belongs in
-  `libtam` (shared with `tam-pane`) or stays in `tam-atom` (shared with
-  `tam-last` in `tam-atom` PH09).
 - Whether `tam_args` should wait for a tam-idol option convention, or
   help define one.

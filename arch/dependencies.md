@@ -12,6 +12,7 @@ only the archives and object files they use.
 | `libtam-portal.a` | Default (freezes at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
 | `libtam-display.a` | Experimental (optional) | `libtam.a` (`libc`), `libdrm` ioctl structs only | `pkg-config`, `libdrm` headers |
 | `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` | `pkg-config`, `libdrm`, `libsystemd` headers |
+| `libtam-wire.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler |
 
 Core and render dependency discipline is enforced automatically by
 `tests/check-source.lua deps` in `make test`, which runs `readelf -d` on every core and
@@ -40,3 +41,7 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against
   `tests/fuzz.c --target=<ini|rec|key|b64|parse|uni|json|time|md|html|mmd> @@` using
   `tests/fuzz-corpus/`. Not required for `make test`.
+- **`wayland-client` and `wayland-server` (optional, test-only)** for
+  `make test-wire-interop` (`tests/test_wire_interop.c`), which verifies
+  wire interoperability against real libwayland. Skipped if `pkg-config`
+  cannot find them; `libtam-wire.a` itself links `libc` only.

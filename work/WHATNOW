@@ -3,10 +3,24 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-04, with W46
+Updated: 2026-12-08, with W47 (0.27.0)
 
 
 STATE
+
+  0.27.0 in dev (W47, tam-pane P6 Wayland wire core): added experimental
+  libc-only `libtam-wire.a` (`include/tam_wire.h`, `src/tam_wire_{msg,
+  map,conn,sock}.c`, `man/man3/tam_wire.3`). Implements Wayland socket
+  setup (`.lock` flock, `WAYLAND_SOCKET`, `SO_PEERCRED`), message framing,
+  client and server object-id maps matching libwayland's `wl_map`
+  (`TAM_WIRE_MAP_MAX = 0x00f00000`, doubling flat arrays, next-or-freed
+  peer `new_id`, zombies and `delete_id`), signature-validated
+  marshal/demarshal, `SCM_RIGHTS` fd passing, injectable `tam_wire_io_ops`
+  seam, and `tam_loop`-visible fd. Verified under ASan/UBSan (`test_wire`
+  656 checks including zero steady-state heap allocations and fd-leak
+  checks, `test_wire_cap` 658 checks, `test_wire_interop` 25 checks
+  against real libwayland 1.26 client and server) and full `make test`.
+  Next: XML protocol scanner slice.
 
   Ported the HTML entity generator to LuaJIT using jq and sha256sum.
   Matched generated C output and checked rejection of malformed JSON.

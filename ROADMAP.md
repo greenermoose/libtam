@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.24.2` (branch `dev`)
+- **Current version:** `0.27.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -147,7 +147,7 @@ Linux.
 | --- | --- | --- |
 | **TBD** | Kitty keyboard protocol decoding in `tam_key` (CSI u, release events, flags query) | Deferred |
 | **TBD** | tam-pane P6 input and compiled keymaps (experimental archive) | Deferred |
-| **TBD** | tam-pane P6 Wayland wire and protocol scanner (experimental archive) | Deferred |
+| **0.27.0** | Experimental libc-only `libtam-wire.a` core (Wayland socket, framing, client/server object maps, signature-validated demarshal, `SCM_RIGHTS` fds, `tam_loop`-visible fd); XML protocol scanner next | In progress |
 | **TBD** | tam-pane P6 compositor display mode beside `tam_display` (experimental archive) | Deferred |
 | **TBD** | Declarative command-line options (`tam_args`), after a tam-idol option convention | Deferred |
 | **TBD** | Daemon readiness notification (`sd_notify` and s6 notification fd) | Deferred |

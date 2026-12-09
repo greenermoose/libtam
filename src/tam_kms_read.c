@@ -349,6 +349,13 @@ static enum tam_kms_result read_crtc(struct kms_reader *r, uint32_t crtc_id,
             dst->props.vrr_enabled = rp->ids[i];
         }
     }
+    if (dst->gamma_lut_size == 0) {
+        struct drm_mode_crtc mc = {.crtc_id = crtc_id};
+        if (r->call(r->ctx, r->fd, DRM_IOCTL_MODE_GETCRTC, &mc) == 0 &&
+                mc.gamma_size > 0) {
+            dst->gamma_lut_size = mc.gamma_size;
+        }
+    }
     if (dst->props.active == 0 || dst->props.mode_id == 0)
         return kms_fail(r->err, TAM_KMS_UNSUPPORTED, 0, crtc_id, "CRTC lacks ACTIVE or MODE_ID property");
     return TAM_KMS_OK;
@@ -454,6 +461,31 @@ static enum tam_kms_result read_planes(struct kms_reader *r,
                 free(blob);
             }
         }
+        if (dst->format_count == 0 && gp.count_format_types > 0) {
+            uint32_t nf = gp.count_format_types;
+            if (nf > TAM_KMS_MAX_FORMATS) nf = TAM_KMS_MAX_FORMATS;
+            uint32_t *fmts = calloc(nf, sizeof(*fmts));
+            if (fmts) {
+                struct drm_mode_get_plane gp2 = {
+                    .plane_id = plane_ids[i],
+                    .count_format_types = nf,
+                    .format_type_ptr = (uintptr_t)fmts,
+                };
+                if (r->call(r->ctx, r->fd, DRM_IOCTL_MODE_GETPLANE, &gp2) == 0) {
+                    size_t got = gp2.count_format_types < nf ? gp2.count_format_types : nf;
+                    for (size_t k = 0; k < got && dst->format_count < TAM_KMS_MAX_FORMATS; ++k) {
+                        struct tam_kms_format *f = &dst->formats[dst->format_count++];
+                        f->fourcc = fmts[k];
+                        f->modifier_count = 0;
+                        if (f->modifier_count < TAM_KMS_MAX_MODIFIERS)
+                            f->modifiers[f->modifier_count++] = UINT64_C(0x00ffffffffffffff);
+                        if (f->modifier_count < TAM_KMS_MAX_MODIFIERS)
+                            f->modifiers[f->modifier_count++] = 0;
+                    }
+                }
+                free(fmts);
+            }
+        }
     }
     return TAM_KMS_OK;
 }
@@ -496,6 +528,20 @@ enum tam_kms_result tam_kms_snapshot_read_with(int fd,
     rc = kms_ioctl(&r, DRM_IOCTL_VERSION, &ver, 0, "DRM_IOCTL_VERSION failed");
     if (rc) goto fail;
     sanitize_ascii(snap->driver, sizeof(snap->driver));
+
+    struct drm_get_cap gcap = {.capability = DRM_CAP_ADDFB2_MODIFIERS};
+    if (r.call(r.ctx, r.fd, DRM_IOCTL_GET_CAP, &gcap) == 0) {
+        snap->addfb2_modifiers_known = true;
+        snap->addfb2_modifiers = gcap.value != 0;
+    }
+    gcap.capability = DRM_CAP_CURSOR_WIDTH;
+    gcap.value = 0;
+    snap->cursor_width = (r.call(r.ctx, r.fd, DRM_IOCTL_GET_CAP, &gcap) == 0 &&
+            gcap.value > 0 && gcap.value <= 4096) ? (uint32_t)gcap.value : 64u;
+    gcap.capability = DRM_CAP_CURSOR_HEIGHT;
+    gcap.value = 0;
+    snap->cursor_height = (r.call(r.ctx, r.fd, DRM_IOCTL_GET_CAP, &gcap) == 0 &&
+            gcap.value > 0 && gcap.value <= 4096) ? (uint32_t)gcap.value : 64u;
 
     uint32_t conn_ids[TAM_KMS_MAX_CONNECTORS];
     uint32_t crtc_ids[TAM_KMS_MAX_CRTCS];

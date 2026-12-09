@@ -146,6 +146,10 @@ struct tam_kms_plane {
 
 struct tam_kms_snapshot {
     char driver[64];
+    bool addfb2_modifiers_known;
+    bool addfb2_modifiers;
+    uint32_t cursor_width;
+    uint32_t cursor_height;
     size_t connector_count;
     size_t crtc_count;
     size_t plane_count;

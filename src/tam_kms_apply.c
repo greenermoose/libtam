@@ -9,6 +9,10 @@
 
 #define APPLY_IOCTL_ATTEMPTS 4
 #define MAX_GAMMA_ENTRIES    65536u
+/* Stack fast-path cap: 128 props uses ~2.7 KiB (< 4 KiB frame limit) and
+ * covers all normal pageflips (~12 props) and multi-monitor modesets (~50)
+ * with zero heap allocations. Larger requests fall back to heap. */
+#define APPLY_STACK_PROPS    128u
 
 static enum tam_kms_result apply_fail(struct tam_kms_error *err,
     enum tam_kms_result code, int sys_errno, uint32_t obj_id, const char *msg)
@@ -55,36 +59,81 @@ enum tam_kms_result tam_kms_apply_with(int fd, const struct tam_kms_request *req
     if (req->count == 0 || req->count > TAM_KMS_MAX_PROPS)
         return apply_fail(err, TAM_KMS_INVALID, 0, 0, "Invalid atomic request entry count");
 
-    /* Group entries by obj_id as required by DRM_IOCTL_MODE_ATOMIC. */
+    /* Group entries by obj_id as required by DRM_IOCTL_MODE_ATOMIC.
+     * Fast path: stack arrays (zero heap) + O(N) run-length pass when
+     * entries are already grouped by obj_id (as tam_kms_build_* emits). */
     size_t n = req->count;
-    uint32_t *objs = calloc(n, sizeof(uint32_t));
-    uint32_t *counts = calloc(n, sizeof(uint32_t));
-    uint32_t *props = calloc(n, sizeof(uint32_t));
-    uint64_t *vals = calloc(n, sizeof(uint64_t));
-    bool *used = calloc(n, sizeof(bool));
-    if (!objs || !counts || !props || !vals || !used) {
-        free(objs); free(counts); free(props); free(vals); free(used);
-        return apply_fail(err, TAM_KMS_NOMEM, ENOMEM, 0, "Cannot allocate atomic commit arrays");
+    uint32_t s_objs[APPLY_STACK_PROPS];
+    uint32_t s_counts[APPLY_STACK_PROPS];
+    uint32_t s_props[APPLY_STACK_PROPS];
+    uint64_t s_vals[APPLY_STACK_PROPS];
+    bool s_used[APPLY_STACK_PROPS];
+
+    uint32_t *objs = s_objs;
+    uint32_t *counts = s_counts;
+    uint32_t *props = s_props;
+    uint64_t *vals = s_vals;
+    bool *used = s_used;
+    bool heap_alloc = (n > APPLY_STACK_PROPS);
+
+    if (heap_alloc) {
+        objs = calloc(n, sizeof(uint32_t));
+        counts = calloc(n, sizeof(uint32_t));
+        props = calloc(n, sizeof(uint32_t));
+        vals = calloc(n, sizeof(uint64_t));
+        used = calloc(n, sizeof(bool));
+        if (!objs || !counts || !props || !vals || !used) {
+            free(objs); free(counts); free(props); free(vals); free(used);
+            return apply_fail(err, TAM_KMS_NOMEM, ENOMEM, 0, "Cannot allocate atomic commit arrays");
+        }
     }
 
+    /* Check if entries are already contiguous by obj_id in one O(N) pass. */
+    bool contiguous = true;
     size_t obj_count = 0;
-    size_t prop_cursor = 0;
     for (size_t i = 0; i < n; ++i) {
-        if (used[i]) continue;
         uint32_t oid = req->entries[i].obj_id;
-        objs[obj_count] = oid;
-        uint32_t c = 0;
-        for (size_t j = i; j < n; ++j) {
-            if (!used[j] && req->entries[j].obj_id == oid) {
-                used[j] = true;
-                props[prop_cursor] = req->entries[j].prop_id;
-                vals[prop_cursor] = req->entries[j].value;
-                prop_cursor++;
-                c++;
+        props[i] = req->entries[i].prop_id;
+        vals[i] = req->entries[i].value;
+        if (obj_count > 0 && objs[obj_count - 1] == oid) {
+            counts[obj_count - 1]++;
+        } else {
+            for (size_t k = 0; k < obj_count; ++k) {
+                if (objs[k] == oid) {
+                    contiguous = false;
+                    break;
+                }
             }
+            if (!contiguous)
+                break;
+            objs[obj_count] = oid;
+            counts[obj_count] = 1;
+            obj_count++;
         }
-        counts[obj_count] = c;
-        obj_count++;
+    }
+
+    if (!contiguous) {
+        if (!heap_alloc)
+            memset(used, 0, n * sizeof(bool));
+        obj_count = 0;
+        size_t prop_cursor = 0;
+        for (size_t i = 0; i < n; ++i) {
+            if (used[i]) continue;
+            uint32_t oid = req->entries[i].obj_id;
+            objs[obj_count] = oid;
+            uint32_t c = 0;
+            for (size_t j = i; j < n; ++j) {
+                if (!used[j] && req->entries[j].obj_id == oid) {
+                    used[j] = true;
+                    props[prop_cursor] = req->entries[j].prop_id;
+                    vals[prop_cursor] = req->entries[j].value;
+                    prop_cursor++;
+                    c++;
+                }
+            }
+            counts[obj_count] = c;
+            obj_count++;
+        }
     }
 
     uint32_t drm_flags = 0;
@@ -105,7 +154,9 @@ enum tam_kms_result tam_kms_apply_with(int fd, const struct tam_kms_request *req
 
     int rc = run_ioctl(ioctl_fn, ctx, fd, DRM_IOCTL_MODE_ATOMIC, &atom);
     int saved = errno;
-    free(objs); free(counts); free(props); free(vals); free(used);
+    if (heap_alloc) {
+        free(objs); free(counts); free(props); free(vals); free(used);
+    }
 
     if (rc != 0) {
         enum tam_kms_result code = (saved == ENOENT || saved == ENODEV) ?

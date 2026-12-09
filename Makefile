@@ -136,7 +136,10 @@ TAM_SESSION_SAN_OBJS = $(patsubst src/%.c,build/tam-session-asan/%.o,$(TAM_SESSI
 TAM_SESSION_LIB = build/libtam-session.a
 WIRE_SRCS = src/tam_wire_msg.c src/tam_wire_map.c \
             src/tam_wire_conn.c src/tam_wire_sock.c \
-            src/tam_wire_protocol_gen.c
+            src/tam_wire_protocol_gen.c \
+            src/tam_wire_xdg_protocol_gen.c \
+            src/tam_wire_viewporter_protocol_gen.c \
+            src/tam_wire_fractional_protocol_gen.c
 WIRE_OBJS = $(patsubst src/%.c,build/wire/%.o,$(WIRE_SRCS))
 WIRE_SAN_OBJS = $(patsubst src/%.c,build/wire-asan/%.o,$(WIRE_SRCS))
 WIRE_LIB = build/libtam-wire.a
@@ -292,6 +295,9 @@ $(WIRE_LIB): $(WIRE_OBJS)
 
 check-wire-protocol: $(WIRE_XML) $(WIRE_GEN_C) $(WIRE_GEN_H) tools/gen-wire-protocol.c
 	sh ./tools/gen-wire-protocol --check -o $(WIRE_GEN_C) --header $(WIRE_GEN_H) $(WIRE_XML)
+	sh ./tools/gen-wire-protocol --check --guard TAM_WIRE_XDG_PROTOCOL_H -o src/tam_wire_xdg_protocol_gen.c --header include/tam_wire_xdg_protocol.h protocols/xdg-shell.xml
+	sh ./tools/gen-wire-protocol --check --guard TAM_WIRE_VIEWPORTER_PROTOCOL_H -o src/tam_wire_viewporter_protocol_gen.c --header include/tam_wire_viewporter_protocol.h protocols/viewporter.xml
+	sh ./tools/gen-wire-protocol --check --guard TAM_WIRE_FRACTIONAL_SCALE_PROTOCOL_H -o src/tam_wire_fractional_protocol_gen.c --header include/tam_wire_fractional_protocol.h protocols/fractional-scale-v1.xml
 
 build/test_wire: tests/test_wire.c $(WIRE_SAN_OBJS) include/tam_wire.h src/tam_wire_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -736,7 +742,7 @@ install-tam-session: install-core $(TAM_SESSION_LIB)
 
 install-wire: install-core $(WIRE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
-	install -m 644 include/tam_wire.h include/tam_wire_protocol.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 include/tam_wire.h include/tam_wire_protocol.h include/tam_wire_xdg_protocol.h include/tam_wire_viewporter_protocol.h include/tam_wire_fractional_protocol.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(WIRE_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-wire' \
@@ -750,6 +756,9 @@ uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render unins
 uninstall-wire:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
 		$(DESTDIR)$(PREFIX)/include/tam_wire_protocol.h \
+		$(DESTDIR)$(PREFIX)/include/tam_wire_xdg_protocol.h \
+		$(DESTDIR)$(PREFIX)/include/tam_wire_viewporter_protocol.h \
+		$(DESTDIR)$(PREFIX)/include/tam_wire_fractional_protocol.h \
 		$(DESTDIR)$(PREFIX)/lib/libtam-wire.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
 

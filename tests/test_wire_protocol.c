@@ -2,6 +2,9 @@
 /* Checks generated wayland.xml tam_wire_interface tables. */
 #include "tam_wire.h"
 #include "tam_wire_protocol.h"
+#include "tam_wire_xdg_protocol.h"
+#include "tam_wire_viewporter_protocol.h"
+#include "tam_wire_fractional_protocol.h"
 #include "tam_wire_internal.h"
 
 #include <stdio.h>
@@ -154,6 +157,44 @@ int main(void)
 	CHECK(sizeof(all) / sizeof(all[0]) == 23u, "23 core interfaces");
 	for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++)
 		check_all_sigs(all[i]);
+
+	/* Extension tables used by the tam-pane nested client (0.7.55). */
+	check_iface_basics(&tam_wire_xdg_wm_base_interface, "xdg_wm_base", 7, 4, 1);
+	check_message(&tam_wire_xdg_wm_base_interface.methods[2], "get_xdg_surface", "no");
+	check_message(&tam_wire_xdg_wm_base_interface.methods[3], "pong", "u");
+	check_message(&tam_wire_xdg_wm_base_interface.events[0], "ping", "u");
+	check_iface_basics(&tam_wire_xdg_surface_interface, "xdg_surface", 7, 5, 1);
+	check_message(&tam_wire_xdg_surface_interface.methods[4], "ack_configure", "u");
+	check_message(&tam_wire_xdg_surface_interface.events[0], "configure", "u");
+	check_iface_basics(&tam_wire_xdg_toplevel_interface, "xdg_toplevel", 7, 14, 4);
+	check_message(&tam_wire_xdg_toplevel_interface.methods[2], "set_title", "s");
+	check_message(&tam_wire_xdg_toplevel_interface.methods[3], "set_app_id", "s");
+	check_message(&tam_wire_xdg_toplevel_interface.events[0], "configure", "iia");
+	check_message(&tam_wire_xdg_toplevel_interface.events[1], "close", "");
+	check_iface_basics(&tam_wire_wp_viewporter_interface, "wp_viewporter", 1, 2, 0);
+	check_message(&tam_wire_wp_viewporter_interface.methods[1], "get_viewport", "no");
+	check_iface_basics(&tam_wire_wp_viewport_interface, "wp_viewport", 1, 3, 0);
+	check_message(&tam_wire_wp_viewport_interface.methods[2], "set_destination", "ii");
+	check_iface_basics(&tam_wire_wp_fractional_scale_manager_v1_interface,
+	                   "wp_fractional_scale_manager_v1", 1, 2, 0);
+	check_iface_basics(&tam_wire_wp_fractional_scale_v1_interface,
+	                   "wp_fractional_scale_v1", 1, 1, 1);
+	check_message(&tam_wire_wp_fractional_scale_v1_interface.events[0],
+	              "preferred_scale", "u");
+
+	const struct tam_wire_interface *ext[] = {
+		&tam_wire_xdg_wm_base_interface,
+		&tam_wire_xdg_positioner_interface,
+		&tam_wire_xdg_surface_interface,
+		&tam_wire_xdg_toplevel_interface,
+		&tam_wire_xdg_popup_interface,
+		&tam_wire_wp_viewporter_interface,
+		&tam_wire_wp_viewport_interface,
+		&tam_wire_wp_fractional_scale_manager_v1_interface,
+		&tam_wire_wp_fractional_scale_v1_interface,
+	};
+	for (size_t i = 0; i < sizeof(ext) / sizeof(ext[0]); i++)
+		check_all_sigs(ext[i]);
 
 	printf("test_wire_protocol: %d passed, %d failed\n", g_pass, g_fail);
 	return g_fail == 0 ? 0 : 1;

@@ -433,6 +433,35 @@ static void test_rejections(void)
 
 /* --- 3. Map lifecycle, zombies + fd drop, server range, cap --- */
 
+/* Explicit insertion must unlink a free id, including a middle slot.
+ * Exercise both the immediate and the delete_id recycling paths. */
+static void test_reinsert(enum tam_wire_role role)
+{
+	int sv[2];
+	CHECK(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) == 0, "pair");
+	struct tam_wire *w = tam_wire_create(sv[0], role, NULL);
+	uint32_t ids[3];
+	for (int i = 0; i < 3; i++) {
+		ids[i] = tam_wire_object_new(w, &test_child_iface, 1, NULL, NULL);
+		CHECK(ids[i] != 0, "allocate own id");
+	}
+	for (int i = 0; i < 3; i++) {
+		tam_wire_object_remove(w, ids[i]);
+		if (role == TAM_WIRE_CLIENT)
+			tam_wire_object_ack_delete(w, ids[i]);
+	}
+	CHECK(tam_wire_object_add(w, ids[1], &test_parent_iface, 2, ids, NULL) == 0,
+	      "reinsert middle id");
+	CHECK(tam_wire_object_new(w, &test_child_iface, 1, NULL, NULL) == ids[2],
+	      "recycle free head");
+	CHECK(tam_wire_object_new(w, &test_child_iface, 1, NULL, NULL) == ids[0],
+	      "recycle free tail past explicit id");
+	const struct tam_wire_object *explicit = tam_wire_object_get(w, ids[1]);
+	CHECK(explicit && explicit->data == ids, "explicit id still live");
+	tam_wire_destroy(w);
+	close(sv[1]);
+}
+
 static void test_map_lifecycle(void)
 {
 	struct tam_wire_error err;
@@ -578,7 +607,8 @@ static void test_many_fds_and_hangup(void)
 /* --- 5. Ops-seam tests: partial sendmsg, split reads, EINTR, MSG_CTRUNC --- */
 
 struct mock_io {
-	uint8_t wire_buf[8192];
+	uint8_t wire_buf[TAM_WIRE_BUF_CAP + 16];
+	int block_call;
 	size_t wire_len;
 	size_t wire_pos;
 	int eintr_left;
@@ -603,8 +633,9 @@ static long mock_sendmsg(int fd, const void *buf, size_t len,
 		*out_errno = EINTR;
 		return -1;
 	}
-	if (m->eagain_left > 0) {
-		m->eagain_left--;
+	if (m->eagain_left > 0 || m->send_calls == m->block_call) {
+		if (m->eagain_left > 0)
+			m->eagain_left--;
 		*out_errno = EAGAIN;
 		return -1;
 	}
@@ -613,6 +644,10 @@ static long mock_sendmsg(int fd, const void *buf, size_t len,
 		n = m->max_send_chunk;
 	if (nfds > 0)
 		m->fds_sent_calls++;
+	if (n > sizeof(m->wire_buf) - m->wire_len) {
+		*out_errno = EOVERFLOW;
+		return -1;
+	}
 	memcpy(m->wire_buf + m->wire_len, buf, n);
 	m->wire_len += n;
 	return (long)n;
@@ -658,6 +693,52 @@ static int mock_dup_fd(int fd, void *ctx, int *out_errno)
 	(void)ctx;
 	(void)out_errno;
 	return fd;
+}
+
+static bool fill_queue(struct tam_wire *w)
+{
+	union tam_wire_arg arg = { .u = 42 };
+	for (size_t i = 0; i < TAM_WIRE_BUF_CAP / 12; ++i) {
+		if (tam_wire_send(w, 1, 1, &arg, 1, NULL) < 0)
+			return false;
+	}
+	return true;
+}
+
+static void test_backpressure(void)
+{
+	static struct mock_io mio;
+	struct tam_wire_io_ops ops = {
+		.sendmsg = mock_sendmsg, .recvmsg = mock_recvmsg,
+		.close_fd = mock_close_fd, .dup_fd = mock_dup_fd,
+	};
+	struct tam_wire *w = tam_wire_create_with(99, TAM_WIRE_SERVER, &ops, &mio, NULL);
+	struct tam_wire_error err;
+	union tam_wire_arg arg = { .u = 43 };
+	/* Leave just four bytes in the tail, then block after eight sent. */
+	CHECK(fill_queue(w), "fill queue");
+	mio.max_send_chunk = 8;
+	mio.block_call = 2;
+	CHECK(tam_wire_flush(w, &err) == 1 && mio.wire_len == 8, "short write then block");
+	CHECK(tam_wire_send(w, 1, 1, &arg, 1, &err) == 0, "append after partial flush");
+	CHECK(tam_wire_flush(w, &err) == 0, "drain queued tail");
+	CHECK(mio.wire_len == (TAM_WIRE_BUF_CAP / 12 + 1) * 12, "all bytes sent once");
+	uint32_t last = 0;
+	if (mio.wire_len >= sizeof(last))
+		memcpy(&last, mio.wire_buf + mio.wire_len - sizeof(last), sizeof(last));
+	CHECK(last == 43, "last message retained");
+	tam_wire_destroy(w);
+
+	/* remove() has no status return. Losing delete_id must be fatal. */
+	w = tam_wire_create_with(99, TAM_WIRE_SERVER, &ops, &mio, NULL);
+	CHECK(tam_wire_object_add(w, 2, &test_parent_iface, 1, NULL, NULL) == 0,
+	      "register retiring object");
+	CHECK(fill_queue(w), "fill queue");
+	mio.eagain_left = 1;
+	tam_wire_object_remove(w, 2);
+	CHECK(tam_wire_failed(w) && tam_wire_last_error(w)->code == TAM_WIRE_LIMIT,
+	      "unqueueable delete_id fails the connection");
+	tam_wire_destroy(w);
 }
 
 static void test_ops_seam(void)
@@ -850,8 +931,11 @@ int main(void)
 	test_roundtrip_all_types();
 	test_rejections();
 	test_map_lifecycle();
+	test_reinsert(TAM_WIRE_CLIENT);
+	test_reinsert(TAM_WIRE_SERVER);
 	test_many_fds_and_hangup();
 	test_ops_seam();
+	test_backpressure();
 	test_zero_steady_state_alloc();
 	test_sockets();
 

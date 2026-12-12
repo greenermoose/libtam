@@ -341,7 +341,10 @@ void tam_wire_object_remove(struct tam_wire *w, uint32_t id)
 	if (send_delete && !w->failed) {
 		union tam_wire_arg arg;
 		arg.u = id;
-		(void)tam_wire_send(w, 1u, 1u, &arg, 1u, NULL);
+		/* There is no caller to retry a discarded delete_id. Continuing
+		 * would leave the client and server maps out of sync. */
+		if (tam_wire_send(w, 1u, 1u, &arg, 1u, NULL) < 0)
+			w->failed = true;
 	}
 }
 
@@ -368,7 +371,7 @@ int tam_wire_flush(struct tam_wire *w, struct tam_wire_error *err)
 	unsigned eintr_count = 0u;
 	while (w->out_len > 0u) {
 		int sys_errno = 0;
-		long sent = w->ops.sendmsg(w->fd, w->out, w->out_len,
+		long sent = w->ops.sendmsg(w->fd, w->out + w->out_off, w->out_len,
 		                           w->out_fds, w->out_nfds,
 		                           w->ops_ctx, &sys_errno);
 		if (sent < 0) {
@@ -413,11 +416,10 @@ int tam_wire_flush(struct tam_wire *w, struct tam_wire_error *err)
 			close_fd_with(w, w->out_fds[i]);
 		w->out_nfds = 0u;
 
-		size_t n = (size_t)sent;
-		if (n < w->out_len)
-			memmove(w->out, w->out + n, w->out_len - n);
-		w->out_len -= n;
+		w->out_off += (size_t)sent;
+		w->out_len -= (size_t)sent;
 	}
+	w->out_off = 0;
 	return 0;
 }
 
@@ -508,7 +510,13 @@ int tam_wire_send(struct tam_wire *w, uint32_t object_id, uint16_t opcode,
 		}
 	}
 
-	memcpy(w->out + w->out_len, w->scratch, msg_len);
+	/* Short writes advance the head. Compact once only when a new
+	 * message fits in the queue but would cross the end of the array. */
+	if (w->out_off + w->out_len + msg_len > sizeof(w->out)) {
+		memmove(w->out, w->out + w->out_off, w->out_len);
+		w->out_off = 0;
+	}
+	memcpy(w->out + w->out_off + w->out_len, w->scratch, msg_len);
 	w->out_len += msg_len;
 	for (size_t i = 0; i < msg_nfds; i++)
 		w->out_fds[w->out_nfds++] = dup_fds[i];

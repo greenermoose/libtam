@@ -22,8 +22,11 @@ enum tam_wire_slot_state {
 };
 
 struct tam_wire_map_slot {
-	struct tam_wire_object obj;
-	uint32_t next_free; /* 1-based slot index, 0 = end */
+	union {
+		struct tam_wire_object obj;
+		/* Only while free. Index links survive array growth. */
+		struct { uint32_t prev_free, next_free; };
+	};
 	uint8_t state;
 };
 
@@ -56,7 +59,7 @@ struct tam_wire {
 	size_t in_nfds;
 
 	uint8_t out[TAM_WIRE_BUF_CAP];
-	size_t out_len;
+	size_t out_off, out_len; /* First unsent byte and unsent byte count. */
 	int out_fds[TAM_WIRE_FDS_OUT];
 	size_t out_nfds;
 

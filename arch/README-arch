@@ -34,3 +34,4 @@ IN THIS REPOSITORY
 
   The experimental Linux console display control design and ownership
   boundary are documented in docs/display.md.
+  wire.md              object ids and bounded output queues

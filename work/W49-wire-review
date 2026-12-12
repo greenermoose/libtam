@@ -1,0 +1,32 @@
+W49 WIRE OWNERSHIP AND BACKPRESSURE (0.29.1)
+
+Date: 2026-12-12
+AI harness: Codex 0.177.3
+AI model: gpt-6.3-astra
+Commits: This commit.
+
+GUIDANCE
+
+  Fred: "Review the entire tam-pane, tam-atom, and libtam repos for
+  data structure and algorithm choices, modularity, and ease of
+  understanding and maintenance." (excerpt)
+  Fred: "Review all three, fix confirmed correctness issues and measured
+  bottlenecks affecting compositing, and record unrelated findings."
+  Fred: "Implement the plan."
+
+DONE
+
+  Explicit object insertions unlink recycled ids. Short writes advance an
+  offset. The connection stops if delete_id cannot be queued. Tested core,
+  wire, interoperability, display, KMS, keymap and session targets.
+  See reviews/R5-wire-review.md.
+
+FAILED
+
+  A recycled id could be handed out twice. The single-write microbenchmark
+  also recorded a small loss.
+
+HANDOFF
+
+  Keep the bounded queue. Profile real backpressure before changing its
+  capacity.

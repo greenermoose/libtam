@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-08, with W48 (0.28.0)
+Updated: 2026-12-12, with W49 (0.29.1)
 
 
 STATE
+
+  0.29.1 on dev. Wire ownership and backpressure.
+  See reviews/R5-wire-review.md for checks and open findings.
 
   0.28.0 in dev (W48, tam-pane P6 Wayland wire XML scanner): libc-only
   `tools/gen-wire-protocol` turns pinned `protocols/wayland.xml` into

@@ -71,6 +71,28 @@ void tam_wire_map_fini(struct tam_wire_map *m)
 	memset(m, 0, sizeof(*m));
 }
 
+/* Only own-side slots enter this list. Explicit insertion can reclaim
+ * any recycled id, so the list must support unlinking a middle slot. */
+static void recycle(struct tam_wire_id_array *arr, uint32_t idx)
+{
+	struct tam_wire_map_slot *slot = &arr->slots[idx];
+	*slot = (struct tam_wire_map_slot){ .next_free = arr->free_head };
+	if (arr->free_head)
+		arr->slots[arr->free_head - 1u].prev_free = idx + 1u;
+	arr->free_head = idx + 1u;
+}
+
+static void unlink_free(struct tam_wire_id_array *arr, uint32_t idx)
+{
+	struct tam_wire_map_slot *slot = &arr->slots[idx];
+	if (slot->prev_free)
+		arr->slots[slot->prev_free - 1u].next_free = slot->next_free;
+	else
+		arr->free_head = slot->next_free;
+	if (slot->next_free)
+		arr->slots[slot->next_free - 1u].prev_free = slot->prev_free;
+}
+
 uint32_t tam_wire_map_alloc(struct tam_wire_map *m,
                             const struct tam_wire_interface *iface,
                             uint32_t version, void *data,
@@ -95,8 +117,7 @@ uint32_t tam_wire_map_alloc(struct tam_wire_map *m,
 	uint32_t idx;
 	if (arr->free_head != 0u) {
 		idx = arr->free_head - 1u;
-		arr->free_head = arr->slots[idx].next_free;
-		arr->slots[idx].next_free = 0u;
+		unlink_free(arr, idx);
 	} else {
 		idx = arr->count;
 		if (array_ensure(arr, idx, base + idx, err) < 0)
@@ -212,10 +233,11 @@ int tam_wire_map_insert_at(struct tam_wire_map *m, uint32_t id,
 		return -1;
 	if (idx == arr->count)
 		arr->count++;
+	else if (arr == (m->role == TAM_WIRE_CLIENT ? &m->client_side : &m->server_side))
+		unlink_free(arr, idx);
 
 	struct tam_wire_map_slot *slot = &arr->slots[idx];
 	slot->state = TAM_WIRE_SLOT_LIVE;
-	slot->next_free = 0u;
 	slot->obj.id = id;
 	slot->obj.version = version;
 	slot->obj.iface = iface;
@@ -296,12 +318,10 @@ bool tam_wire_map_remove(struct tam_wire_map *m, uint32_t id)
 	struct tam_wire_map_slot *slot = &m->server_side.slots[idx];
 	if (slot->state != TAM_WIRE_SLOT_LIVE)
 		return false;
-	memset(slot, 0, sizeof(*slot));
-	if (m->role == TAM_WIRE_SERVER) {
-		/* Server owns server-range ids and recycles them immediately. */
-		slot->next_free = m->server_side.free_head;
-		m->server_side.free_head = idx + 1u;
-	}
+	if (m->role == TAM_WIRE_SERVER)
+		recycle(&m->server_side, idx);
+	else
+		memset(slot, 0, sizeof(*slot));
 	return false;
 }
 
@@ -316,7 +336,5 @@ void tam_wire_map_ack_delete(struct tam_wire_map *m, uint32_t id)
 	if (slot->state != TAM_WIRE_SLOT_ZOMBIE &&
 	    slot->state != TAM_WIRE_SLOT_LIVE)
 		return;
-	memset(slot, 0, sizeof(*slot));
-	slot->next_free = m->client_side.free_head;
-	m->client_side.free_head = id + 1u;
+	recycle(&m->client_side, id);
 }

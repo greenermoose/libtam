@@ -1,5 +1,5 @@
 #include "tam_kms.h"
-#include <drm.h>
+#include <drm/drm.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>

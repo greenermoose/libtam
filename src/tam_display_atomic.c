@@ -1,6 +1,6 @@
 #include "tam_display_internal.h"
-#include <drm.h>
-#include <drm_mode.h>
+#include <drm/drm.h>
+#include <drm/drm_mode.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>

@@ -3,7 +3,7 @@
 #include <systemd/sd-bus.h>
 #include <systemd/sd-device.h>
 #include <systemd/sd-login.h>
-#include <drm.h>
+#include <drm/drm.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>

@@ -1,7 +1,7 @@
 #include "tam_kms.h"
 #include "tam_display.h"
-#include <drm.h>
-#include <drm_mode.h>
+#include <drm/drm.h>
+#include <drm/drm_mode.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>

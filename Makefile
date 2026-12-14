@@ -155,7 +155,6 @@ WAYLAND_INTEROP_LIBS ?= $(shell pkg-config --libs wayland-client wayland-server 
 SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
 SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
-DISPLAY_CFLAGS ?= $(shell pkg-config --cflags-only-I libdrm 2>/dev/null)
 DISPLAY_VERSION := $(shell sed -n 's/^\#define TAM_DISPLAY_API_VERSION "\(.*\)"$$/\1/p' include/tam_display.h)
 DISPLAY_LIB = build/libtam-display.a
 DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
@@ -178,10 +177,10 @@ wire: $(WIRE_LIB)
 session: $(SESSION_LIB)
 
 build/display/tam_display_session.o: src/tam_display_session.c build/.session-flags | build/display
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(DISPLAY_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) -MMD -MP -c $< -o $@
 
 build/.session-flags: FORCE | build
-	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS) $(SESSION_LIBS)' > $@.tmp
+	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(SESSION_LIBS)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 $(SESSION_LIB): build/display/tam_display_session.o
@@ -199,36 +198,36 @@ build/.flags: FORCE | build
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 build/.display-flags: FORCE | build
-	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS)' > $@.tmp
+	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 build/display/%.o: src/%.c build/.display-flags | build/display
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
 build/display-asan/%.o: src/%.c build/.display-flags | build/display-asan
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
 $(DISPLAY_LIB): $(DISPLAY_OBJS)
 	$(AR) rcs $@ $^
 
 build/test_display: tests/test_display.c $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.display-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -o $@
 
 test-display: build/test_display build/test_display_owned build/test_vt
 	$(LUAJIT) tests/run-native.lua bins $^
 
 build/kms/%.o: src/%.c include/tam_kms.h build/.display-flags | build/kms
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(DISPLAY_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -MMD -MP -c $< -o $@
 
 build/kms-asan/%.o: src/%.c include/tam_kms.h build/.display-flags | build/kms-asan
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
 $(KMS_LIB): $(KMS_OBJS) build/display/tam_display_discovery.o
 	rm -f $@
 	$(AR) rcs $@ $^
 
 build/test_kms: tests/test_kms.c $(KMS_SAN_OBJS) build/display-asan/tam_display_discovery.o include/tam_kms.h build/.display-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) $< $(KMS_SAN_OBJS) build/display-asan/tam_display_discovery.o -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(KMS_SAN_OBJS) build/display-asan/tam_display_discovery.o -o $@
 
 test-kms: build/test_kms
 	$(LUAJIT) tests/run-native.lua bins $^
@@ -491,7 +490,7 @@ test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man test-lua
 	$(LUAJIT) tests/tam_test/run.lua tests/test_framework.lua
 	$(LUAJIT) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
 	$(LUAJIT) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
-	CC='$(CC)' $(LUAJIT) tests/check-source.lua headers $(DBUS_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS)
+	CC='$(CC)' $(LUAJIT) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
 	$(LUAJIT) tests/check-source.lua deps $(CORE_TEST_BINS)
 
 check-man:
@@ -523,13 +522,12 @@ $(EXAMPLE_DIR)/portal: examples/portal.c $(PORTAL_LIB) $(CORE_LIB) | $(EXAMPLE_D
 		-o $@ $(shell pkg-config --libs dbus-1)
 
 $(EXAMPLE_DIR)/display: examples/display.c $(DISPLAY_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
-	$(CC) $(EXAMPLE_CFLAGS) $(DISPLAY_CFLAGS) $< $(DISPLAY_LIB) $(CORE_LIB) \
-		-o $@ $(shell pkg-config --libs libdrm 2>/dev/null)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(DISPLAY_LIB) $(CORE_LIB) \
+		-o $@ 
 
 $(EXAMPLE_DIR)/session: examples/session.c $(SESSION_LIB) $(DISPLAY_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
-	$(CC) $(EXAMPLE_CFLAGS) $(DISPLAY_CFLAGS) $(SESSION_CFLAGS) $< \
+	$(CC) $(EXAMPLE_CFLAGS) $(SESSION_CFLAGS) $< \
 		$(SESSION_LIB) $(DISPLAY_LIB) $(CORE_LIB) -o $@ $(SESSION_LIBS) \
-		$(shell pkg-config --libs libdrm 2>/dev/null)
 
 CORE_EXAMPLE_BINS = $(EXAMPLE_DIR)/data $(EXAMPLE_DIR)/containers \
                     $(EXAMPLE_DIR)/files $(EXAMPLE_DIR)/system \
@@ -832,7 +830,7 @@ uninstall-session:
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-display-session.pc
 
 build/test_display_owned: tests/test_display_owned.c $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.display-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -Wl,--wrap=tam_display_inspect_with -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -Wl,--wrap=tam_display_inspect_with -o $@
 
 
 VT_WRAPS = open close fstat ioctl tcgetpgrp
@@ -841,10 +839,10 @@ build/test_vt: tests/test_vt.c $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.
 
 SESSION_WRAPS = tam_vt_check tam_vt_check_restore sd_pid_get_session sd_session_get_uid sd_session_get_vt sd_session_get_type sd_session_get_seat sd_session_is_active sd_session_is_remote sd_device_new_from_devnum sd_device_get_property_value sd_device_has_tag sd_device_unref lstat fstat open close ioctl sd_bus_open_system sd_bus_set_method_call_timeout sd_bus_call_method sd_bus_message_read sd_bus_message_unref sd_bus_match_signal sd_bus_slot_unref sd_bus_flush_close_unref sd_bus_process sd_bus_get_fd sd_bus_get_events
 build/display-asan/tam_display_session.o: src/tam_display_session.c build/.session-flags | build/display-asan
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 -include build/display-asan/tam_display_session.d
 build/test_display_session: tests/test_display_session.c build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o build/.session-flags
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(DISPLAY_CFLAGS) $(SAN_FLAGS) -Isrc $< build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o $(foreach s,$(SESSION_WRAPS),-Wl,--wrap=$(s)) -o $@ $(SESSION_LIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(SAN_FLAGS) -Isrc $< build/display-asan/tam_display_session.o $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o $(foreach s,$(SESSION_WRAPS),-Wl,--wrap=$(s)) -o $@ $(SESSION_LIBS)
 
 .PHONY: test-session
 test-session: build/test_display_session

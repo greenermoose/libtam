@@ -23,6 +23,9 @@ override CFLAGS += -std=c17 -D_GNU_SOURCE
 # /usr/local is retired on Tamlinux. An explicit PREFIX still wins.
 PREFIX ?= $(HOME)/.local
 PKGCONFIGDIR ?= $(PREFIX)/lib/pkgconfig
+LUADIR ?= $(PREFIX)/share/tamlinux/lua
+LUA_MODULES = lua/tam/json.lua lua/tam/posix.lua lua/tam/proc.lua \
+              lua/tam/cli.lua lua/tam/sha256.lua lua/tam/toml.lua lua/tam/re.lua
 VERSION := $(shell tr -d '[:space:]' < VERSION)
 TAM_VERSION_MAJOR := $(shell echo $(VERSION) | cut -d. -f1)
 TAM_VERSION_MINOR := $(shell echo $(VERSION) | cut -d. -f2)
@@ -481,7 +484,10 @@ CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_T
 
 LUAJIT ?= luajit
 
-test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man
+test-lua:
+	$(LUAJIT) tests/tam_test/run.lua tests/test_lua_lib.lua
+
+test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man test-lua
 	$(LUAJIT) tests/tam_test/run.lua tests/test_framework.lua
 	$(LUAJIT) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
 	$(LUAJIT) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
@@ -641,7 +647,11 @@ clean:
 
 # libtam 0.3.0 and earlier installed a shared libtam.so; install removes it so
 # nothing links it by accident.
-install: install-core install-portal install-dbus install-render install-man
+install: install-core install-portal install-dbus install-render install-man install-lua
+
+install-lua:
+	install -d $(DESTDIR)$(LUADIR)/tam
+	install -m 644 $(LUA_MODULES) $(DESTDIR)$(LUADIR)/tam/
 
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include

@@ -1,0 +1,16 @@
+W50-lua-library (0.30.0)
+
+Added the shared LuaJIT 2.1 library under `lua/tam/` (`json`, `posix`, `proc`,
+`cli`, `sha256`, `toml`, `re`) with `install-lua` installing to
+`$(DESTDIR)$(PREFIX)/share/tamlinux/lua/tam/` and `test-lua` running
+`tests/test_lua_lib.lua` under `tam_test`.
+
+Core C archives (`libtam.a`, `libtam-render.a`, `libtam-portal.a`) are
+unchanged and remain libc-only. `tam.re` loads `libpcre2-8` only when
+explicitly required.
+
+Verified:
+- `make test-lua` (8/8 OK)
+- `make check-man` (passed for 0.30.0)
+- `make install-lua PREFIX=/tmp/libtam-stage` and loading all 7 `tam.*` modules from `/tmp`
+- `make install-lua PREFIX=$HOME/.local`

@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-12, with W49 (0.29.1)
+Updated: 2026-12-14, with W50 (0.30.0)
 
 
 STATE
+
+  0.30.0 on dev (W50): added shared LuaJIT 2.1 library under `lua/tam/`
+  (`json`, `posix`, `proc`, `cli`, `sha256`, `toml`, `re`), `install-lua`
+  target (`$(PREFIX)/share/tamlinux/lua/tam/`), and `test-lua` suite
+  (`tests/test_lua_lib.lua`). Core C archives unchanged.
 
   0.29.1 on dev. Wire ownership and backpressure.
   See reviews/R5-wire-review.md for checks and open findings.

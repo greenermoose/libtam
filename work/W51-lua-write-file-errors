@@ -1,0 +1,26 @@
+W51 LUA WRITE_FILE REPORTS FAILED WRITES
+
+Date: 2026-12-15
+AI harness: Claude Code 2.1.347
+AI model: claude-opus-5-5
+Commits: this commit.
+Continues: W50
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "continue checking muse's work and make sure tam-stem,
+  tam-twig, and tam-pane have no bugs."
+
+DONE
+
+  - tam.posix write_file (0.30.2) returns false and the error when the
+    write or the close fails. It returned true on a full disk. The
+    tam-stem module it replaced did report the failure, so commands
+    moved onto tam.* could lose a settings file without saying so.
+  - tests/test_lua_lib.lua writes to /dev/full to hold this.
+
+VERIFIED
+
+  make test, test-display, test-kms, test-keymap, test-tam-session and
+  test-wire pass.

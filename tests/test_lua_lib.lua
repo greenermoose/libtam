@@ -110,6 +110,15 @@ S.test("sha256_known_vectors", function()
     end, "tam-lua-sha")
 end)
 
+S.test("write_file reports a full device", function()
+    -- A short write sits in the stdio buffer and only fails at close.
+    for _, size in ipairs({ 10, 1000000 }) do
+        local ok, err = posix.write_file("/dev/full", ("x"):rep(size))
+        T.eq(ok, false)
+        T.eq(type(err), "string")
+    end
+end)
+
 S.test("toml_decode", function()
     local doc = toml.decode([[
 title = "Tamlinux"

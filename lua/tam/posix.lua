@@ -478,8 +478,10 @@ end
 function M.write_file(p, data)
     local f, err = io.open(p, "wb")
     if not f then return false, err end
-    f:write(data)
-    f:close()
+    local ok, werr = f:write(data)
+    local closed, cerr = f:close()
+    if not ok then return false, werr end
+    if not closed then return false, cerr end
     return true
 end
 

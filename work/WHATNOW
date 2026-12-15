@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-14, with W50 (0.30.0)
+Updated: 2026-12-15, with W51 (0.30.2)
 
 
 STATE
+
+  0.30.2 on dev (W51): tam.posix write_file reports a failed write or
+  close. Candidates that pin 0.30.0 do not have this fix.
 
   0.30.0 on dev (W50): added shared LuaJIT 2.1 library under `lua/tam/`
   (`json`, `posix`, `proc`, `cli`, `sha256`, `toml`, `re`), `install-lua`

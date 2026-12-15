@@ -22,7 +22,7 @@ Linux.
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Done (2026-11-29) |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Done (2026-11-29) |
-| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.20.7` done) |
+| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.30.2`; freeze review not started) |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
 ## Decided
@@ -139,6 +139,11 @@ Linux.
 | **0.24.0** | Retain Unicode HTML text and reflow it at words and grapheme boundaries | Development |
 | **0.24.1** | Preserve hanging indents when list items and code lines wrap | Development |
 | **0.24.2** | Reject embedded NUL bytes in text line reads | Development |
+| **0.25.0–0.26.0** | `tam_kms` compositor mode: snapshot, routing, atomic apply, blobs and flip events | Done (2026-12-07); used by `tam-pane` |
+| **0.27.0–0.29.1** | Experimental `libtam-wire.a`: Wayland wire core, XML scanner, shell tables, reused-ID fix | Done (2026-12-12); used by `tam-pane` |
+| **0.30.0** | Shared LuaJIT library `tam.*` | Done (2026-12-14) |
+| **0.30.1** | Use the kernel's `<drm/...>` headers and drop libdrm | Done (2026-12-14) |
+| **0.30.2** | Report failed writes from `tam.posix.write_file` | Done (2026-12-15) |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 
 ### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)

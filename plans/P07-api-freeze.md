@@ -1,6 +1,8 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress (`0.20.7` done 2026-11-29; `0.20.8` next)
+- **Status:** in progress at `0.30.2`. The audit, review fixes and `man3` pages
+  landed through `0.20.8`; `0.21.0`–`0.30.2` added modules since. Before
+  1.0.0, review those additions and write their reference pages
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 

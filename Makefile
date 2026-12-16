@@ -161,7 +161,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display kms keymap tam-session wire test test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
+.PHONY: all core portal render display kms keymap tam-session wire test test-c test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
 dbus: $(DBUS_LIB)
@@ -214,7 +214,7 @@ build/test_display: tests/test_display.c $(DISPLAY_SAN_OBJS) build/display-asan/
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(DISPLAY_SAN_OBJS) build/display-asan/tam_parse.o -o $@
 
 test-display: build/test_display build/test_display_owned build/test_vt
-	$(LUAJIT) tests/run-native.lua bins $^
+	$(LUA) tests/run-native.lua bins $^
 
 build/kms/%.o: src/%.c include/tam_kms.h build/.display-flags | build/kms
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -MMD -MP -c $< -o $@
@@ -230,7 +230,7 @@ build/test_kms: tests/test_kms.c $(KMS_SAN_OBJS) build/display-asan/tam_display_
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(KMS_SAN_OBJS) build/display-asan/tam_display_discovery.o -o $@
 
 test-kms: build/test_kms
-	$(LUAJIT) tests/run-native.lua bins $^
+	$(LUA) tests/run-native.lua bins $^
 
 build/keymap build/keymap-asan:
 	mkdir -p $@
@@ -261,7 +261,7 @@ build/test_keymap: tests/test_keymap.c $(KEYMAP_SAN_OBJS) include/tam_keymap.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(KEYMAP_SAN_OBJS) -o $@
 
 test-keymap: build/test_keymap
-	$(LUAJIT) tests/run-native.lua bins $^
+	$(LUA) tests/run-native.lua bins $^
 
 build/tam-session build/tam-session-asan:
 	mkdir -p $@
@@ -280,7 +280,7 @@ build/test_session: tests/test_session.c $(TAM_SESSION_SAN_OBJS) include/tam_ses
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(TAM_SESSION_SAN_OBJS) -o $@
 
 test-tam-session: build/test_session
-	$(LUAJIT) tests/run-native.lua bins $^
+	$(LUA) tests/run-native.lua bins $^
 
 build/wire build/wire-asan:
 	mkdir -p $@
@@ -311,17 +311,17 @@ build/test_wire_protocol: tests/test_wire_protocol.c $(WIRE_SAN_OBJS) include/ta
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) -o $@
 
 test-wire-protocol: build/test_wire_protocol check-wire-protocol
-	$(LUAJIT) tests/run-native.lua bins build/test_wire_protocol
+	$(LUA) tests/run-native.lua bins build/test_wire_protocol
 
 test-wire: build/test_wire build/test_wire_cap build/test_wire_protocol check-wire-protocol
-	$(LUAJIT) tests/run-native.lua bins build/test_wire build/test_wire_cap build/test_wire_protocol
+	$(LUA) tests/run-native.lua bins build/test_wire build/test_wire_cap build/test_wire_protocol
 
 build/test_wire_interop: tests/test_wire_interop.c $(WIRE_SAN_OBJS) include/tam_wire.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(WAYLAND_INTEROP_CFLAGS) $< $(WIRE_SAN_OBJS) $(WAYLAND_INTEROP_LIBS) -o $@
 
 test-wire-interop:
 	@if pkg-config --exists wayland-client wayland-server 2>/dev/null; then \
-		$(MAKE) build/test_wire_interop && $(LUAJIT) tests/run-native.lua bins build/test_wire_interop; \
+		$(MAKE) build/test_wire_interop && $(LUA) tests/run-native.lua bins build/test_wire_interop; \
 	else \
 		echo "test-wire-interop: skipped (wayland-client/wayland-server not found via pkg-config)"; \
 	fi
@@ -416,7 +416,7 @@ $(TERMINAL_TEST_BIN): tests/test_terminal.c $(wildcard include/*.h) $(SAN_LIB) b
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_terminal.c $(SAN_LIB) -o $@
 
 test-terminal: $(TERMINAL_TEST_BIN)
-	$(LUAJIT) tests/run-native.lua bins $^
+	$(LUA) tests/run-native.lua bins $^
 
 # The whole core, built with sanitizers, behind the 0.11.0 primitives' tests.
 $(PRIMITIVES_TEST_BIN): tests/test_primitives.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
@@ -481,20 +481,22 @@ CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_T
                  $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
-LUAJIT ?= luajit
+LUA ?= lua
 
 test-lua:
-	$(LUAJIT) tests/tam_test/run.lua tests/test_lua_lib.lua
+	$(LUA) tests/tam_test/run.lua tests/test_lua_lib.lua
 
-test: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man test-lua
-	$(LUAJIT) tests/tam_test/run.lua tests/test_framework.lua
-	$(LUAJIT) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
-	$(LUAJIT) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
-	CC='$(CC)' $(LUAJIT) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
-	$(LUAJIT) tests/check-source.lua deps $(CORE_TEST_BINS)
+test-c: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man
+	$(LUA) tests/tam_test/run.lua tests/test_framework.lua
+	$(LUA) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
+	$(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
+	CC='$(CC)' $(LUA) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
+	$(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)
+
+test: test-c test-lua
 
 check-man:
-	$(LUAJIT) tests/check-source.lua man $(VERSION) $(MAN3_PAGES)
+	$(LUA) tests/check-source.lua man $(VERSION) $(MAN3_PAGES)
 
 $(EXAMPLE_DIR):
 	mkdir -p $@
@@ -539,7 +541,7 @@ EXAMPLE_BINS = $(CORE_EXAMPLE_BINS) $(OPTIONAL_EXAMPLE_BINS)
 examples: $(EXAMPLE_BINS)
 
 run-examples: examples
-	$(LUAJIT) tests/run-native.lua bins $(EXAMPLE_BINS)
+	$(LUA) tests/run-native.lua bins $(EXAMPLE_BINS)
 
 check-examples: run-examples
 
@@ -637,8 +639,8 @@ build/cov/test_render: tests/test_render.c $(COV_RENDER_LIB) $(COV_LIB) | build/
 coverage:
 	rm -rf build/cov build/cov-render
 	$(MAKE) $(COV_BINS)
-	$(LUAJIT) tests/run-native.lua bins $(COV_BINS)
-	$(LUAJIT) tools/coverage-report.lua $(SRCS) $(RENDER_SRCS)
+	$(LUA) tests/run-native.lua bins $(COV_BINS)
+	$(LUA) tools/coverage-report.lua $(SRCS) $(RENDER_SRCS)
 
 clean:
 	rm -rf build
@@ -846,4 +848,4 @@ build/test_display_session: tests/test_display_session.c build/display-asan/tam_
 
 .PHONY: test-session
 test-session: build/test_display_session
-	$(LUAJIT) tests/run-native.lua bins $^
+	$(LUA) tests/run-native.lua bins $^

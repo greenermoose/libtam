@@ -1,0 +1,49 @@
+W52 PORT SHARED LUA LIBRARY AND TEST RUNNER TO LUA 5.5
+
+Date: 2026-12-16
+AI harness: Antigravity 1.5.32
+AI model: gemini-4-neon
+Commits: this commit.
+Continues: W51
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Port libtam's shared Lua modules, test runner, helper tools, Makefile,
+  and dependency documentation from LuaJIT to Lua 5.5 so one source runs
+  unchanged under stock lua 5.5.1 (with ffi/bit modules) and tam-moon.
+
+DONE
+
+  - Rewrote lua/tam/sha256.lua to use native Lua 5.5 bitwise operators
+    (&, |, ~, <<, >>) with unsigned 32-bit words and 64-bit doubled-word
+    rotations; added the 56-byte NIST boundary vector in
+    tests/test_lua_lib.lua.
+  - Replaced global unpack(compiler) in tests/check-source.lua with an
+    ipairs copy loop (0 sure hits in find-51-habits; also stays valid
+    under transitional container luajit).
+  - Updated Makefile from LUAJIT ?= luajit to LUA ?= lua, and split
+    test into test-c and test-lua (test: test-c test-lua).
+  - Updated shebangs and usage text to lua in tests/tam_test/run.lua,
+    tests/tam_test/init.lua, tools/gen-html-entities, and
+    tools/sync-tam-test.lua.
+  - Updated tests/distro.lua to invoke make all test-c LUA=luajit inside
+    the Alpine/Void containers as a documented transitional exception
+    until container Lua 5.5 support lands.
+  - Updated arch/dependencies.md. Rollback revision: 0e16857.
+
+VERIFIED
+
+  - make test LUA=/usr/bin/lua (with LUA_CPATH_5_5 pointing to installed
+    ffi.so/bit.so): pass.
+  - make test LUA=tam-moon (tam-moon 0.7.0): pass.
+  - make test-c LUA=/usr/bin/luajit: pass.
+  - Byte-for-byte output parity across lua 5.5.1, tam-moon 0.7.0, and
+    the pre-port luajit baseline on test_lua_lib.lua,
+    test_framework.lua, check-source.lua man, gen-html-entities, and
+    sync-tam-test.lua.
+  - compare-script on tests/tam_test/run.lua tests/test_lua_lib.lua:
+    lua median 32.759 ms vs tam-moon median 30.929 ms (6/6, <2 ms delta;
+    keep LUA ?= lua as default with caller override).
+  - find-51-habits: 0 sure hits across all 19 Lua files.
+  - idol-check: passes (tam-idol 1.8.0 standard).

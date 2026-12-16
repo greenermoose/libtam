@@ -1,4 +1,4 @@
-#!/usr/bin/env luajit
+#!/usr/bin/env lua
 
 local function usage(file)
     file:write("usage: gen-html-entities SNAPSHOT\n",

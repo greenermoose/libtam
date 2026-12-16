@@ -1,4 +1,4 @@
-#!/usr/bin/env luajit
+#!/usr/bin/env lua
 local dir = arg[0]:match("^(.*)/[^/]+$") or "."
 local root = dir .. "/.."
 package.path = root .. "/tests/?.lua;" .. root .. "/tests/?/init.lua;" .. package.path

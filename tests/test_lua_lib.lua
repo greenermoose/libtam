@@ -1,4 +1,4 @@
--- tests/test_lua_lib.lua: Unit tests for libtam's shared tam.* LuaJIT library.
+-- tests/test_lua_lib.lua: Unit tests for libtam's shared tam.* Lua 5.5 library.
 local T = require("tam_test")
 
 local script_dir = debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]+$") or "."
@@ -103,6 +103,8 @@ end)
 S.test("sha256_known_vectors", function()
     T.eq(sha256.hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
     T.eq(sha256.hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    T.eq(sha256.hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
     T.with_tempdir(function(dir)
         local p = posix.join(dir, "f")
         posix.write_file(p, "abc")

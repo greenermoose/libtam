@@ -42,7 +42,8 @@ elseif mode == "headers" then
     local compiler = {}
     for token in (os.getenv("CC") or "cc"):gmatch("%S+") do compiler[#compiler + 1] = token end
     local function compile(source, standard, feature)
-        local argv = { unpack(compiler) }
+        local argv = {}
+        for _, token in ipairs(compiler) do argv[#argv + 1] = token end
         for _, token in ipairs({ standard, feature, "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Iinclude" }) do
             if token ~= "" then argv[#argv + 1] = token end
         end

@@ -23,7 +23,8 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
 
 - C17 compiler (`gcc` or `clang`; GCC 15+ defaults to `gnu23`, so headers are
   verified under both `-std=c17` and `-std=c23`).
-- `make`, `ar`, `install`, `pkg-config`, POSIX `/bin/sh`, `luajit` (`LUAJIT ?= luajit`).
+- `make`, `ar`, `install`, `pkg-config`, POSIX `/bin/sh`, `lua` (`LUA ?= lua`,
+  Lua 5.5 with `ffi`/`bit` modules, or `tam-moon`).
 - `readelf` (from `binutils`), used by `tests/check-source.lua deps`.
 
 ## Test-only dependencies
@@ -33,10 +34,12 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
   `make test-void-musl`, `make test-distros`). Never runs under Docker or as
   root. Not required for plain `make test`.
   - Alpine 3.23 (`tests/musl/`): `build-base`, `linux-headers`,
-    `fortify-headers`, `dbus-dev`, `pkgconf`.
+    `fortify-headers`, `dbus-dev`, `pkgconf` (plus transitional `luajit`
+    running `test-c` until container Lua 5.5 support lands).
   - Void glibc (`tests/void-glibc/`) and Void musl (`tests/void-musl/`):
-    `gcc`, `make`, `binutils`, `pkgconf`, `dbus-devel`, `linux-headers`, `tar`.
-- **`gcov` (from `gcc`) and `luajit`** for `make coverage` branch-coverage
+    `gcc`, `make`, `binutils`, `pkgconf`, `dbus-devel`, `linux-headers`, `tar`
+    (plus transitional `LuaJIT` running `test-c`).
+- **`gcov` (from `gcc`) and `lua`** for `make coverage` branch-coverage
   reports (`tools/coverage-report.lua`). Not required for plain `make test`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against
   `tests/fuzz.c --target=<ini|rec|key|b64|parse|uni|json|time|md|html|mmd> @@` using

@@ -3,10 +3,18 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-15, with W51 (0.30.2)
+Updated: 2026-12-16, with W52
 
 
 STATE
+
+  W52 on dev: ported libtam's shared Lua library, tam_test runner,
+  helper tools, Makefile (LUA ?= lua; test split into test-c + test-lua),
+  and arch/dependencies.md to Lua 5.5 (rollback 0e16857). Verified
+  byte-for-byte parity under stock lua 5.5.1 (with ffi.so/bit.so) and
+  tam-moon 0.7.0; 0 sure hits in find-51-habits. Alpine/Void distro
+  containers keep transitional luajit via test-c until container Lua 5.5
+  support lands.
 
   0.30.2 on dev (W51): tam.posix write_file reports a failed write or
   close. Candidates that pin 0.30.0 do not have this fix.

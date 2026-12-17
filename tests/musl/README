@@ -17,7 +17,7 @@ PACKAGES INSTALLED IN THE IMAGE
   fortify-headers  _FORTIFY_SOURCE=3 wrappers for musl
   dbus-dev         headers and library for libtam-portal.a tests
   pkgconf          pkg-config for dbus-1
-  luajit           test runner
+  tam-moon         Lua 5.5 test runner (built from TAM_MOON_DIR)
 
 HOW TO RUN
 

@@ -546,6 +546,7 @@ run-examples: examples
 check-examples: run-examples
 
 PODMAN ?= podman
+TAM_MOON_DIR ?= $(CURDIR)/../tam-moon
 MUSL_IMAGE ?= libtam-musl:alpine-3.23
 VOID_GLIBC_IMAGE ?= libtam-void:glibc
 VOID_MUSL_IMAGE ?= libtam-void:musl
@@ -557,7 +558,7 @@ test-musl:
 	}
 	@if ! $(PODMAN) image exists $(MUSL_IMAGE) || [ ! -f build/.musl-image ] || \
 	    [ tests/musl/Containerfile -nt build/.musl-image ]; then \
-		mkdir -p build && $(PODMAN) build -t $(MUSL_IMAGE) tests/musl && touch build/.musl-image; \
+		mkdir -p build && $(PODMAN) build --build-context tam-moon="$(TAM_MOON_DIR)" -t $(MUSL_IMAGE) tests/musl && touch build/.musl-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(MUSL_IMAGE)
 
@@ -568,7 +569,7 @@ test-void-glibc:
 	}
 	@if ! $(PODMAN) image exists $(VOID_GLIBC_IMAGE) || [ ! -f build/.void-glibc-image ] || \
 	    [ tests/void-glibc/Containerfile -nt build/.void-glibc-image ]; then \
-		mkdir -p build && $(PODMAN) build -t $(VOID_GLIBC_IMAGE) tests/void-glibc && touch build/.void-glibc-image; \
+		mkdir -p build && $(PODMAN) build --build-context tam-moon="$(TAM_MOON_DIR)" -t $(VOID_GLIBC_IMAGE) tests/void-glibc && touch build/.void-glibc-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(VOID_GLIBC_IMAGE)
 
@@ -579,7 +580,7 @@ test-void-musl:
 	}
 	@if ! $(PODMAN) image exists $(VOID_MUSL_IMAGE) || [ ! -f build/.void-musl-image ] || \
 	    [ tests/void-musl/Containerfile -nt build/.void-musl-image ]; then \
-		mkdir -p build && $(PODMAN) build -t $(VOID_MUSL_IMAGE) tests/void-musl && touch build/.void-musl-image; \
+		mkdir -p build && $(PODMAN) build --build-context tam-moon="$(TAM_MOON_DIR)" -t $(VOID_MUSL_IMAGE) tests/void-musl && touch build/.void-musl-image; \
 	fi
 	$(PODMAN) run --rm -v "$(CURDIR):/src:ro" $(VOID_MUSL_IMAGE)
 

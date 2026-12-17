@@ -26,7 +26,7 @@ T.with_tempdir(function(dir)
     end
     local jobs = tonumber(P.run({ "nproc" }).stdout) or 1
     print(("%s: jobs=%d SAN_FLAGS=%q"):format(profile, jobs, flags))
-    local r = P.run({ "make", "-j" .. jobs, "all", "test-c", "LUA=luajit", "SAN_FLAGS=" .. flags },
+    local r = P.run({ "make", "-j" .. jobs, "all", "test-c", "LUA=tam-moon", "SAN_FLAGS=" .. flags },
         { cwd = tree, timeout = 900 })
     io.stdout:write(r.stdout)
     io.stderr:write(r.stderr)

@@ -34,11 +34,11 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
   `make test-void-musl`, `make test-distros`). Never runs under Docker or as
   root. Not required for plain `make test`.
   - Alpine 3.23 (`tests/musl/`): `build-base`, `linux-headers`,
-    `fortify-headers`, `dbus-dev`, `pkgconf` (plus transitional `luajit`
-    running `test-c` until container Lua 5.5 support lands).
+    `fortify-headers`, `dbus-dev`, `pkgconf`, plus `tam-moon` built from
+    `TAM_MOON_DIR` (`../tam-moon` by default) to run `make all test-c`.
   - Void glibc (`tests/void-glibc/`) and Void musl (`tests/void-musl/`):
-    `gcc`, `make`, `binutils`, `pkgconf`, `dbus-devel`, `linux-headers`, `tar`
-    (plus transitional `LuaJIT` running `test-c`).
+    `gcc`, `make`, `binutils`, `pkgconf`, `dbus-devel`, `linux-headers`, `tar`,
+    plus `tam-moon` built from `TAM_MOON_DIR` to run `make all test-c`.
 - **`gcov` (from `gcc`) and `lua`** for `make coverage` branch-coverage
   reports (`tools/coverage-report.lua`). Not required for plain `make test`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against

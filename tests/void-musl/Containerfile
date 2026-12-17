@@ -11,9 +11,13 @@ RUN xbps-install -Sy xbps && \
 		dbus-devel \
 		diffutils \
 		findutils \
-		LuaJIT \
 		linux-headers \
 		tar && \
 	rm -rf /var/cache/xbps/*
 
-ENTRYPOINT ["luajit", "/src/tests/distro.lua", "void-musl", "/src"]
+COPY --from=tam-moon . /tmp/tam-moon
+RUN make -C /tmp/tam-moon -j"$(nproc)" binary B=/tmp/tam-moon-build && \
+	install -m 755 /tmp/tam-moon-build/tam-moon /usr/bin/tam-moon && \
+	rm -rf /tmp/tam-moon /tmp/tam-moon-build
+
+ENTRYPOINT ["tam-moon", "/src/tests/distro.lua", "void-musl", "/src"]

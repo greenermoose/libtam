@@ -34,6 +34,13 @@ MAN3DIR ?= $(PREFIX)/share/man/man3
 MAN3_PAGES = $(wildcard man/man3/*.3)
 EXAMPLE_CFLAGS = $(CFLAGS) -D_FILE_OFFSET_BITS=64
 EXAMPLE_DIR = build/examples
+LUA ?= lua
+TIMING ?= 1
+export TIMING
+
+MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,sh -c 'shift; exec "$$@"' _)
+RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
 
 # "make" alone builds the libraries; the version rule below is not the goal.
 .DEFAULT_GOAL := all
@@ -160,21 +167,77 @@ DISPLAY_LIB = build/libtam-display.a
 DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
-.PHONY: dbus install-dbus uninstall-dbus
-.PHONY: all core portal render display kms keymap tam-session wire test test-c test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
+.PHONY: dbus _dbus install-dbus uninstall-dbus
+.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
 
-all: $(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB)
-dbus: $(DBUS_LIB)
-core: $(CORE_LIB)
-portal: $(PORTAL_LIB)
-render: $(RENDER_LIB)
-display: $(DISPLAY_LIB)
-kms: $(KMS_LIB)
-keymap: $(KEYMAP_LIB)
-tam-session: $(TAM_SESSION_LIB)
-wire: $(WIRE_LIB)
+all:
+	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
 
-session: $(SESSION_LIB)
+_all:
+	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) --no-print-directory $(CORE_LIB)
+	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) --no-print-directory $(PORTAL_LIB)
+	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) --no-print-directory $(DBUS_LIB)
+	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) --no-print-directory $(RENDER_LIB)
+
+dbus:
+	+@$(RUN_SESSION) "libtam: dbus" $(MAKE) --no-print-directory _dbus
+
+_dbus:
+	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) --no-print-directory $(DBUS_LIB)
+
+core:
+	+@$(RUN_SESSION) "libtam: core" $(MAKE) --no-print-directory _core
+
+_core:
+	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) --no-print-directory $(CORE_LIB)
+
+portal:
+	+@$(RUN_SESSION) "libtam: portal" $(MAKE) --no-print-directory _portal
+
+_portal:
+	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) --no-print-directory $(PORTAL_LIB)
+
+render:
+	+@$(RUN_SESSION) "libtam: render" $(MAKE) --no-print-directory _render
+
+_render:
+	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) --no-print-directory $(RENDER_LIB)
+
+display:
+	+@$(RUN_SESSION) "libtam: display" $(MAKE) --no-print-directory _display
+
+_display:
+	@$(RUN_STAGE) "Build libtam-display.a" $(MAKE) --no-print-directory $(DISPLAY_LIB)
+
+kms:
+	+@$(RUN_SESSION) "libtam: kms" $(MAKE) --no-print-directory _kms
+
+_kms:
+	@$(RUN_STAGE) "Build libtam-kms.a" $(MAKE) --no-print-directory $(KMS_LIB)
+
+keymap:
+	+@$(RUN_SESSION) "libtam: keymap" $(MAKE) --no-print-directory _keymap
+
+_keymap:
+	@$(RUN_STAGE) "Build libtam-keymap.a" $(MAKE) --no-print-directory $(KEYMAP_LIB)
+
+tam-session:
+	+@$(RUN_SESSION) "libtam: tam-session" $(MAKE) --no-print-directory _tam-session
+
+_tam-session:
+	@$(RUN_STAGE) "Build libtam-session.a" $(MAKE) --no-print-directory $(TAM_SESSION_LIB)
+
+wire:
+	+@$(RUN_SESSION) "libtam: wire" $(MAKE) --no-print-directory _wire
+
+_wire:
+	@$(RUN_STAGE) "Build libtam-wire.a" $(MAKE) --no-print-directory $(WIRE_LIB)
+
+session:
+	+@$(RUN_SESSION) "libtam: session" $(MAKE) --no-print-directory _session
+
+_session:
+	@$(RUN_STAGE) "Build libtam-display-session.a" $(MAKE) --no-print-directory $(SESSION_LIB)
 
 build/display/tam_display_session.o: src/tam_display_session.c build/.session-flags | build/display
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) -MMD -MP -c $< -o $@
@@ -481,19 +544,28 @@ CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_T
                  $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
-LUA ?= lua
-
 test-lua:
-	$(LUA) tests/tam_test/run.lua tests/test_lua_lib.lua
+	+@$(RUN_SESSION) "libtam: test-lua" $(MAKE) --no-print-directory _test-lua
 
-test-c: $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) check-man
-	$(LUA) tests/tam_test/run.lua tests/test_framework.lua
-	$(LUA) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
-	$(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
-	CC='$(CC)' $(LUA) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
-	$(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)
+_test-lua:
+	@$(RUN_STAGE) "Lua library tests" $(LUA) tests/tam_test/run.lua tests/test_lua_lib.lua
 
-test: test-c test-lua
+test-c:
+	+@$(RUN_SESSION) "libtam: test-c" $(MAKE) --no-print-directory _test-c
+
+_test-c:
+	@$(RUN_STAGE) "Build C test binaries" $(MAKE) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN)
+	@$(RUN_STAGE) "Man page checks" $(MAKE) --no-print-directory check-man
+	@$(RUN_STAGE) "Test framework self-tests" $(LUA) tests/tam_test/run.lua tests/test_framework.lua
+	@$(RUN_STAGE) "C unit, render, OOM, and fuzz tests" $(LUA) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
+	@$(RUN_STAGE) "Private D-Bus portal and dbus tests" $(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
+	@$(RUN_STAGE) "Header standalone checks" env CC='$(CC)' $(LUA) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
+	@$(RUN_STAGE) "Core libc-only dependency checks" $(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)
+
+test:
+	+@$(RUN_SESSION) "libtam: test" $(MAKE) --no-print-directory _test
+
+_test: _test-c _test-lua
 
 check-man:
 	$(LUA) tests/check-source.lua man $(VERSION) $(MAN3_PAGES)
@@ -644,11 +716,18 @@ coverage:
 	$(LUA) tools/coverage-report.lua $(SRCS) $(RENDER_SRCS)
 
 clean:
-	rm -rf build
+	+@$(RUN_SESSION) "libtam: clean" $(MAKE) --no-print-directory _clean
+
+_clean:
+	@$(RUN_STAGE) "Remove build output" rm -rf build
 
 # libtam 0.3.0 and earlier installed a shared libtam.so; install removes it so
 # nothing links it by accident.
-install: install-core install-portal install-dbus install-render install-man install-lua
+install:
+	+@$(RUN_SESSION) "libtam: install" $(MAKE) --no-print-directory _install
+
+_install:
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, man, lua" $(MAKE) --no-print-directory install-core install-portal install-dbus install-render install-man install-lua
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
@@ -762,7 +841,11 @@ install-wire: install-core $(WIRE_LIB)
 		'Libs: -L$${libdir} -ltam-wire' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
 
-uninstall: uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-session uninstall-man
+uninstall:
+	+@$(RUN_SESSION) "libtam: uninstall" $(MAKE) --no-print-directory _uninstall
+
+_uninstall:
+	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-session uninstall-man
 
 uninstall-wire:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
@@ -817,7 +900,7 @@ uninstall-kms:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_kms.h $(DESTDIR)$(PREFIX)/lib/libtam-kms.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
 
-.PHONY: session install-session uninstall-session
+.PHONY: session _session install-session uninstall-session
 install-session: install-display $(SESSION_LIB)
 	install -m 644 include/tam_display_session.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(SESSION_LIB) $(DESTDIR)$(PREFIX)/lib/

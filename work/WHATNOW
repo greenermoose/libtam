@@ -3,10 +3,17 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-16, with W52
+Updated: 2026-12-18, with W53
 
 
 STATE
+
+  W53 on dev: adopted the tam-idol 1.8.1 standard. Copied
+  tools/make-timer.lua from tam-idol and wired Makefile to the 1.8.0
+  Make script standard (TIMING ?= 1, export TIMING, RUN_SESSION,
+  RUN_STAGE with + on session calls) across all, test, test-c,
+  test-lua, install, uninstall, clean, and major library build groups.
+  Program VERSION unchanged.
 
   W52 on dev: ported libtam's shared Lua library, tam_test runner,
   helper tools, Makefile (LUA ?= lua; test split into test-c + test-lua),

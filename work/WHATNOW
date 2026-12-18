@@ -3,7 +3,7 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-18, with W53
+Updated: 2026-12-18, with W54
 
 
 STATE
@@ -313,12 +313,8 @@ NEXT
 
 WAITING FOR FRED
 
-  0.20.8 is in dev only; Fred has not said Test, Run or Release for
-  it. Its development build is installed in ~/.local (headers,
-  archives and man3 pages); reinstalling from ae92394 steps back to
-  0.20.7. The W36 consumer builds are still installed there too, and
-  `sh dev-off.sh` undoes them and removes the man3 pages. Fred
-  accepted 0.20.0-0.20.7 on 2026-11-29.
+  Feedback on libtam 0.30.3 in Tamlinux 0.8.6 Test. Tamlinux 0.8.5
+  is in Run with libtam 0.30.2. See W36 for the older local trial.
 
 WATCH OUT
 

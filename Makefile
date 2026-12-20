@@ -134,7 +134,9 @@ KEYMAP_LAYOUTS = layouts/us.layout layouts/uk.layout layouts/de.layout \
                  layouts/fr.layout layouts/us-intl.layout \
                  layouts/dvorak.layout layouts/colemak.layout
 KEYMAP_SRCS = src/tam_keymap_syms.c src/tam_keymap_map.c \
-              src/tam_keymap_state.c src/tam_keymap_xkb.c
+              src/tam_keymap_state.c src/tam_keymap_xkb.c \
+              src/tam_keymap_compose.c
+COMPOSE_GEN = build/compose_rules_gen.h
 KEYMAP_GEN = build/keymap_tables_gen.c
 KEYMAP_OBJS = $(patsubst src/%.c,build/keymap/%.o,$(KEYMAP_SRCS)) build/keymap/keymap_tables_gen.o
 KEYMAP_SAN_OBJS = $(patsubst src/%.c,build/keymap-asan/%.o,$(KEYMAP_SRCS)) build/keymap-asan/keymap_tables_gen.o
@@ -304,6 +306,12 @@ build/gen-keymap: tools/gen-keymap.c include/tam_keymap.h src/tam_keymap_interna
 $(KEYMAP_GEN): build/gen-keymap $(KEYMAP_LAYOUTS)
 	./build/gen-keymap -o $@ $(KEYMAP_LAYOUTS)
 
+$(COMPOSE_GEN): tools/gen-compose.lua layouts/compose | build
+	$(LUA) tools/gen-compose.lua layouts/compose $@
+
+build/keymap/tam_keymap_compose.o build/keymap-asan/tam_keymap_compose.o: $(COMPOSE_GEN)
+build/keymap/tam_keymap_compose.o build/keymap-asan/tam_keymap_compose.o: CPPFLAGS += -Ibuild
+
 build/keymap/%.o: src/%.c include/tam_keymap.h src/tam_keymap_internal.h | build/keymap
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
@@ -325,6 +333,7 @@ build/test_keymap: tests/test_keymap.c $(KEYMAP_SAN_OBJS) include/tam_keymap.h
 
 test-keymap: build/test_keymap
 	$(LUA) tests/run-native.lua bins $^
+	$(LUA) tests/tam_test/run.lua tests/test_gen_compose.lua
 
 build/tam-session build/tam-session-asan:
 	mkdir -p $@
@@ -814,7 +823,7 @@ install-keymap: install-core $(KEYMAP_LIB)
 	install -m 644 $(KEYMAP_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-keymap' \
-		'Description: Tamlinux compiled keymaps and XKB_V1 export' 'Version: $(VERSION)' \
+		'Description: Tamlinux compiled keymaps, XKB_V1 export and Compose sequences' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc

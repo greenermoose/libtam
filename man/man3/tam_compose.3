@@ -1,0 +1,80 @@
+.TH TAM_COMPOSE 3 "libtam 0.31.0" "libtam" "LIBTAM"
+.SH NAME
+tam_compose \- match Compose and dead-key sequences
+.SH SYNOPSIS
+.nf
+.B #include <tam_keymap.h>
+
+#define TAM_COMPOSE_MAX 4u
+
+enum tam_compose_status {
+    TAM_COMPOSE_IDLE = 0, TAM_COMPOSE_PENDING,
+    TAM_COMPOSE_COMPLETED, TAM_COMPOSE_CANCELLED
+};
+
+struct tam_compose {
+    uint32_t seq[TAM_COMPOSE_MAX];
+    uint8_t  len;
+};
+
+void tam_compose_init(struct tam_compose *c);
+void tam_compose_reset(struct tam_compose *c);
+bool tam_compose_active(const struct tam_compose *c);
+enum tam_compose_status tam_compose_feed(struct tam_compose *c,
+    tam_keysym_t sym, uint32_t *out_cp);
+.fi
+.PP
+Link with
+.BR "\-ltam\-keymap" .
+.SH DESCRIPTION
+Compose, apostrophe, e and dead acute, e both produce \(oqe\(cq with an
+acute accent. The rules are one constant table, compiled from
+.IR layouts/compose .
+Each input context owns a
+.B struct tam_compose
+holding its pending sequence. No function allocates memory.
+.PP
+.B tam_compose_feed
+takes the keysym of one key press.
+.B TAM_KEYSYM_Multi_key
+or a supported dead key starts a sequence, and
+.B TAM_KEYSYM_Multi_key
+starts over inside one. It returns:
+.TP
+.B TAM_COMPOSE_IDLE
+No sequence is pending. The key keeps its usual meaning.
+.TP
+.B TAM_COMPOSE_PENDING
+The sequence needs another key.
+.TP
+.B TAM_COMPOSE_COMPLETED
+.I *out_cp
+holds the Unicode scalar to insert.
+.TP
+.B TAM_COMPOSE_CANCELLED
+No rule accepts the key, and the sequence is dropped. The caller decides
+whether to use or drop this key.
+.PP
+.I out_cp
+may be NULL. It is set to 0 unless the sequence completed.
+.B TAM_KEYSYM_NO_SYMBOL
+changes nothing. Any other keysym without a character cancels a pending
+sequence, so do not feed modifier keys.
+.PP
+Call
+.B tam_compose_reset
+when focus, the input engine or the session lock changes. Key releases,
+repeat, UTF-8 encoding and insertion belong to the caller.
+.SH EXAMPLE
+.nf
+    struct tam_compose c;
+    uint32_t cp;
+    tam_compose_init(&c);
+    (void)tam_compose_feed(&c, TAM_KEYSYM_dead_acute, &cp);
+    if (tam_compose_feed(&c, 'e', &cp) == TAM_COMPOSE_COMPLETED)
+        printf("U+%04X\\n", cp);    /* U+00E9 */
+.fi
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_key (3),
+.BR tam_uni (3)

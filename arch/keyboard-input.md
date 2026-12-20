@@ -1,31 +1,33 @@
-# Sharing Compose rules in libtam-keymap
+# Compose rules in libtam-keymap
 
-Proposal, 2026-12-19. No library API changed with this note.
+In libtam 0.31.0, on `dev` since 2026-12-19. Callers move one at a time.
 
 A dead acute followed by e and the sequence Compose, apostrophe, e
 both produce é. That calculation only needs symbols and a small amount
 of caller-owned state. It works without a display, event loop or widget.
-The existing keymap library already produces the input symbols.
 
-## Suggested boundary
+## Boundary
 
-Keep one reviewed text table in libtam. Generate a private constant table
-at build time using the existing Lua tools. Compile it in a separate
-archive member so clients that only need keymaps pay no Compose cost.
-Keep the sequence cursor in each caller's context. Share immutable rules.
+`layouts/compose` is the one reviewed rule table.
+`tools/gen-compose.lua` compiles it at build time into a private constant
+table and rejects duplicate rules and rules that can never complete.
+`src/tam_keymap_compose.c` is its own archive member, so clients that
+only need keymaps do not link the rules.
 
-Provide initialize, reset, active and feed operations. Accept a keysym,
-including Multi_key and dead keys. Return idle, pending, completed or
-cancelled, with a Unicode scalar on completion. Distinguish a literal
-apostrophe from a dead acute. Leave key release, repeat, cancellation
-policy, UTF-8 encoding and insertion to the caller.
+`tam_compose_init`, `_reset`, `_active` and `_feed` work on a
+`struct tam_compose` that each input context owns. Feed takes a keysym,
+including `Multi_key` and dead keys. It reports idle, pending, completed
+or cancelled, with a Unicode scalar on completion. A literal apostrophe
+is not a dead acute. A keysym that no rule accepts cancels the sequence,
+so callers must not feed modifier keys.
 
-## Migration
+Key release, repeat, UTF-8 encoding and insertion belong to the caller.
+So does the choice to use or drop the key that cancelled a sequence.
+Terminal escape decoding stays separate, in `tam_key`.
 
-First compare both existing layouts/compose files and both matchers.
-The tables were identical on 2026-12-19. Record parity tests for every
-sequence and prefix, including repeats of Compose, invalid continuations,
-spacing accents, case, independent contexts and reset. Keep the old APIs
-through adapters while tam-atom, tam-last and tam-twig migrate separately.
-Remove the duplicate generators only after all consumers agree. Keep
-terminal escape decoding in tam_key separate from symbol composition.
+## Baseline
+
+`tests/data/compose-sequences.txt` was recorded from the tam-atom 0.5.3
+and tam-last 0.3.14 matchers, which agreed on every line. It covers every
+rule and every proper prefix, with an invalid key, repeated Compose, a
+missing symbol and reset. `make test-keymap` replays it.

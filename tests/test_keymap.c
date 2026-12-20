@@ -214,12 +214,119 @@ static void test_xkb_v1_export(void)
 	}
 }
 
+static tam_keysym_t sequence_symbol(const char *token)
+{
+	if (strcmp(token, "NoSymbol") == 0)
+		return TAM_KEYSYM_NO_SYMBOL;
+	if (strncmp(token, "U+", 2) == 0)
+		return 0x01000000u | (tam_keysym_t)strtoul(token + 2, NULL, 16);
+	tam_keysym_t sym = tam_keysym_from_name(token, false);
+	CHECK(sym != TAM_KEYSYM_NO_SYMBOL);
+	return sym;
+}
+
+/* Replay tests/data/compose-sequences.txt: every rule and every prefix, with
+ * cancellation, repeated Compose, missing symbols and reset. */
+static void test_compose_sequences(void)
+{
+	static const char *const names[] = {
+		"idle", "pending", "completed", "cancelled"
+	};
+	FILE *f = fopen("tests/data/compose-sequences.txt", "r");
+	CHECK(f != NULL);
+	if (f == NULL)
+		return;
+	char line[512];
+	int lines = 0;
+	while (fgets(line, sizeof(line), f) != NULL) {
+		line[strcspn(line, "\n")] = '\0';
+		if (line[0] == '#' || line[0] == '\0')
+			continue;
+		char *want = strstr(line, " : ");
+		CHECK(want != NULL);
+		if (want == NULL)
+			continue;
+		*want = '\0';
+		want += 3;
+		lines++;
+
+		struct tam_compose c;
+		char got[512];
+		size_t len = 0;
+		got[0] = '\0';
+		tam_compose_init(&c);
+		CHECK(!tam_compose_active(&c));
+		for (char *t = strtok(line, " "); t != NULL; t = strtok(NULL, " ")) {
+			const char *sep = len > 0 ? " " : "";
+			if (strcmp(t, "reset") == 0) {
+				tam_compose_reset(&c);
+				CHECK(!tam_compose_active(&c));
+				len += (size_t)snprintf(got + len, sizeof(got) - len,
+					"%sreset", sep);
+				continue;
+			}
+			uint32_t cp = 0xffffffffu;
+			enum tam_compose_status st =
+				tam_compose_feed(&c, sequence_symbol(t), &cp);
+			CHECK(tam_compose_active(&c) == (st == TAM_COMPOSE_PENDING));
+			CHECK((cp != 0) == (st == TAM_COMPOSE_COMPLETED));
+			len += (size_t)snprintf(got + len, sizeof(got) - len,
+				"%s%s", sep, names[st]);
+			if (st == TAM_COMPOSE_COMPLETED)
+				len += (size_t)snprintf(got + len,
+					sizeof(got) - len, "=U+%04X", cp);
+		}
+		if (strcmp(got, want) != 0) {
+			fprintf(stderr, "FAIL sequence %d: want %s, got %s\n",
+				lines, want, got);
+			failed++;
+		}
+	}
+	CHECK(ferror(f) == 0);
+	CHECK(lines > 400);
+	fclose(f);
+}
+
+static void test_compose_contexts(void)
+{
+	struct tam_compose a, b;
+	uint32_t cp = 0;
+	tam_compose_init(&a);
+	tam_compose_init(&b);
+
+	/* Two contexts interleave without sharing a pending accent. */
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_dead_acute, &cp) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_feed(&b, 'e', &cp) == TAM_COMPOSE_IDLE);
+	CHECK(tam_compose_feed(&b, TAM_KEYSYM_Multi_key, &cp) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_feed(&b, '"', &cp) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_feed(&a, 'e', &cp) == TAM_COMPOSE_COMPLETED && cp == 0xe9u);
+	CHECK(tam_compose_active(&b));
+	CHECK(tam_compose_feed(&b, 'u', &cp) == TAM_COMPOSE_COMPLETED && cp == 0xfcu);
+
+	/* An apostrophe is not a dead acute, nor is the character whose code
+	 * equals that keysym. */
+	CHECK(tam_compose_feed(&a, '\'', &cp) == TAM_COMPOSE_IDLE);
+	CHECK(tam_compose_feed(&a, 0x0100fe51u, &cp) == TAM_COMPOSE_IDLE);
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_Multi_key, &cp) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_dead_acute, &cp) == TAM_COMPOSE_CANCELLED);
+
+	/* Keys without a character are idle alone and cancel a sequence. */
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_Left, &cp) == TAM_COMPOSE_IDLE);
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_dead_tilde, NULL) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_Return, NULL) == TAM_COMPOSE_CANCELLED);
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_dead_tilde, NULL) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_feed(&a, TAM_KEYSYM_Left, NULL) == TAM_COMPOSE_CANCELLED);
+	CHECK(tam_compose_feed(&a, 'n', &cp) == TAM_COMPOSE_IDLE && cp == 0);
+}
+
 int main(void)
 {
 	test_keysym_roundtrip();
 	test_builtin_layouts();
 	test_state_machine();
 	test_xkb_v1_export();
+	test_compose_sequences();
+	test_compose_contexts();
 	if (failed != 0) {
 		fprintf(stderr, "test_keymap: %d failures\n", failed);
 		return 1;

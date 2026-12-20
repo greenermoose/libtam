@@ -286,6 +286,37 @@ tam_keysym_t tam_keymap_state_key_sym(const struct tam_keymap_state *st,
 enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
 	char *buf, size_t cap, size_t *out_len, struct tam_keymap_error *err);
 
+/* --- Compose and dead-key sequences --- */
+
+#define TAM_COMPOSE_MAX 4u /* symbols in the longest sequence */
+
+enum tam_compose_status {
+	TAM_COMPOSE_IDLE = 0,  /* no sequence; the key keeps its usual meaning */
+	TAM_COMPOSE_PENDING,   /* the sequence needs another key */
+	TAM_COMPOSE_COMPLETED, /* *out_cp holds the composed character */
+	TAM_COMPOSE_CANCELLED  /* no rule matches; the sequence is dropped */
+};
+
+/* One input context's pending sequence. The rules are shared and constant.
+ * Give every independent input (entry, terminal, seat) its own. */
+struct tam_compose {
+	uint32_t seq[TAM_COMPOSE_MAX];
+	uint8_t len;
+};
+
+void tam_compose_init(struct tam_compose *c);
+void tam_compose_reset(struct tam_compose *c);
+bool tam_compose_active(const struct tam_compose *c);
+
+/* Feed the keysym of one key press. Multi_key or a dead key starts a
+ * sequence, and Multi_key starts over inside one. TAM_KEYSYM_NO_SYMBOL changes
+ * nothing. Any other keysym that no rule accepts, with or without a
+ * character, cancels a pending sequence: do not feed modifiers. `out_cp` may
+ * be NULL; it is 0 unless the sequence completed. The caller decides whether
+ * to use or drop the key that cancelled. */
+enum tam_compose_status tam_compose_feed(struct tam_compose *c,
+	tam_keysym_t sym, uint32_t *out_cp);
+
 #ifdef __cplusplus
 }
 #endif

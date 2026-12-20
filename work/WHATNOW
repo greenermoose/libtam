@@ -3,13 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-19, with W55
+Updated: 2026-12-19, with W56
 
 
 STATE
 
-  W55 on dev. Propose libtam-keymap as the common Compose rule owner. See
-  arch/keyboard-input.md.
+  0.31.0 on dev (W56): tam_compose_* in libtam-keymap.a matches Compose
+  and dead-key sequences from one table. See arch/keyboard-input.md.
+  Programs that link tam-atom now need libtam-keymap.a too.
 
   W53 on dev: adopted the tam-idol 1.8.1 standard. Copied
   tools/make-timer.lua from tam-idol and wired Makefile to the 1.8.0

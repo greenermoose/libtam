@@ -1,0 +1,496 @@
+# Symbols fed one at a time, then the status after each.
+# Recorded from the tam-atom 0.5.3 and tam-last 0.3.14 matchers, which agreed.
+# every rule, then an ordinary key
+dead_acute U+0020 U+0078 : pending completed=U+0027 idle
+dead_acute dead_acute U+0078 : pending completed=U+00B4 idle
+dead_acute U+0061 U+0078 : pending completed=U+00E1 idle
+dead_acute U+0041 U+0078 : pending completed=U+00C1 idle
+dead_acute U+0065 U+0078 : pending completed=U+00E9 idle
+dead_acute U+0045 U+0078 : pending completed=U+00C9 idle
+dead_acute U+0069 U+0078 : pending completed=U+00ED idle
+dead_acute U+0049 U+0078 : pending completed=U+00CD idle
+dead_acute U+006F U+0078 : pending completed=U+00F3 idle
+dead_acute U+004F U+0078 : pending completed=U+00D3 idle
+dead_acute U+0075 U+0078 : pending completed=U+00FA idle
+dead_acute U+0055 U+0078 : pending completed=U+00DA idle
+dead_acute U+0079 U+0078 : pending completed=U+00FD idle
+dead_acute U+0059 U+0078 : pending completed=U+00DD idle
+dead_acute U+0063 U+0078 : pending completed=U+00E7 idle
+dead_acute U+0043 U+0078 : pending completed=U+00C7 idle
+dead_acute U+006E U+0078 : pending completed=U+0144 idle
+dead_acute U+004E U+0078 : pending completed=U+0143 idle
+dead_acute U+0073 U+0078 : pending completed=U+015B idle
+dead_acute U+0053 U+0078 : pending completed=U+015A idle
+dead_acute U+007A U+0078 : pending completed=U+017A idle
+dead_acute U+005A U+0078 : pending completed=U+0179 idle
+dead_grave U+0020 U+0078 : pending completed=U+0060 idle
+dead_grave dead_grave U+0078 : pending completed=U+0060 idle
+dead_grave U+0061 U+0078 : pending completed=U+00E0 idle
+dead_grave U+0041 U+0078 : pending completed=U+00C0 idle
+dead_grave U+0065 U+0078 : pending completed=U+00E8 idle
+dead_grave U+0045 U+0078 : pending completed=U+00C8 idle
+dead_grave U+0069 U+0078 : pending completed=U+00EC idle
+dead_grave U+0049 U+0078 : pending completed=U+00CC idle
+dead_grave U+006F U+0078 : pending completed=U+00F2 idle
+dead_grave U+004F U+0078 : pending completed=U+00D2 idle
+dead_grave U+0075 U+0078 : pending completed=U+00F9 idle
+dead_grave U+0055 U+0078 : pending completed=U+00D9 idle
+dead_circumflex U+0020 U+0078 : pending completed=U+005E idle
+dead_circumflex dead_circumflex U+0078 : pending completed=U+005E idle
+dead_circumflex U+0061 U+0078 : pending completed=U+00E2 idle
+dead_circumflex U+0041 U+0078 : pending completed=U+00C2 idle
+dead_circumflex U+0065 U+0078 : pending completed=U+00EA idle
+dead_circumflex U+0045 U+0078 : pending completed=U+00CA idle
+dead_circumflex U+0069 U+0078 : pending completed=U+00EE idle
+dead_circumflex U+0049 U+0078 : pending completed=U+00CE idle
+dead_circumflex U+006F U+0078 : pending completed=U+00F4 idle
+dead_circumflex U+004F U+0078 : pending completed=U+00D4 idle
+dead_circumflex U+0075 U+0078 : pending completed=U+00FB idle
+dead_circumflex U+0055 U+0078 : pending completed=U+00DB idle
+dead_circumflex U+0063 U+0078 : pending completed=U+0109 idle
+dead_circumflex U+0043 U+0078 : pending completed=U+0108 idle
+dead_tilde U+0020 U+0078 : pending completed=U+007E idle
+dead_tilde dead_tilde U+0078 : pending completed=U+007E idle
+dead_tilde U+0061 U+0078 : pending completed=U+00E3 idle
+dead_tilde U+0041 U+0078 : pending completed=U+00C3 idle
+dead_tilde U+006E U+0078 : pending completed=U+00F1 idle
+dead_tilde U+004E U+0078 : pending completed=U+00D1 idle
+dead_tilde U+006F U+0078 : pending completed=U+00F5 idle
+dead_tilde U+004F U+0078 : pending completed=U+00D5 idle
+dead_diaeresis U+0020 U+0078 : pending completed=U+0022 idle
+dead_diaeresis dead_diaeresis U+0078 : pending completed=U+00A8 idle
+dead_diaeresis U+0061 U+0078 : pending completed=U+00E4 idle
+dead_diaeresis U+0041 U+0078 : pending completed=U+00C4 idle
+dead_diaeresis U+0065 U+0078 : pending completed=U+00EB idle
+dead_diaeresis U+0045 U+0078 : pending completed=U+00CB idle
+dead_diaeresis U+0069 U+0078 : pending completed=U+00EF idle
+dead_diaeresis U+0049 U+0078 : pending completed=U+00CF idle
+dead_diaeresis U+006F U+0078 : pending completed=U+00F6 idle
+dead_diaeresis U+004F U+0078 : pending completed=U+00D6 idle
+dead_diaeresis U+0075 U+0078 : pending completed=U+00FC idle
+dead_diaeresis U+0055 U+0078 : pending completed=U+00DC idle
+dead_diaeresis U+0079 U+0078 : pending completed=U+00FF idle
+dead_diaeresis U+0059 U+0078 : pending completed=U+0178 idle
+dead_cedilla U+0020 U+0078 : pending completed=U+00B8 idle
+dead_cedilla dead_cedilla U+0078 : pending completed=U+00B8 idle
+dead_cedilla U+0063 U+0078 : pending completed=U+00E7 idle
+dead_cedilla U+0043 U+0078 : pending completed=U+00C7 idle
+dead_cedilla U+0073 U+0078 : pending completed=U+015F idle
+dead_cedilla U+0053 U+0078 : pending completed=U+015E idle
+dead_abovering U+0020 U+0078 : pending completed=U+00B0 idle
+dead_abovering dead_abovering U+0078 : pending completed=U+00B0 idle
+dead_abovering U+0061 U+0078 : pending completed=U+00E5 idle
+dead_abovering U+0041 U+0078 : pending completed=U+00C5 idle
+dead_abovering U+0075 U+0078 : pending completed=U+016F idle
+dead_abovering U+0055 U+0078 : pending completed=U+016E idle
+Multi_key U+0027 U+0061 U+0078 : pending pending completed=U+00E1 idle
+Multi_key U+0027 U+0041 U+0078 : pending pending completed=U+00C1 idle
+Multi_key U+0027 U+0065 U+0078 : pending pending completed=U+00E9 idle
+Multi_key U+0027 U+0045 U+0078 : pending pending completed=U+00C9 idle
+Multi_key U+0027 U+0069 U+0078 : pending pending completed=U+00ED idle
+Multi_key U+0027 U+0049 U+0078 : pending pending completed=U+00CD idle
+Multi_key U+0027 U+006F U+0078 : pending pending completed=U+00F3 idle
+Multi_key U+0027 U+004F U+0078 : pending pending completed=U+00D3 idle
+Multi_key U+0027 U+0075 U+0078 : pending pending completed=U+00FA idle
+Multi_key U+0027 U+0055 U+0078 : pending pending completed=U+00DA idle
+Multi_key U+0027 U+0079 U+0078 : pending pending completed=U+00FD idle
+Multi_key U+0027 U+0059 U+0078 : pending pending completed=U+00DD idle
+Multi_key U+0061 U+0027 U+0078 : pending pending completed=U+00E1 idle
+Multi_key U+0041 U+0027 U+0078 : pending pending completed=U+00C1 idle
+Multi_key U+0065 U+0027 U+0078 : pending pending completed=U+00E9 idle
+Multi_key U+0045 U+0027 U+0078 : pending pending completed=U+00C9 idle
+Multi_key U+0069 U+0027 U+0078 : pending pending completed=U+00ED idle
+Multi_key U+0049 U+0027 U+0078 : pending pending completed=U+00CD idle
+Multi_key U+006F U+0027 U+0078 : pending pending completed=U+00F3 idle
+Multi_key U+004F U+0027 U+0078 : pending pending completed=U+00D3 idle
+Multi_key U+0075 U+0027 U+0078 : pending pending completed=U+00FA idle
+Multi_key U+0055 U+0027 U+0078 : pending pending completed=U+00DA idle
+Multi_key U+0060 U+0061 U+0078 : pending pending completed=U+00E0 idle
+Multi_key U+0060 U+0041 U+0078 : pending pending completed=U+00C0 idle
+Multi_key U+0060 U+0065 U+0078 : pending pending completed=U+00E8 idle
+Multi_key U+0060 U+0045 U+0078 : pending pending completed=U+00C8 idle
+Multi_key U+0060 U+0069 U+0078 : pending pending completed=U+00EC idle
+Multi_key U+0060 U+0049 U+0078 : pending pending completed=U+00CC idle
+Multi_key U+0060 U+006F U+0078 : pending pending completed=U+00F2 idle
+Multi_key U+0060 U+004F U+0078 : pending pending completed=U+00D2 idle
+Multi_key U+0060 U+0075 U+0078 : pending pending completed=U+00F9 idle
+Multi_key U+0060 U+0055 U+0078 : pending pending completed=U+00D9 idle
+Multi_key U+005E U+0061 U+0078 : pending pending completed=U+00E2 idle
+Multi_key U+005E U+0041 U+0078 : pending pending completed=U+00C2 idle
+Multi_key U+005E U+0065 U+0078 : pending pending completed=U+00EA idle
+Multi_key U+005E U+0045 U+0078 : pending pending completed=U+00CA idle
+Multi_key U+005E U+0069 U+0078 : pending pending completed=U+00EE idle
+Multi_key U+005E U+0049 U+0078 : pending pending completed=U+00CE idle
+Multi_key U+005E U+006F U+0078 : pending pending completed=U+00F4 idle
+Multi_key U+005E U+004F U+0078 : pending pending completed=U+00D4 idle
+Multi_key U+005E U+0075 U+0078 : pending pending completed=U+00FB idle
+Multi_key U+005E U+0055 U+0078 : pending pending completed=U+00DB idle
+Multi_key U+007E U+0061 U+0078 : pending pending completed=U+00E3 idle
+Multi_key U+007E U+0041 U+0078 : pending pending completed=U+00C3 idle
+Multi_key U+007E U+006E U+0078 : pending pending completed=U+00F1 idle
+Multi_key U+007E U+004E U+0078 : pending pending completed=U+00D1 idle
+Multi_key U+007E U+006F U+0078 : pending pending completed=U+00F5 idle
+Multi_key U+007E U+004F U+0078 : pending pending completed=U+00D5 idle
+Multi_key U+006E U+007E U+0078 : pending pending completed=U+00F1 idle
+Multi_key U+004E U+007E U+0078 : pending pending completed=U+00D1 idle
+Multi_key U+0022 U+0061 U+0078 : pending pending completed=U+00E4 idle
+Multi_key U+0022 U+0041 U+0078 : pending pending completed=U+00C4 idle
+Multi_key U+0022 U+0065 U+0078 : pending pending completed=U+00EB idle
+Multi_key U+0022 U+0045 U+0078 : pending pending completed=U+00CB idle
+Multi_key U+0022 U+0069 U+0078 : pending pending completed=U+00EF idle
+Multi_key U+0022 U+0049 U+0078 : pending pending completed=U+00CF idle
+Multi_key U+0022 U+006F U+0078 : pending pending completed=U+00F6 idle
+Multi_key U+0022 U+004F U+0078 : pending pending completed=U+00D6 idle
+Multi_key U+0022 U+0075 U+0078 : pending pending completed=U+00FC idle
+Multi_key U+0022 U+0055 U+0078 : pending pending completed=U+00DC idle
+Multi_key U+0022 U+0079 U+0078 : pending pending completed=U+00FF idle
+Multi_key U+0022 U+0059 U+0078 : pending pending completed=U+0178 idle
+Multi_key U+002C U+0063 U+0078 : pending pending completed=U+00E7 idle
+Multi_key U+002C U+0043 U+0078 : pending pending completed=U+00C7 idle
+Multi_key U+0063 U+002C U+0078 : pending pending completed=U+00E7 idle
+Multi_key U+0043 U+002C U+0078 : pending pending completed=U+00C7 idle
+Multi_key U+006F U+0061 U+0078 : pending pending completed=U+00E5 idle
+Multi_key U+006F U+0041 U+0078 : pending pending completed=U+00C5 idle
+Multi_key U+002F U+006F U+0078 : pending pending completed=U+00F8 idle
+Multi_key U+002F U+004F U+0078 : pending pending completed=U+00D8 idle
+Multi_key U+0061 U+0065 U+0078 : pending pending completed=U+00E6 idle
+Multi_key U+0041 U+0045 U+0078 : pending pending completed=U+00C6 idle
+Multi_key U+006F U+0065 U+0078 : pending pending completed=U+0153 idle
+Multi_key U+004F U+0045 U+0078 : pending pending completed=U+0152 idle
+Multi_key U+0073 U+0073 U+0078 : pending pending completed=U+00DF idle
+Multi_key U+002D U+002D U+002D U+0078 : pending pending pending completed=U+2014 idle
+Multi_key U+002D U+002D U+002E U+0078 : pending pending pending completed=U+2013 idle
+Multi_key U+002E U+002E U+0078 : pending pending completed=U+2026 idle
+Multi_key U+003C U+003C U+0078 : pending pending completed=U+00AB idle
+Multi_key U+003E U+003E U+0078 : pending pending completed=U+00BB idle
+Multi_key U+0021 U+0021 U+0078 : pending pending completed=U+00A1 idle
+Multi_key U+003F U+003F U+0078 : pending pending completed=U+00BF idle
+Multi_key U+006F U+006F U+0078 : pending pending completed=U+00B0 idle
+Multi_key U+002B U+002D U+0078 : pending pending completed=U+00B1 idle
+Multi_key U+0078 U+0078 U+0078 : pending pending completed=U+00D7 idle
+Multi_key U+003A U+002D U+0078 : pending pending completed=U+00F7 idle
+Multi_key U+0073 U+006F U+0078 : pending pending completed=U+00A7 idle
+Multi_key U+0070 U+0021 U+0078 : pending pending completed=U+00B6 idle
+Multi_key U+0063 U+003D U+0078 : pending pending completed=U+20AC idle
+Multi_key U+0065 U+003D U+0078 : pending pending completed=U+20AC idle
+Multi_key U+004C U+002D U+0078 : pending pending completed=U+00A3 idle
+Multi_key U+0059 U+003D U+0078 : pending pending completed=U+00A5 idle
+Multi_key U+0063 U+002F U+0078 : pending pending completed=U+00A2 idle
+Multi_key U+003C U+002D U+0078 : pending pending completed=U+2190 idle
+Multi_key U+002D U+003E U+0078 : pending pending completed=U+2192 idle
+Multi_key U+003D U+003E U+0078 : pending pending completed=U+21D2 idle
+Multi_key U+005E U+007C U+0078 : pending pending completed=U+2191 idle
+Multi_key U+0076 U+007C U+0078 : pending pending completed=U+2193 idle
+Multi_key U+0031 U+0032 U+0078 : pending pending completed=U+00BD idle
+Multi_key U+0031 U+0034 U+0078 : pending pending completed=U+00BC idle
+Multi_key U+0033 U+0034 U+0078 : pending pending completed=U+00BE idle
+Multi_key U+0028 U+0063 U+0029 U+0078 : pending pending pending completed=U+00A9 idle
+Multi_key U+0028 U+0072 U+0029 U+0078 : pending pending pending completed=U+00AE idle
+Multi_key U+0074 U+006D U+0078 : pending pending completed=U+2122 idle
+# every prefix, then a key no rule accepts, then an ordinary key
+dead_acute U+2603 U+0078 : pending cancelled idle
+dead_grave U+2603 U+0078 : pending cancelled idle
+dead_circumflex U+2603 U+0078 : pending cancelled idle
+dead_tilde U+2603 U+0078 : pending cancelled idle
+dead_diaeresis U+2603 U+0078 : pending cancelled idle
+dead_cedilla U+2603 U+0078 : pending cancelled idle
+dead_abovering U+2603 U+0078 : pending cancelled idle
+Multi_key U+2603 U+0078 : pending cancelled idle
+Multi_key U+0027 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0061 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0041 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0065 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0045 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0069 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0049 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+006F U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+004F U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0075 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0055 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0060 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+005E U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+007E U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+006E U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+004E U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0022 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+002C U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0063 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0043 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+002F U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0073 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+002D U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+002D U+002D U+2603 U+0078 : pending pending pending cancelled idle
+Multi_key U+002E U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+003C U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+003E U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0021 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+003F U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+002B U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0078 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+003A U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0070 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+004C U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0059 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+003D U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0076 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0031 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0033 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0028 U+2603 U+0078 : pending pending cancelled idle
+Multi_key U+0028 U+0063 U+2603 U+0078 : pending pending pending cancelled idle
+Multi_key U+0028 U+0072 U+2603 U+0078 : pending pending pending cancelled idle
+Multi_key U+0074 U+2603 U+0078 : pending pending cancelled idle
+# every prefix, then Compose again, apostrophe, e
+dead_acute Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+dead_grave Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+dead_circumflex Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+dead_tilde Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+dead_diaeresis Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+dead_cedilla Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+dead_abovering Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+Multi_key Multi_key U+0027 U+0065 : pending pending pending completed=U+00E9
+Multi_key U+0027 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0061 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0041 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0065 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0045 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0069 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0049 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+006F Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+004F Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0075 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0055 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0060 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+005E Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+007E Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+006E Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+004E Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0022 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+002C Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0063 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0043 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+002F Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0073 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+002D Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+002D U+002D Multi_key U+0027 U+0065 : pending pending pending pending pending completed=U+00E9
+Multi_key U+002E Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+003C Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+003E Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0021 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+003F Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+002B Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0078 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+003A Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0070 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+004C Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0059 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+003D Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0076 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0031 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0033 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0028 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+Multi_key U+0028 U+0063 Multi_key U+0027 U+0065 : pending pending pending pending pending completed=U+00E9
+Multi_key U+0028 U+0072 Multi_key U+0027 U+0065 : pending pending pending pending pending completed=U+00E9
+Multi_key U+0074 Multi_key U+0027 U+0065 : pending pending pending pending completed=U+00E9
+# every prefix, then no symbol, then an invalid key
+dead_acute NoSymbol U+2603 : pending pending cancelled
+dead_grave NoSymbol U+2603 : pending pending cancelled
+dead_circumflex NoSymbol U+2603 : pending pending cancelled
+dead_tilde NoSymbol U+2603 : pending pending cancelled
+dead_diaeresis NoSymbol U+2603 : pending pending cancelled
+dead_cedilla NoSymbol U+2603 : pending pending cancelled
+dead_abovering NoSymbol U+2603 : pending pending cancelled
+Multi_key NoSymbol U+2603 : pending pending cancelled
+Multi_key U+0027 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0061 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0041 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0065 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0045 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0069 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0049 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+006F NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+004F NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0075 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0055 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0060 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+005E NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+007E NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+006E NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+004E NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0022 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+002C NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0063 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0043 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+002F NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0073 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+002D NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+002D U+002D NoSymbol U+2603 : pending pending pending pending cancelled
+Multi_key U+002E NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+003C NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+003E NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0021 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+003F NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+002B NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0078 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+003A NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0070 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+004C NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0059 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+003D NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0076 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0031 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0033 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0028 NoSymbol U+2603 : pending pending pending cancelled
+Multi_key U+0028 U+0063 NoSymbol U+2603 : pending pending pending pending cancelled
+Multi_key U+0028 U+0072 NoSymbol U+2603 : pending pending pending pending cancelled
+Multi_key U+0074 NoSymbol U+2603 : pending pending pending cancelled
+# every prefix, then reset, then e
+dead_acute reset U+0065 : pending reset idle
+dead_grave reset U+0065 : pending reset idle
+dead_circumflex reset U+0065 : pending reset idle
+dead_tilde reset U+0065 : pending reset idle
+dead_diaeresis reset U+0065 : pending reset idle
+dead_cedilla reset U+0065 : pending reset idle
+dead_abovering reset U+0065 : pending reset idle
+Multi_key reset U+0065 : pending reset idle
+Multi_key U+0027 reset U+0065 : pending pending reset idle
+Multi_key U+0061 reset U+0065 : pending pending reset idle
+Multi_key U+0041 reset U+0065 : pending pending reset idle
+Multi_key U+0065 reset U+0065 : pending pending reset idle
+Multi_key U+0045 reset U+0065 : pending pending reset idle
+Multi_key U+0069 reset U+0065 : pending pending reset idle
+Multi_key U+0049 reset U+0065 : pending pending reset idle
+Multi_key U+006F reset U+0065 : pending pending reset idle
+Multi_key U+004F reset U+0065 : pending pending reset idle
+Multi_key U+0075 reset U+0065 : pending pending reset idle
+Multi_key U+0055 reset U+0065 : pending pending reset idle
+Multi_key U+0060 reset U+0065 : pending pending reset idle
+Multi_key U+005E reset U+0065 : pending pending reset idle
+Multi_key U+007E reset U+0065 : pending pending reset idle
+Multi_key U+006E reset U+0065 : pending pending reset idle
+Multi_key U+004E reset U+0065 : pending pending reset idle
+Multi_key U+0022 reset U+0065 : pending pending reset idle
+Multi_key U+002C reset U+0065 : pending pending reset idle
+Multi_key U+0063 reset U+0065 : pending pending reset idle
+Multi_key U+0043 reset U+0065 : pending pending reset idle
+Multi_key U+002F reset U+0065 : pending pending reset idle
+Multi_key U+0073 reset U+0065 : pending pending reset idle
+Multi_key U+002D reset U+0065 : pending pending reset idle
+Multi_key U+002D U+002D reset U+0065 : pending pending pending reset idle
+Multi_key U+002E reset U+0065 : pending pending reset idle
+Multi_key U+003C reset U+0065 : pending pending reset idle
+Multi_key U+003E reset U+0065 : pending pending reset idle
+Multi_key U+0021 reset U+0065 : pending pending reset idle
+Multi_key U+003F reset U+0065 : pending pending reset idle
+Multi_key U+002B reset U+0065 : pending pending reset idle
+Multi_key U+0078 reset U+0065 : pending pending reset idle
+Multi_key U+003A reset U+0065 : pending pending reset idle
+Multi_key U+0070 reset U+0065 : pending pending reset idle
+Multi_key U+004C reset U+0065 : pending pending reset idle
+Multi_key U+0059 reset U+0065 : pending pending reset idle
+Multi_key U+003D reset U+0065 : pending pending reset idle
+Multi_key U+0076 reset U+0065 : pending pending reset idle
+Multi_key U+0031 reset U+0065 : pending pending reset idle
+Multi_key U+0033 reset U+0065 : pending pending reset idle
+Multi_key U+0028 reset U+0065 : pending pending reset idle
+Multi_key U+0028 U+0063 reset U+0065 : pending pending pending reset idle
+Multi_key U+0028 U+0072 reset U+0065 : pending pending pending reset idle
+Multi_key U+0074 reset U+0065 : pending pending reset idle
+# ordinary characters while idle
+NoSymbol : idle
+U+0020 : idle
+U+0021 : idle
+U+0022 : idle
+U+0023 : idle
+U+0024 : idle
+U+0025 : idle
+U+0026 : idle
+U+0027 : idle
+U+0028 : idle
+U+0029 : idle
+U+002A : idle
+U+002B : idle
+U+002C : idle
+U+002D : idle
+U+002E : idle
+U+002F : idle
+U+0030 : idle
+U+0031 : idle
+U+0032 : idle
+U+0033 : idle
+U+0034 : idle
+U+0035 : idle
+U+0036 : idle
+U+0037 : idle
+U+0038 : idle
+U+0039 : idle
+U+003A : idle
+U+003B : idle
+U+003C : idle
+U+003D : idle
+U+003E : idle
+U+003F : idle
+U+0040 : idle
+U+0041 : idle
+U+0042 : idle
+U+0043 : idle
+U+0044 : idle
+U+0045 : idle
+U+0046 : idle
+U+0047 : idle
+U+0048 : idle
+U+0049 : idle
+U+004A : idle
+U+004B : idle
+U+004C : idle
+U+004D : idle
+U+004E : idle
+U+004F : idle
+U+0050 : idle
+U+0051 : idle
+U+0052 : idle
+U+0053 : idle
+U+0054 : idle
+U+0055 : idle
+U+0056 : idle
+U+0057 : idle
+U+0058 : idle
+U+0059 : idle
+U+005A : idle
+U+005B : idle
+U+005C : idle
+U+005D : idle
+U+005E : idle
+U+005F : idle
+U+0060 : idle
+U+0061 : idle
+U+0062 : idle
+U+0063 : idle
+U+0064 : idle
+U+0065 : idle
+U+0066 : idle
+U+0067 : idle
+U+0068 : idle
+U+0069 : idle
+U+006A : idle
+U+006B : idle
+U+006C : idle
+U+006D : idle
+U+006E : idle
+U+006F : idle
+U+0070 : idle
+U+0071 : idle
+U+0072 : idle
+U+0073 : idle
+U+0074 : idle
+U+0075 : idle
+U+0076 : idle
+U+0077 : idle
+U+0078 : idle
+U+0079 : idle
+U+007A : idle
+U+007B : idle
+U+007C : idle
+U+007D : idle
+U+007E : idle
+U+00B4 : idle
+U+00E9 : idle

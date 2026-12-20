@@ -1,0 +1,32 @@
+W56 COMPOSE AND DEAD-KEY MATCHER (0.31.0)
+
+Date: 2026-12-19
+AI harness: Claude Code 2.1.353
+AI model: claude-opus-5-5
+Continues: W55
+
+GUIDANCE
+
+  Fred: "Do plan P37 of the tamlinux repo."
+  Fred: "For invalid keys, keep each caller's behavior during the move,
+  then decide separately."
+
+DONE
+
+  - Recorded the tam-atom and tam-last matchers on every rule, prefix,
+    invalid key, repeated Compose and reset. They agreed on every line.
+    The record is tests/data/compose-sequences.txt.
+  - Added layouts/compose, tools/gen-compose.lua, tam_compose_* in
+    libtam-keymap.a and tam_compose(3). make test-keymap replays the
+    record under the sanitizers and tests the table compiler.
+  - A one-time run of 9,027 more sequences (every prefix with every
+    symbol in the table) matched the old matchers too.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  Move tam-atom, tam-input and tam-last to this matcher, then delete
+  their copies. Whether an invalid key is typed or dropped is open.

@@ -21,6 +21,8 @@ DONE
     record under the sanitizers and tests the table compiler.
   - A one-time run of 9,027 more sequences (every prefix with every
     symbol in the table) matched the old matchers too.
+  - 0.31.1: make install also installs libtam-keymap, because tam-atom
+    and tam-last now link it.
 
 FAILED
 

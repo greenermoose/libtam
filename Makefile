@@ -736,7 +736,7 @@ install:
 	+@$(RUN_SESSION) "libtam: install" $(MAKE) --no-print-directory _install
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, man, lua" $(MAKE) --no-print-directory install-core install-portal install-dbus install-render install-man install-lua
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, man, lua" $(MAKE) --no-print-directory install-core install-portal install-dbus install-render install-keymap install-man install-lua
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam

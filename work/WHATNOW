@@ -8,7 +8,7 @@ Updated: 2026-12-19, with W56
 
 STATE
 
-  0.31.0 on dev (W56): tam_compose_* in libtam-keymap.a matches Compose
+  0.31.1 on dev (W56): tam_compose_* in libtam-keymap.a matches Compose
   and dead-key sequences from one table. See arch/keyboard-input.md.
   Programs that link tam-atom now need libtam-keymap.a too.
 

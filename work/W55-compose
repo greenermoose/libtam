@@ -1,0 +1,25 @@
+W55 PROPOSE LIBTAM-KEYMAP AS THE COMMON COMPOSE RULE OWNER
+
+Date: 2026-12-19
+AI harness: codex 0.179.0
+AI model: gpt-6.3-astra
+
+GUIDANCE
+
+  Fred: "Write up your thoughts and save them in an appropriate place in
+  each affected repo."
+  Fred: "Where would the best place be to centralize the rules?"
+
+DONE
+
+  Compared the identical terminal and Ta tables and documented a pure
+  matcher with state owned by each caller.
+  Recorded keyboard ownership in arch/keyboard-input.md.
+
+FAILED
+
+  No runtime changes. Shared matcher migration remains a proposal.
+
+HANDOFF
+
+  Check every sequence and prefix for parity before moving code.

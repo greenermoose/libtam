@@ -3,10 +3,12 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-19, with W56
+Updated: 2026-12-20, with W57
 
 
 STATE
+
+  0.31.2 on dev (W57): Compose rules for 38 Latin alphabets.
 
   0.31.1 on dev (W56): tam_compose_* in libtam-keymap.a matches Compose
   and dead-key sequences from one table. See arch/keyboard-input.md.

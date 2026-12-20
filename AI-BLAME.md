@@ -100,3 +100,6 @@ core `wayland.xml` `tam_wire_interface` tables (`0.28.0`).
 2026-12-19: Claude Code `2.1.353` (Claude Opus 5.5) added the shared Compose
 and dead-key matcher and its table compiler (`0.31.0`).
 [Record](work/W56-compose-matcher).
+
+2026-12-20: Claude Code `2.1.353` (Claude Opus 5.5) added Compose rules for
+38 Latin alphabets (`0.31.2`). [Record](work/W57-latin-compose).

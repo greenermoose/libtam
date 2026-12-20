@@ -218,3 +218,339 @@ compose 3 4   -> ¾
 compose ( c ) -> ©
 compose ( r ) -> ®
 compose t m   -> ™
+
+# --- Compose: Latin alphabets ---
+# The mark comes first, as in the X11 Compose file, so a sequence can start
+# after Caps Lock in tam-pane. The slash and ampersand letters marked below
+# and ( for a breve are ours; X11 has no punctuation-first rule for them.
+
+# acute
+compose ' c -> ć
+compose ' C -> Ć
+compose ' l -> ĺ
+compose ' L -> Ĺ
+compose ' n -> ń
+compose ' N -> Ń
+compose ' r -> ŕ
+compose ' R -> Ŕ
+compose ' s -> ś
+compose ' S -> Ś
+compose ' w -> ẃ
+compose ' W -> Ẃ
+compose ' z -> ź
+compose ' Z -> Ź
+
+# grave
+compose ` n -> ǹ
+compose ` N -> Ǹ
+compose ` w -> ẁ
+compose ` W -> Ẁ
+compose ` y -> ỳ
+compose ` Y -> Ỳ
+
+# circumflex
+compose ^ c -> ĉ
+compose ^ C -> Ĉ
+compose ^ g -> ĝ
+compose ^ G -> Ĝ
+compose ^ h -> ĥ
+compose ^ H -> Ĥ
+compose ^ j -> ĵ
+compose ^ J -> Ĵ
+compose ^ s -> ŝ
+compose ^ S -> Ŝ
+compose ^ w -> ŵ
+compose ^ W -> Ŵ
+compose ^ y -> ŷ
+compose ^ Y -> Ŷ
+
+# tilde
+compose ~ e -> ẽ
+compose ~ E -> Ẽ
+compose ~ i -> ĩ
+compose ~ I -> Ĩ
+compose ~ u -> ũ
+compose ~ U -> Ũ
+compose ~ y -> ỹ
+compose ~ Y -> Ỹ
+
+# diaeresis
+compose " w -> ẅ
+compose " W -> Ẅ
+
+# caron
+compose < a -> ǎ
+compose < A -> Ǎ
+compose < c -> č
+compose < C -> Č
+compose < d -> ď
+compose < D -> Ď
+compose < e -> ě
+compose < E -> Ě
+compose < g -> ǧ
+compose < G -> Ǧ
+compose < i -> ǐ
+compose < I -> Ǐ
+compose < k -> ǩ
+compose < K -> Ǩ
+compose < l -> ľ
+compose < L -> Ľ
+compose < n -> ň
+compose < N -> Ň
+compose < o -> ǒ
+compose < O -> Ǒ
+compose < r -> ř
+compose < R -> Ř
+compose < s -> š
+compose < S -> Š
+compose < t -> ť
+compose < T -> Ť
+compose < u -> ǔ
+compose < U -> Ǔ
+compose < z -> ž
+compose < Z -> Ž
+
+# breve (ours)
+compose ( a -> ă
+compose ( A -> Ă
+compose ( e -> ĕ
+compose ( E -> Ĕ
+compose ( g -> ğ
+compose ( G -> Ğ
+compose ( i -> ĭ
+compose ( I -> Ĭ
+compose ( o -> ŏ
+compose ( O -> Ŏ
+compose ( u -> ŭ
+compose ( U -> Ŭ
+
+# cedilla, and ogonek on a vowel
+compose , g -> ģ
+compose , G -> Ģ
+compose , k -> ķ
+compose , K -> Ķ
+compose , l -> ļ
+compose , L -> Ļ
+compose , n -> ņ
+compose , N -> Ņ
+compose , r -> ŗ
+compose , R -> Ŗ
+compose , s -> ş
+compose , S -> Ş
+compose , t -> ţ
+compose , T -> Ţ
+compose , a -> ą
+compose , A -> Ą
+compose , e -> ę
+compose , E -> Ę
+compose , i -> į
+compose , I -> Į
+compose , o -> ǫ
+compose , O -> Ǫ
+compose , u -> ų
+compose , U -> Ų
+
+# comma below, and ogonek on a vowel
+compose ; s -> ș
+compose ; S -> Ș
+compose ; t -> ț
+compose ; T -> Ț
+compose ; a -> ą
+compose ; A -> Ą
+compose ; e -> ę
+compose ; E -> Ę
+compose ; i -> į
+compose ; I -> Į
+compose ; o -> ǫ
+compose ; O -> Ǫ
+compose ; u -> ų
+compose ; U -> Ų
+
+# double acute
+compose = o -> ő
+compose = O -> Ő
+compose = u -> ű
+compose = U -> Ű
+compose = c -> €
+compose = e -> €
+
+# ring
+compose * a -> å
+compose * A -> Å
+compose * u -> ů
+compose * U -> Ů
+
+# macron, and the barred d
+compose - a -> ā
+compose - A -> Ā
+compose - e -> ē
+compose - E -> Ē
+compose - i -> ī
+compose - I -> Ī
+compose - o -> ō
+compose - O -> Ō
+compose - u -> ū
+compose - U -> Ū
+compose - y -> ȳ
+compose - Y -> Ȳ
+compose - d -> đ
+compose - D -> Đ
+
+# dot above, and the dotless i
+compose . c -> ċ
+compose . C -> Ċ
+compose . e -> ė
+compose . E -> Ė
+compose . g -> ġ
+compose . G -> Ġ
+compose . i -> ı
+compose . I -> İ
+compose . n -> ṅ
+compose . N -> Ṅ
+compose . z -> ż
+compose . Z -> Ż
+
+# stroke
+compose / d -> đ
+compose / D -> Đ
+compose / h -> ħ
+compose / H -> Ħ
+compose / l -> ł
+compose / L -> Ł
+compose / t -> ŧ
+compose / T -> Ŧ
+
+# letters of their own: sharp s, ae, oe, eng, thorn (ours)
+compose / s -> ß
+compose / S -> ẞ
+compose / a -> æ
+compose / A -> Æ
+compose / e -> œ
+compose / E -> Œ
+compose / n -> ŋ
+compose / N -> Ŋ
+compose / p -> þ
+compose / P -> Þ
+
+# eth and schwa (ours)
+compose & d -> ð
+compose & D -> Ð
+compose & e -> ə
+compose & E -> Ə
+
+# horn
+compose + o -> ơ
+compose + O -> Ơ
+compose + u -> ư
+compose + U -> Ư
+
+# hook above
+compose ? a -> ả
+compose ? A -> Ả
+compose ? e -> ẻ
+compose ? E -> Ẻ
+compose ? i -> ỉ
+compose ? I -> Ỉ
+compose ? o -> ỏ
+compose ? O -> Ỏ
+compose ? u -> ủ
+compose ? U -> Ủ
+compose ? y -> ỷ
+compose ? Y -> Ỷ
+
+# dot below
+compose ! a -> ạ
+compose ! A -> Ạ
+compose ! e -> ẹ
+compose ! E -> Ẹ
+compose ! i -> ị
+compose ! I -> Ị
+compose ! o -> ọ
+compose ! O -> Ọ
+compose ! s -> ṣ
+compose ! S -> Ṣ
+compose ! u -> ụ
+compose ! U -> Ụ
+compose ! y -> ỵ
+compose ! Y -> Ỵ
+
+# Vietnamese: tone, then shape, then letter
+compose ' ^ a -> ấ
+compose ' ^ A -> Ấ
+compose ' ^ e -> ế
+compose ' ^ E -> Ế
+compose ' ^ o -> ố
+compose ' ^ O -> Ố
+compose ' ( a -> ắ
+compose ' ( A -> Ắ
+compose ' + o -> ớ
+compose ' + O -> Ớ
+compose ' + u -> ứ
+compose ' + U -> Ứ
+compose ` ^ a -> ầ
+compose ` ^ A -> Ầ
+compose ` ^ e -> ề
+compose ` ^ E -> Ề
+compose ` ^ o -> ồ
+compose ` ^ O -> Ồ
+compose ` ( a -> ằ
+compose ` ( A -> Ằ
+compose ` + o -> ờ
+compose ` + O -> Ờ
+compose ` + u -> ừ
+compose ` + U -> Ừ
+compose ? ^ a -> ẩ
+compose ? ^ A -> Ẩ
+compose ? ^ e -> ể
+compose ? ^ E -> Ể
+compose ? ^ o -> ổ
+compose ? ^ O -> Ổ
+compose ? ( a -> ẳ
+compose ? ( A -> Ẳ
+compose ? + o -> ở
+compose ? + O -> Ở
+compose ? + u -> ử
+compose ? + U -> Ử
+compose ~ ^ a -> ẫ
+compose ~ ^ A -> Ẫ
+compose ~ ^ e -> ễ
+compose ~ ^ E -> Ễ
+compose ~ ^ o -> ỗ
+compose ~ ^ O -> Ỗ
+compose ~ ( a -> ẵ
+compose ~ ( A -> Ẵ
+compose ~ + o -> ỡ
+compose ~ + O -> Ỡ
+compose ~ + u -> ữ
+compose ~ + U -> Ữ
+compose ! ^ a -> ậ
+compose ! ^ A -> Ậ
+compose ! ^ e -> ệ
+compose ! ^ E -> Ệ
+compose ! ^ o -> ộ
+compose ! ^ O -> Ộ
+compose ! ( a -> ặ
+compose ! ( A -> Ặ
+compose ! + o -> ợ
+compose ! + O -> Ợ
+compose ! + u -> ự
+compose ! + U -> Ự
+
+# Pinyin u with diaeresis and a tone
+compose - " u -> ǖ
+compose - " U -> Ǖ
+compose ' " u -> ǘ
+compose ' " U -> Ǘ
+compose < " u -> ǚ
+compose < " U -> Ǚ
+compose ` " u -> ǜ
+compose ` " U -> Ǜ
+
+# Quotation marks and the Catalan middle dot
+compose " < -> “
+compose " > -> ”
+compose " , -> „
+compose ' < -> ‘
+compose ' > -> ’
+compose ' , -> ‚
+compose . - -> ·

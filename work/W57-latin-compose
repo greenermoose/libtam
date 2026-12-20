@@ -1,0 +1,25 @@
+W57 COMPOSE RULES FOR THE LATIN ALPHABETS
+
+Date: 2026-12-20
+AI harness: Claude Code 2.1.353
+AI model: claude-opus-5-5
+
+GUIDANCE
+
+  Fred wants the shared rules to serve all Latin-based alphabets,
+  including German, and suggested slash, s for sharp s.
+
+DONE
+
+  - 0.31.2: rules for 38 alphabets with the mark first. The older rules
+    are unchanged. See arch/keyboard-input.md.
+  - A test checks every letter of each alphabet. All tests pass.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  Programs pick the rules up when rebuilt. African letters such as ɓ and
+  ɛ still need a choice of keys.

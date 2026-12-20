@@ -225,6 +225,29 @@ static tam_keysym_t sequence_symbol(const char *token)
 	return sym;
 }
 
+/* Mark first, one to three keys after Compose. */
+static void test_compose_latin(void)
+{
+	static const struct { const char *keys; uint32_t cp; } rules[] = {
+		{ "/s", 0xdf }, { "/S", 0x1e9e }, { "ss", 0xdf }, { "/a", 0xe6 },
+		{ "/e", 0x153 }, { "/l", 0x142 }, { "(g", 0x11f }, { "=o", 0x151 },
+		{ ",a", 0x105 }, { ";s", 0x219 }, { ".i", 0x131 }, { "&d", 0xf0 },
+		{ "'^a", 0x1ea5 }, { "!+U", 0x1ef0 }, { "<\"u", 0x1da },
+		{ "\",", 0x201e }, { "(c)", 0xa9 }, { "---", 0x2014 },
+	};
+	for (size_t i = 0; i < sizeof(rules) / sizeof(rules[0]); i++) {
+		struct tam_compose c;
+		uint32_t cp;
+		tam_compose_init(&c);
+		enum tam_compose_status st = tam_compose_feed(&c, TAM_KEYSYM_Multi_key, &cp);
+		for (const char *k = rules[i].keys; *k != '\0'; k++) {
+			CHECK(st == TAM_COMPOSE_PENDING);
+			st = tam_compose_feed(&c, (tam_keysym_t)*k, &cp);
+		}
+		CHECK(st == TAM_COMPOSE_COMPLETED && cp == rules[i].cp);
+	}
+}
+
 /* Replay tests/data/compose-sequences.txt: every rule and every prefix, with
  * cancellation, repeated Compose, missing symbols and reset. */
 static void test_compose_sequences(void)
@@ -325,6 +348,7 @@ int main(void)
 	test_builtin_layouts();
 	test_state_machine();
 	test_xkb_v1_export();
+	test_compose_latin();
 	test_compose_sequences();
 	test_compose_contexts();
 	if (failed != 0) {

@@ -25,6 +25,29 @@ Key release, repeat, UTF-8 encoding and insertion belong to the caller.
 So does the choice to use or drop the key that cancelled a sequence.
 Terminal escape decoding stays separate, in `tam_key`.
 
+## Latin alphabets
+
+Since 0.31.2 the letters of 38 Latin alphabets can be typed with the mark
+first. tam-pane needs that order, because a letter after Caps Lock means
+regular Caps Lock. `tests/test_gen_compose.lua` lists the alphabets and
+checks every letter.
+
+    '  acute         `  grave         ^  circumflex    ~  tilde
+    "  diaeresis     <  caron         (  breve         *  ring
+    ,  cedilla       ;  comma below   =  double acute  -  macron
+    .  dot above     !  dot below     ?  hook above    +  horn
+
+A comma or semicolon under a, e, i, o or u makes an ogonek. A dot turns
+i into ı and I into İ. Vietnamese takes the tone first, then the shape:
+', ^, e makes ế.
+
+    /s ß   /a æ   /e œ   /o ø   /l ł   /d đ   /h ħ   /t ŧ   /n ŋ   /p þ
+    &d ð   &e ə
+
+These follow the X11 Compose file where it has a rule. The breve, /s,
+/a, /e, /n, /p and & are ours. Letters outside those alphabets, such as
+the Hausa ɓ and the Ewe ɛ, have no rule yet.
+
 ## Baseline
 
 `tests/data/compose-sequences.txt` was recorded from the tam-atom 0.5.3

@@ -43,4 +43,46 @@ S.test("rejects bad rules", function()
     end
 end)
 
+-- Letters beyond a-z, both cases, per alphabet.
+local ALPHABETS = {
+    Afrikaans = "áäéèêëíîïóôöúûüý", Albanian = "çë", Azerbaijani = "çəğıİöşü",
+    Catalan = "àçèéíïòóúü·", Croatian = "čćđšž", Czech = "áčďéěíňóřšťúůýž",
+    Danish = "æøå", Dutch = "áéëíïóöúü", Esperanto = "ĉĝĥĵŝŭ",
+    Estonian = "äõöüšž", Faroese = "áðíóúýæø", Finnish = "åäöšž",
+    French = "àâæçéèêëîïôœùûüÿ", German = "äöüßẞ", Guarani = "ãẽĩñõũỹ",
+    Hungarian = "áéíóöőúüű", Icelandic = "áðéíóúýþæö", Igbo = "ịṅọụ",
+    Irish = "áéíóú", Italian = "àèéìíîòóù", Kurdish = "çêîşû",
+    Latvian = "āčēģīķļņšūž", Lithuanian = "ąčęėįšųūž", Maltese = "ċġħż",
+    Norwegian = "æøåéèêóòôù", Pinyin = "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü",
+    Polish = "ąćęłńóśźż", Portuguese = "ãáàâçéêíõóôúü", Romanian = "ăâîșț",
+    Sami = "áčđŋšŧž", Slovak = "áäčďéíĺľňóôŕšťúýž", Slovenian = "čšž",
+    Spanish = "áéíñóúü¿¡", Swedish = "åäöé", Turkish = "çğıİöşü",
+    Vietnamese = "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ",
+    Welsh = "áàâäéèêëíìîïóòôöúùûüẃẁŵẅýỳŷÿ", Yoruba = "áàéèẹíìóòọṣúù",
+}
+
+S.test("types every Latin alphabet with the mark first", function()
+    -- A letter first would mean Caps Lock in tam-pane's chord composer.
+    local typed, capital = {}, {}
+    for line in io.lines("layouts/compose") do
+        local marks, letter, result = line:match("^compose (.-) ?(%S) +%-> (%S+)$")
+        if marks and marks ~= "" and not marks:match("^%w") then
+            typed[result] = true
+            if letter:match("%l") then capital[marks .. letter:upper()] = line end
+            if letter:match("%u") then capital[marks .. letter] = nil end
+        end
+    end
+    for name, letters in pairs(ALPHABETS) do
+        for _, cp in utf8.codes(letters) do
+            local letter = utf8.char(cp)
+            T.ok(typed[letter], name .. " cannot type " .. letter)
+        end
+    end
+    -- The euro, cent and micro signs have no capital.
+    for key, line in pairs(capital) do
+        T.ok(line:match("€$") or line:match("¢$") or line:match("µ$"),
+            "no capital for " .. key .. ": " .. line)
+    end
+end)
+
 return S

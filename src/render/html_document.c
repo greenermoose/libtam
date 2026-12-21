@@ -106,7 +106,7 @@ int tam_html_document_reflow(struct tam_html_document *doc, int width)
             if (hanging > max_indent) hanging = max_indent;
         }
         struct html_row row = {.start = start, .indent = hard_line ? 0 : hanging};
-        result = tam__render_text_row(doc->text, doc->len, doc->wrap_words, start,
+        result = tam__render_text_row(doc->text, doc->len, start,
                                       NULL, width, row.indent, NULL, NULL, NULL, &next);
         if (result != TAM_RENDER_ROW) break;
         row.end = next;
@@ -270,7 +270,7 @@ int tam_html_document_row(struct tam_html_document *doc, size_t row,
         return TAM_RENDER_EOF;
     const struct html_row *rows = doc->rows.data;
     struct tam_position next;
-    return tam__render_text_row(doc->text, doc->len, doc->wrap_words,
+    return tam__render_text_row(doc->text, doc->len,
                                 rows[row].start, &rows[row].end,
                                 doc->width, rows[row].indent, style, out, NULL, &next);
 }
@@ -282,7 +282,7 @@ int tam_html_document_row_bytes(struct tam_html_document *doc, size_t row,
         return TAM_RENDER_EOF;
     const struct html_row *rows = doc->rows.data;
     struct tam_position next;
-    return tam__render_text_row(doc->text, doc->len, doc->wrap_words,
+    return tam__render_text_row(doc->text, doc->len,
                                 rows[row].start, &rows[row].end,
                                 doc->width, rows[row].indent, NULL, out, bytes, &next);
 }

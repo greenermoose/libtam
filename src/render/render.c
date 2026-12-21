@@ -734,11 +734,13 @@ static bool wrap_table_cell(const char *text, size_t len, int max_w,
                 cur++;
                 continue;
             }
-            uint32_t cp = 0;
-            size_t step = tam_utf8_decode(text + cur, len - cur, &cp);
+            size_t step = tam_uni_grapheme_next(text + cur, len - cur);
             if (step == 0)
                 step = 1;
-            int cw = (cp == '\t') ? 1 : tam_uni_width(cp);
+            bool is_space = (step == 1 && (text[cur] == ' ' || text[cur] == '\t'));
+            int cw = (step == 1 && text[cur] == '\t')
+                   ? 1
+                   : tam_uni_cluster_width(text + cur, step);
             if (cw < 0)
                 cw = 0;
 
@@ -748,20 +750,12 @@ static bool wrap_table_cell(const char *text, size_t len, int max_w,
                     cur_w += cw;
                     fit_end = cur;
                     fit_w = cur_w;
-                    while (cur < len && text[cur] != '\n' && text[cur] != '\r') {
-                        uint32_t next_cp = 0;
-                        size_t next_step = tam_utf8_decode(text + cur, len - cur, &next_cp);
-                        if (next_step == 0 || tam_uni_width(next_cp) != 0)
-                            break;
-                        cur += next_step;
-                        fit_end = cur;
-                    }
                 }
                 overflow = true;
                 break;
             }
 
-            if (cp == ' ' || cp == '\t') {
+            if (is_space) {
                 if (cur > line_start) {
                     size_t trimmed = cur;
                     while (trimmed > line_start &&

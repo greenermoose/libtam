@@ -123,3 +123,8 @@ thick Mermaid edges in TD and LR layouts (`0.31.7`).
 2026-12-21: Antigravity CLI `1.6.1` (`gemini-neon-medium`) added Mermaid
 subgraph titles, group edge-end labels, and wrapped member lists (`0.32.0`).
 [Record](work/W62-mermaid-slice-3).
+
+2026-12-21: Antigravity CLI `1.6.1` (`gemini-neon-medium`) extended
+grapheme-aware layout to streamed terminal sources, horizontal scroll/chop,
+`tam_render_label`, `tam_html_document_open`, and Markdown/HTML table cell
+wrapping (`0.32.1`). [Record](work/W63-grapheme-render-layout).

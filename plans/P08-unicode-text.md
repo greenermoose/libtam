@@ -134,13 +134,16 @@ at every step:
    - Width and horizontal scroll/truncation already benefit automatically
      from cluster-aware `tam_uni_str_width` and `tam_uni_fit` once rebuilt
      against `libtam 0.17.1`.
-3. **tam-view and libtam-render.**
-   - `libtam-render`'s `tam_uni_str_width` calls are already cluster-aware
-     as of `0.17.1`.
-   - Follow up in `src/render/layout.c` and `src/render/render.c` to step
-     and wrap by `tam_uni_grapheme_next` + `tam_uni_cluster_width` instead
-     of single code points (`tam_uni_width(cp)`) so long table cells and
-     paragraphs never break inside a flag, ZWJ emoji, or Indic conjunct.
+3. **tam-view and libtam-render (done in `0.32.1`, W63).**
+   - `libtam-render`'s `tam_uni_str_width` calls were already cluster-aware
+     as of `0.17.1`, and `0.24.0` added cluster-aware layout for retained
+     HTML reader text (`tam_html_document_from_text`).
+   - `0.32.1` extended grapheme-aware stepping (`tam_uni_grapheme_break` /
+     `tam_uni_grapheme_next` + `tam_uni_cluster_width`) to streamed
+     `tam_source` row layout (`tam_render_row*` wrapped and horizontal
+     scroll/chop modes), `tam_html_document_open`, `tam_render_label`, and
+     Markdown/HTML table cell wrapping (`wrap_table_cell` in
+     `src/render/render.c`).
 4. **tam.**
    - Replace the direct `wcwidth()` call in `tam/src/display.c` with
      `tam_uni_cluster_width` / `tam_uni_str_width` and `tam_uni_grapheme_next`.

@@ -3,10 +3,20 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-21, with W62
+Updated: 2026-12-21, with W63
 
 
 STATE
+
+  0.32.1 on dev (W63): Grapheme-aware layout extended to streamed
+  terminal sources (`tam_render_row*` wrapped and horizontal scroll/chop
+  modes), `tam_html_document_open`, `tam_render_label`, and Markdown/HTML
+  table cell wrapping (`wrap_table_cell` in `src/render/render.c`).
+  Shared `read_cluster()` in `src/render/layout.c` uses
+  `tam_uni_grapheme_break()` + `tam_uni_cluster_width()`, respects
+  `TAM_RENDER_WAIT` across split pipe reads, sanitizes controls/invalid
+  UTF-8, and caps clusters at `MAX_CLUSTER_BYTES` (36 bytes). Installed
+  in ~/.local.
 
   0.32.0 on dev (W62): Mermaid subgraph titles and wrapped member lists
   (P09 slice 3): parses subgraph id["Title"], subgraph id [Title] and
@@ -329,8 +339,8 @@ STATE
 
 NEXT
 
-  1. P08: Extend grapheme-aware layout to streamed terminal sources
-     and the other rendering formats.
+  1. P07: Review 0.21.0-0.32.1 additions, update their man3 reference
+     pages, and run cross-distro verification ahead of the 1.0.0 freeze.
 
 WAITING FOR FRED
 

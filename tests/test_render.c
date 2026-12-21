@@ -670,6 +670,40 @@ static void test_table_wrapping(void)
     assert(!strstr(asc, "~"));
     assert(strstr(asc, "close guard"));
     free(asc);
+
+    /* Grapheme clusters in narrow Markdown and HTML table cells never split. */
+    const char *gmd =
+        "| K | Value |\n"
+        "| --- | --- |\n"
+        "| f | \xf0\x9f\x87\xba\xf0\x9f\x87\xb8\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7\xe2\x9d\xa4\xef\xb8\x8f\xe0\xa4\x95\xe0\xa5\x8d\xe0\xa4\xb7 |\n";
+    char *gout = render_str(TAM_RENDER_FORMAT_MARKDOWN, gmd, 14, true);
+    assert(strstr(gout, "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"));
+    assert(strstr(gout, "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7"));
+    assert(strstr(gout, "\xe2\x9d\xa4\xef\xb8\x8f"));
+    assert(strstr(gout, "\xe0\xa4\x95\xe0\xa5\x8d\xe0\xa4\xb7"));
+    const char *gp = gout;
+    int first_w = -1;
+    while (*gp) {
+        const char *nl = strchr(gp, '\n');
+        size_t llen = nl ? (size_t)(nl - gp) : strlen(gp);
+        int lw = tam__render_str_width(gp, llen);
+        if (first_w < 0)
+            first_w = lw;
+        else
+            assert(lw == first_w);
+        if (!nl)
+            break;
+        gp = nl + 1;
+    }
+    free(gout);
+
+    const char *ghtml =
+        "<table><tr><th>K</th><th>Value</th></tr>"
+        "<tr><td>f</td><td>\xf0\x9f\x87\xba\xf0\x9f\x87\xb8\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7</td></tr></table>";
+    char *ghout = render_str(TAM_RENDER_FORMAT_HTML, ghtml, 14, true);
+    assert(strstr(ghout, "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"));
+    assert(strstr(ghout, "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7"));
+    free(ghout);
 }
 
 /* Build `unit` repeated to about `total` bytes. */
@@ -990,6 +1024,21 @@ static void test_reader_word_wrap(void)
     size_t target = html_row_at(doc, html_anchor_byte(links, "end"));
     assert(tam_html_document_row(doc, target, NULL, text) == TAM_RENDER_ROW);
     assert(!strcmp(text, "Done _"));
+    tam_html_document_free(doc);
+
+    /* Retained tam_html_document_open also keeps grapheme clusters intact. */
+    const char ghtml[] = "<p>a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"
+                         "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7"
+                         "b</p>";
+    doc = tam_html_document_open(ghtml, sizeof(ghtml) - 1, 2, true);
+    assert(doc);
+    assert(tam_html_document_row_count(doc) == 4);
+    assert(tam_html_document_row(doc, 0, NULL, text) == TAM_RENDER_ROW && !strcmp(text, "a"));
+    assert(tam_html_document_row(doc, 1, NULL, text) == TAM_RENDER_ROW &&
+           !strcmp(text, "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"));
+    assert(tam_html_document_row(doc, 2, NULL, text) == TAM_RENDER_ROW &&
+           !strcmp(text, "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7"));
+    assert(tam_html_document_row(doc, 3, NULL, text) == TAM_RENDER_ROW && !strcmp(text, "b"));
     tam_html_document_free(doc);
 }
 

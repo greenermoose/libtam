@@ -1,0 +1,46 @@
+W63 GRAPHEME-AWARE RENDER LAYOUT
+
+Date: 2026-12-21
+AI harness: agy 1.6.1
+AI model: gemini-neon-medium
+Continues: W62
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of libtam."
+  Fred: "[Approved] implementation_plan.md"
+
+DONE
+
+  - 0.32.1 (P08 follow-up): added shared read_cluster() in
+    src/render/layout.c using tam_uni_grapheme_break() and
+    tam_uni_cluster_width() across streamed tam_source row layout
+    (wrapped and horizontal scroll/chop modes), tam_html_document_open,
+    and tam_render_label.
+  - Propagated TAM_RENDER_WAIT / TAM_RENDER_ERROR cleanly on split pipe
+    reads, kept control/bidi/invalid-UTF-8 sanitization intact, and
+    enforced MAX_CLUSTER_BYTES (36 bytes) per cell.
+  - Dropped the redundant clusters flag from tam__render_text_row() in
+    src/render/render_internal.h and src/render/html_document.c.
+  - Updated wrap_table_cell() in src/render/render.c to step by
+    tam_uni_grapheme_next() + tam_uni_cluster_width() for Markdown and
+    HTML tables.
+  - Extended tests/test_render_layout.c (flags, ZWJ emoji, VS16,
+    keycaps, Indic conjuncts, horizontal scroll/chop, split-pipe
+    TAM_RENDER_WAIT, tam_render_label, cluster byte cap),
+    tests/test_render.c (Markdown/HTML table wrapping,
+    tam_html_document_open), and added tests/fuzz-corpus/md/grapheme.md.
+  - Ran make test (all C + Lua + fuzz + OOM + header + deps checks),
+    make check-man, and make install PREFIX=$HOME/.local.
+  - Bumped VERSION, include/tam.h, and man/man3/*.3 to 0.32.1; updated
+    ROADMAP.md, plans/P08-unicode-text.md, AI-BLAME.md, and WHATNOW.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  P08's libtam-render follow-up is complete (0.32.1). NEXT 1 is P07
+  (review 0.21.0-0.32.1 additions, update man3 pages, and run
+  cross-distro verification ahead of the 1.0.0 freeze).

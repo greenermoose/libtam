@@ -91,19 +91,60 @@ int main(void)
          "x^[�^@^??�^M");
     ROWS("a\xcc\x81" "bc\n", 2, "a\xcc\x81" "b", "c");
     ROWS("a\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
-         "\xcc\x81\xcc\x81\xcc\x81\xcc\x81", 1,
+         "\xcc\x81\xcc\x81\xcc\x81", 1,
          "a\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
-         "\xcc\x81\xcc\x81\xcc\x81", "?");
+         "\xcc\x81\xcc\x81\xcc\x81");
+    /* A single cluster over MAX_CLUSTER_BYTES (36 bytes) becomes '?'. */
+    ROWS("a\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
+         "\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
+         "\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81\xcc\x81", 1, "?");
+    /* Standalone zero-width clusters (U+200B ZWSP) still cap at MAX_MARKS. */
+    ROWS("a\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b"
+         "\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b"
+         "\xe2\x80\x8b", 1,
+         "a\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b"
+         "\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b", "?");
 
-    char label[32];
+    /* Grapheme clusters in streamed rows: flags, ZWJ emoji, VS16, keycaps, Indic conjuncts. */
+    ROWS("a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "b\n", 2,
+         "a", "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8", "b");
+    ROWS("a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "b\n", 3,
+         "a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8", "b");
+    ROWS("a\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7" "b\n", 2,
+         "a", "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7", "b");
+    ROWS("a\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7" "b\n", 3,
+         "a\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7", "b");
+    ROWS("a\xe2\x9d\xa4\xef\xb8\x8f" "b\n", 2,
+         "a", "\xe2\x9d\xa4\xef\xb8\x8f", "b");
+    ROWS("a1\xef\xb8\x8f\xe2\x83\xa3" "b\n", 2,
+         "a", "1\xef\xb8\x8f\xe2\x83\xa3", "b");
+    ROWS("a\xe0\xa4\x95\xe0\xa5\x8d\xe0\xa4\xb7" "b\n", 2,
+         "a\xe0\xa4\x95\xe0\xa5\x8d\xe0\xa4\xb7", "b");
+
+    char label[64];
     tam_render_label(label, sizeof(label), 12, "é\033\nxyz");
     assert(!strcmp(label, "é^[^Jxyz"));
+    tam_render_label(label, sizeof(label), 2, "a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "b");
+    assert(!strcmp(label, "a"));
+    tam_render_label(label, sizeof(label), 3, "a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "b");
+    assert(!strcmp(label, "a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"));
+    tam_render_label(label, sizeof(label), 3,
+                     "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7x");
+    assert(!strcmp(label,
+                   "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7x"));
 
     ROWS_H("abcdefgh\n1234\n", 4, 0, true, "abcd", "1234");
     ROWS_H("abcdefgh\n12\n", 4, 3, false, "defg", "");
     ROWS_H("\txyz\n", 5, 6, false, "  xyz");
     ROWS_H("a中bc\n", 4, 2, false, " bc");
     ROWS_H("ab中c\n", 3, 0, true, "ab");
+    ROWS_H("a\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "bc\n", 4, 2, false, " bc");
+    ROWS_H("ab\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "c\n", 3, 0, true, "ab");
+    ROWS_H("a\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7" "bc\n",
+           4, 2, false, " bc");
+    ROWS_H("a\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7" "bc\n",
+           3, 0, true,
+           "a\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7");
 
     // Styled rows: document spans, search override, horizontal scroll, linux_vt, and ESC sanitization.
     {
@@ -250,6 +291,28 @@ int main(void)
         assert(tam_source_byte(&ps, 0) == 's');
         assert(tam_source_byte(&ps, 13) == '\n');
         tam_source_close(&ps);
+        close(pfd[0]);
+
+        /* Streaming pipe with a grapheme cluster split across two writes waits cleanly. */
+        assert(pipe(pfd) == 0);
+        assert(tam_write_all(pfd[1], "\xf0\x9f\x87\xba", 4) == 0);
+        struct tam_source gs;
+        assert(tam_source_open(&gs, pfd[0]) == 0);
+        assert(tam_source_pump(&gs) == 0);
+        char gout[256];
+        struct tam_position gpos = {0}, gnext;
+        assert(tam_render_row(&gs, gpos, 2, gout, &gnext) == TAM_RENDER_WAIT);
+        assert(tam_write_all(pfd[1], "\xf0\x9f\x87\xb8x\n", 6) == 0);
+        close(pfd[1]);
+        while (!gs.eof)
+            assert(tam_source_pump(&gs) >= 0);
+        assert(tam_render_row(&gs, gpos, 2, gout, &gnext) == TAM_RENDER_ROW);
+        assert(!strcmp(gout, "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"));
+        gpos = gnext;
+        assert(tam_render_row(&gs, gpos, 2, gout, &gnext) == TAM_RENDER_ROW);
+        assert(!strcmp(gout, "x"));
+        assert(tam_render_row(&gs, gnext, 2, gout, &gnext) == TAM_RENDER_EOF);
+        tam_source_close(&gs);
         close(pfd[0]);
 
         /* Snapshot rejects non-seekable pipe with ESPIPE. */

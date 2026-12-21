@@ -3,10 +3,18 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-21, with W61
+Updated: 2026-12-21, with W62
 
 
 STATE
+
+  0.32.0 on dev (W62): Mermaid subgraph titles and wrapped member lists
+  (P09 slice 3): parses subgraph id["Title"], subgraph id [Title] and
+  subgraph Title; groups used as edge ends are labelled by title in
+  boxes and edge lists; groups list their members below TD and LR
+  diagrams wrapped to the pane width. Installed in ~/.local; tam-knox
+  1.1.13 rebuilt on 0.32.0 and installed in ~/.local/bin.
+  Plan: plans/P09-mermaid-renderer.md (done).
 
   0.31.7 on dev (W61): Mermaid dotted and thick edges drawn with ┄ / ━
   (ASCII . / =) in TD and LR edge lists; dotted and thick edges always
@@ -15,9 +23,7 @@ STATE
   0.31.5 (W60): Mermaid entity codes such as #quot;, renderer errors
   worded [mermaid: ...], and edge ends --o, --x, <-->, o--o, x--x.
   0.31.4 (W59): Mermaid parser fixes and edge lists that name both
-  ends. 0.31.3 (W58): Mermaid labels break at <br/>. Installed in
-  ~/.local; tam-knox 1.1.12 still links 0.31.4 (slice 3 rebuilds it).
-  Plan: plans/P09-mermaid-renderer.md.
+  ends. 0.31.3 (W58): Mermaid labels break at <br/>.
 
   0.31.2 on dev (W57): Compose rules for 38 Latin alphabets.
 
@@ -323,10 +329,7 @@ STATE
 
 NEXT
 
-  1. P09 slice 3, 0.32.0: Mermaid subgraph titles and member lists,
-     using the plan's default design; then rebuild tam-knox on 0.32.0
-     and install it in ~/.local/bin.
-  2. P08: Extend grapheme-aware layout to streamed terminal sources
+  1. P08: Extend grapheme-aware layout to streamed terminal sources
      and the other rendering formats.
 
 WAITING FOR FRED

@@ -1,0 +1,16 @@
+flowchart BT
+    lock["tamlinux: components.lock<br/>21 pinned"]
+    subgraph outer["Outer [1]"]
+        a["Alpha #quot;a#quot;"]
+        subgraph inner [Inner Group]
+            b[Beta]
+        end
+    end
+    subgraph Plain Title
+        c[Gamma]
+    end
+    subgraph empty["Empty"]
+    end
+    lock -->|pins| outer
+    outer -.-> empty
+    a ==> b

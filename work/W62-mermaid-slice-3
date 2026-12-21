@@ -1,0 +1,42 @@
+W62 MERMAID SUBGRAPH TITLES AND MEMBER LISTS
+
+Date: 2026-12-21
+AI harness: agy 1.6.1
+AI model: gemini-neon-medium
+Continues: W61
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of libtam."
+
+DONE
+
+  - 0.32.0 (P09 slice 3): parsed Mermaid `subgraph id["Title"]`,
+    `subgraph id [Title]`, and `subgraph Title` in
+    src/render/render_mermaid.c (decoding `<br>` and entity codes),
+    recording each group's title and member nodes with bounded nesting
+    (MMD_MAX_SUBGRAPH_DEPTH = 64) so nested groups' nodes belong to
+    their enclosing parent groups as well.
+  - Resolved subgraph IDs used as edge ends to their group title in
+    both diagram boxes and edge lists without creating orphan boxes for
+    groups that are not edge ends.
+  - Added wrapped group member lists below TD and LR diagrams via
+    tam__rbuf_wrap_styled() (`Title: m1, m2, ...`, or `Title: (none)`
+    when empty).
+  - Extended tests/test_render.c (test_mermaid) and added fuzz seed
+    tests/fuzz-corpus/mmd/subgraph.mmd.
+  - Eye-checked tamlinux/arch/repo-map.md and delivery-map.md, installed
+    libtam 0.32.0 to ~/.local, and rebuilt/installed tam-knox 1.1.13 on
+    0.32.0 in ~/.local/bin.
+  - Updated P09-mermaid-renderer.md, ROADMAP.md, AI-BLAME.md, WHATNOW,
+    man/man3/*.3, and include/tam.h.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  P09 is complete (0.31.3-0.32.0). Waiting for Fred's look at repo-map.md
+  and delivery-map.md in tam-knox. NEXT 1 is P08 (grapheme-aware layout
+  for streamed terminal sources and the other rendering formats).

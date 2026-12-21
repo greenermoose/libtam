@@ -448,6 +448,81 @@ static void test_mermaid(void)
     assert(strstr(out_lr_a, "  A (opt) .> D\n"));
     free(out_lr_a);
 
+    // Subgraphs: three syntaxes, membership, nested groups, edge source/target,
+    // empty group, and line wrapping.
+    const char *sg =
+        "flowchart BT\n"
+        "  lock[\"tamlinux: components.lock<br/>21 pinned commits\"]\n"
+        "  subgraph tui[\"Terminal programs\"]\n"
+        "    clam[\"tam-clam<br/>shell\"]\n"
+        "    edit[\"tam-edit<br/>editor\"]\n"
+        "  end\n"
+        "  subgraph lib [Foundation libraries]\n"
+        "    libtam[\"libtam<br/>C foundation\"]\n"
+        "  end\n"
+        "  subgraph Plain Title\n"
+        "    p1[One]\n"
+        "  end\n"
+        "  subgraph empty[\"Empty group\"]\n"
+        "  end\n"
+        "  lock -->|pins| edit\n"
+        "  edit -->|builds on| libtam\n"
+        "  tui -->|each builds on| libtam\n"
+        "  lock -->|pins every repo in| tui\n";
+    char *out_sg = render_str(TAM_RENDER_FORMAT_MERMAID, sg, 80, false);
+    assert(strstr(out_sg, " Terminal programs "));
+    assert(!strstr(out_sg, "| tui |"));
+    assert(strstr(out_sg, "[tamlinux: components.lock] (pins every repo in) \xe2\x96\xb6 [Terminal programs]"));
+    assert(strstr(out_sg, "[Terminal programs] (each builds on) \xe2\x96\xb6 [libtam]"));
+    assert(strstr(out_sg, "Terminal programs: tam-clam, tam-edit\n"));
+    assert(strstr(out_sg, "Foundation libraries: libtam\n"));
+    assert(strstr(out_sg, "Plain Title: One\n"));
+    assert(strstr(out_sg, "Empty group: (none)\n"));
+    // Subgraphs not used as edge ends must not become orphan boxes.
+    assert(!strstr(out_sg, "\xe2\x94\x82 Foundation libraries \xe2\x94\x82"));
+    assert(!strstr(out_sg, "\xe2\x94\x82 Plain Title \xe2\x94\x82"));
+    assert(!strstr(out_sg, "\xe2\x94\x82 Empty group \xe2\x94\x82"));
+    free(out_sg);
+
+    // Nested subgraphs: inner members belong to parent too; edge before subgraph
+    // declaration still resolves the group title; empty group as edge target.
+    const char *sg_nest =
+        "flowchart TD\n"
+        "  top[Top] --> outer\n"
+        "  top --> empty\n"
+        "  outer --> empty\n"
+        "  subgraph outer[\"Outer [1]\"]\n"
+        "    a[Alpha]\n"
+        "    subgraph inner[\"Inner #quot;B#quot;\"]\n"
+        "      b[Beta]\n"
+        "    end\n"
+        "  end\n"
+        "  subgraph empty[\"No members\"]\n"
+        "  end\n";
+    char *out_nest = render_str(TAM_RENDER_FORMAT_MERMAID, sg_nest, 80, true);
+    assert(strstr(out_nest, "| Outer [1] |"));
+    assert(strstr(out_nest, "| No members |"));
+    assert(strstr(out_nest, "> [Outer [1]]"));
+    assert(strstr(out_nest, "> [No members]"));
+    assert(strstr(out_nest, "Outer [1]: Alpha, Beta\n"));
+    assert(strstr(out_nest, "Inner \"B\": Beta\n"));
+    assert(strstr(out_nest, "No members: (none)\n"));
+    free(out_nest);
+
+    // Long group member list wraps within pane width.
+    const char *sg_wrap =
+        "flowchart LR\n"
+        "  subgraph g[\"Terminal programs\"]\n"
+        "    n1[tam-clam] --> n2[tam-edit]\n"
+        "    n2 --> n3[tam-view]\n"
+        "    n3 --> n4[tam-file]\n"
+        "    n4 --> n5[tam-grid]\n"
+        "    n5 --> n6[tam-knox]\n"
+        "  end\n";
+    char *out_wrap = render_str(TAM_RENDER_FORMAT_MERMAID, sg_wrap, 40, true);
+    assert(strstr(out_wrap, "Terminal programs: tam-clam, tam-edit,\n  tam-view,"));
+    free(out_wrap);
+
     // Unsupported diagram emits diagnostic + raw fallback.
     char *bad = render_str(TAM_RENDER_FORMAT_MERMAID, "sequenceDiagram\nA->>B: Hi\n", 80, true);
     assert(strstr(bad, "[mermaid: unsupported or invalid diagram]"));

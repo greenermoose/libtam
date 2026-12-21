@@ -16,6 +16,8 @@ enum node_shape {
     SHAPE_CIRCLE
 };
 
+#define MMD_MAX_SUBGRAPH_DEPTH 64
+
 struct mnode {
     char *id;
     char *label;
@@ -24,6 +26,8 @@ struct mnode {
     int order;
     int box_w;
     int lines;      /* label lines, split at Mermaid's <br> */
+    bool has_label; /* true when label came from explicit node syntax */
+    bool is_group;  /* true when this node stands for a subgraph id */
 };
 
 struct medge {
@@ -36,6 +40,14 @@ struct medge {
     char tail;      /* end at `from`, as head; '<' is an arrow */
 };
 
+struct mgroup {
+    char *id;
+    char *title;    /* decoded label, split at <br> */
+    int *members;   /* node indices in first-seen order */
+    size_t n_members;
+    size_t cap_members;
+};
+
 struct mgraph {
     struct mnode *nodes;
     size_t n_nodes;
@@ -43,7 +55,14 @@ struct mgraph {
     struct medge *edges;
     size_t n_edges;
     size_t cap_edges;
-    tam_map_t *ids;     /* node id -> index + 1, so lookups stay O(1) (B4) */
+    struct mgroup *groups;
+    size_t n_groups;
+    size_t cap_groups;
+    tam_map_t *ids;       /* node id -> index + 1, so lookups stay O(1) (B4) */
+    tam_map_t *group_ids; /* group id -> index + 1 */
+    size_t group_stack[MMD_MAX_SUBGRAPH_DEPTH];
+    size_t group_depth;
+    size_t group_overflow; /* nesting past MMD_MAX_SUBGRAPH_DEPTH or bare subgraph */
     /* Nodes and edges grouped by layer in input order, so drawing visits
      * each once (B4): layer l holds by_layer[layer_first[l] ..
      * layer_first[l + 1]) and edges leaving it edges_by_layer[edge_first[l]
@@ -63,9 +82,16 @@ static void mgraph_free(struct mgraph *g)
     }
     for (size_t i = 0; i < g->n_edges; i++)
         free(g->edges[i].label);
+    for (size_t i = 0; i < g->n_groups; i++) {
+        free(g->groups[i].id);
+        free(g->groups[i].title);
+        free(g->groups[i].members);
+    }
     free(g->nodes);
     free(g->edges);
+    free(g->groups);
     tam_map_free(g->ids);
+    tam_map_free(g->group_ids);
     free(g->layer_first);
     free(g->by_layer);
     free(g->edge_first);
@@ -289,6 +315,22 @@ static void size_nodes(struct mgraph *g)
         g->nodes[i].box_w = label_size(g->nodes[i].label, &g->nodes[i].lines) + 4;
 }
 
+static void mgroup_add_member(struct mgraph *g, size_t gi, int node)
+{
+    struct mgroup *gr = &g->groups[gi];
+    if (gr->n_members == gr->cap_members) {
+        size_t ncap = gr->cap_members ? gr->cap_members * 2 : 8;
+        int *grown = tam_reallocarray(gr->members, ncap, sizeof(*grown));
+        if (!grown) {
+            g->oom = true;
+            return;
+        }
+        gr->members = grown;
+        gr->cap_members = ncap;
+    }
+    gr->members[gr->n_members++] = node;
+}
+
 static int mgraph_find_or_add(struct mgraph *g, const char *id,
                               const char *label, enum node_shape shape)
 {
@@ -304,6 +346,7 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
             free(g->nodes[i].label);
             g->nodes[i].label = copy;
             g->nodes[i].shape = shape;
+            g->nodes[i].has_label = true;
         }
         return (int)i;
     }
@@ -322,10 +365,12 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
         g->cap_nodes = ncap;
     }
     struct mnode *n = &g->nodes[g->n_nodes];
+    bool has_lbl = label && *label;
     *n = (struct mnode){
         .id = strdup(id),
-        .label = label_dup(label && *label ? label : id),
-        .shape = shape
+        .label = label_dup(has_lbl ? label : id),
+        .shape = shape,
+        .has_label = has_lbl
     };
     if (!n->id || !n->label ||
         tam_map_put_cstr(g->ids, id, (void *)(uintptr_t)(g->n_nodes + 1), NULL) < 0) {
@@ -334,7 +379,10 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
         g->oom = true;
         return -1;
     }
-    return (int)(g->n_nodes++);
+    int idx = (int)(g->n_nodes++);
+    for (size_t d = 0; d < g->group_depth; d++)
+        mgroup_add_member(g, g->group_stack[d], idx);
+    return idx;
 }
 
 static bool mgraph_add_edge(struct mgraph *g, int from, int to,
@@ -1077,6 +1125,202 @@ static void parse_state_line(const char *p, const char *end,
     }
 }
 
+/* Parse `subgraph id["Title"]`, `subgraph id [Title]`, or `subgraph Title`,
+ * recording the group and pushing it onto the open-group stack. */
+static void parse_subgraph_line(const char *p, const char *end, struct mgraph *g)
+{
+    p = skip_ws(p + 8, end);
+    while (end > p && (isspace((unsigned char)end[-1]) || end[-1] == ';'))
+        end--;
+    if (p == end) {
+        g->group_overflow++;
+        return;
+    }
+
+    const char *id_start = p;
+    while (p < end && (isalnum((unsigned char)*p) || *p == '_' || *p == '-'))
+        p++;
+    const char *q = skip_ws(p, end);
+
+    const char *raw_id = id_start;
+    size_t raw_id_len = (size_t)(end - id_start);
+    const char *raw_title = id_start;
+    size_t raw_title_len = (size_t)(end - id_start);
+
+    if (p > id_start && q < end && *q == '[') {
+        raw_id = id_start;
+        raw_id_len = (size_t)(p - id_start);
+        const char *ts = q + 1;
+        const char *r = skip_ws(ts, end);
+        if (r < end && (*r == '"' || *r == '\'')) {
+            const char *qe = memchr(r + 1, *r, (size_t)(end - r - 1));
+            if (qe)
+                r = qe + 1;
+        }
+        while (r < end && *r != ']')
+            r++;
+        if (r < end) {
+            const char *te = r;
+            while (ts < te && isspace((unsigned char)*ts))
+                ts++;
+            while (te > ts && isspace((unsigned char)te[-1]))
+                te--;
+            if (te - ts >= 2 &&
+                ((ts[0] == '"' && te[-1] == '"') ||
+                 (ts[0] == '\'' && te[-1] == '\''))) {
+                ts++;
+                te--;
+            }
+            if (te > ts) {
+                raw_title = ts;
+                raw_title_len = (size_t)(te - ts);
+            } else {
+                raw_title = raw_id;
+                raw_title_len = raw_id_len;
+            }
+        } else {
+            raw_title = raw_id;
+            raw_title_len = raw_id_len;
+        }
+    } else {
+        const char *ts = id_start;
+        const char *te = end;
+        if (te - ts >= 2 &&
+            ((ts[0] == '"' && te[-1] == '"') ||
+             (ts[0] == '\'' && te[-1] == '\''))) {
+            ts++;
+            te--;
+        }
+        raw_id = ts;
+        raw_id_len = (size_t)(te - ts);
+        raw_title = ts;
+        raw_title_len = (size_t)(te - ts);
+    }
+
+    if (raw_id_len == 0) {
+        g->group_overflow++;
+        return;
+    }
+
+    char *id = malloc(raw_id_len + 1);
+    char *tcopy = malloc(raw_title_len + 1);
+    if (!id || !tcopy) {
+        free(id);
+        free(tcopy);
+        g->oom = true;
+        return;
+    }
+    memcpy(id, raw_id, raw_id_len);
+    id[raw_id_len] = '\0';
+    memcpy(tcopy, raw_title, raw_title_len);
+    tcopy[raw_title_len] = '\0';
+    char *title = label_dup(tcopy);
+    free(tcopy);
+    if (!title) {
+        free(id);
+        g->oom = true;
+        return;
+    }
+
+    if (!g->group_ids && !(g->group_ids = tam_map_new(0))) {
+        free(id);
+        free(title);
+        g->oom = true;
+        return;
+    }
+    if (g->n_groups == g->cap_groups) {
+        size_t ncap = g->cap_groups ? g->cap_groups * 2 : 8;
+        struct mgroup *grown = tam_reallocarray(g->groups, ncap, sizeof(*grown));
+        if (!grown) {
+            free(id);
+            free(title);
+            g->oom = true;
+            return;
+        }
+        g->groups = grown;
+        g->cap_groups = ncap;
+    }
+
+    size_t gi = g->n_groups;
+    g->groups[gi] = (struct mgroup){
+        .id = id,
+        .title = title,
+    };
+    void *existing = NULL;
+    if (!tam_map_get_cstr(g->group_ids, id, &existing)) {
+        if (tam_map_put_cstr(g->group_ids, id, (void *)(uintptr_t)(gi + 1), NULL) < 0) {
+            free(id);
+            free(title);
+            g->oom = true;
+            return;
+        }
+    }
+    g->n_groups++;
+
+    if (g->group_depth < MMD_MAX_SUBGRAPH_DEPTH)
+        g->group_stack[g->group_depth++] = gi;
+    else
+        g->group_overflow++;
+}
+
+/* If a subgraph id was used as an edge end, label its box with the group's
+ * title and mark it as a group node so member lists do not echo group boxes. */
+static void apply_group_titles(struct mgraph *g)
+{
+    if (!g->ids)
+        return;
+    for (size_t i = 0; i < g->n_groups; i++) {
+        void *found = NULL;
+        if (!tam_map_get_cstr(g->ids, g->groups[i].id, &found))
+            continue;
+        size_t ni = (size_t)(uintptr_t)found - 1;
+        g->nodes[ni].is_group = true;
+        if (!g->nodes[ni].has_label) {
+            char *copy = strdup(g->groups[i].title);
+            if (!copy) {
+                g->oom = true;
+                return;
+            }
+            free(g->nodes[ni].label);
+            g->nodes[ni].label = copy;
+        }
+    }
+}
+
+/* List each subgraph and its members below the diagram, wrapped to width. */
+static void render_groups(struct tam_render_buf *b, const struct mgraph *g, int width)
+{
+    if (g->n_groups == 0)
+        return;
+    tam__rbuf_putc(b, '\n');
+    for (size_t i = 0; i < g->n_groups; i++) {
+        const struct mgroup *gr = &g->groups[i];
+        struct tam_render_buf line = {0};
+        put_label_flat(&line, gr->title, TAM_RENDER_STYLE_BOLD);
+        tam__rbuf_puts(&line, ": ");
+        size_t shown = 0;
+        for (size_t m = 0; m < gr->n_members; m++) {
+            int ni = gr->members[m];
+            if (g->nodes[ni].is_group)
+                continue;
+            if (shown > 0)
+                tam__rbuf_puts(&line, ", ");
+            put_node_name(&line, g->nodes[ni].label);
+            shown++;
+        }
+        if (shown == 0) {
+            size_t ns = line.len;
+            tam__rbuf_puts(&line, "(none)");
+            tam__rbuf_push_span(&line, ns, line.len, TAM_RENDER_STYLE_EDGE);
+        }
+        if (line.oom)
+            b->oom = true;
+        else
+            tam__rbuf_wrap_styled(b, &line, width, "", "  ", TAM_RENDER_STYLE_NONE);
+        tam_render_buf_free(&line);
+    }
+}
+
 /* True when the line at p starts with keyword `kw` as a whole word, so a
  * node named endpoint is not taken for `end`. */
 static bool is_keyword(const char *p, const char *end, const char *kw)
@@ -1203,8 +1447,18 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
             continue;
         }
 
-        if (is_keyword(p, end, "subgraph") || is_keyword(p, end, "end") ||
-            strncasecmp(p, "style ", 6) == 0 ||
+        if (is_keyword(p, end, "subgraph")) {
+            parse_subgraph_line(p, end, &g);
+            continue;
+        }
+        if (is_keyword(p, end, "end")) {
+            if (g.group_overflow > 0)
+                g.group_overflow--;
+            else if (g.group_depth > 0)
+                g.group_depth--;
+            continue;
+        }
+        if (strncasecmp(p, "style ", 6) == 0 ||
             strncasecmp(p, "classDef ", 9) == 0 ||
             strncasecmp(p, "class ", 6) == 0 ||
             strncasecmp(p, "click ", 6) == 0 ||
@@ -1257,6 +1511,8 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
         return;
     }
 
+    apply_group_titles(&g);
+
     if (!assign_layers(&g) || g.oom || !mlayers_build(&g)) {
         b->oom = true;
         mgraph_free(&g);
@@ -1264,6 +1520,7 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
     }
     if (!g.lr || !try_render_lr(b, &g, width, box, ascii))
         render_td(b, &g, width, box, ascii);
+    render_groups(b, &g, width);
 
     mgraph_free(&g);
 }

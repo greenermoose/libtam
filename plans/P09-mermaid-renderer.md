@@ -1,6 +1,6 @@
 # P09: Mermaid renderer fixes (0.31.x–0.32.0)
 
-- **Status:** in progress (`0.31.7` on 2026-12-21; slice 3 not started)
+- **Status:** done (`0.32.0` on 2026-12-21; awaiting Fred's look in tam-knox)
 - **Versions:** 0.31.3 to 0.32.0
 - **Roadmap phase:** PH07 (renderer fixes before the 1.0 freeze; no
   public API changes)
@@ -43,27 +43,16 @@ Each slice is one session: code, tests, version bump, work record,
   non-plain edges with their glyphs below the diagram. Verified on TD
   and LR (Unicode and ASCII) and by eye on `repo-map.md` lines 70-71
   and `delivery-map.md` line 58.
-- **0.32.0: Subgraphs (slice 3).** Today `subgraph` and `end` lines are
-  skipped, so titles are lost and a subgraph used as an edge end is a
-  bare box named by its id. Default design, chosen so the slice does
-  not wait on Fred:
-  - Parse `subgraph id["Title"]`, `subgraph id [Title]` and
-    `subgraph Title`; record each group's title and its member nodes
-    (nodes first named or referenced inside it; nested groups belong
-    to their parent too).
-  - A group used as an edge end is drawn as a box labelled with its
-    title, and edge lists name it by title:
-    `[tamlinux: components.lock] (pins every repo in) ▶ [Terminal programs]`.
-  - After the diagram, list each group: `Terminal programs: tam-clam,
-    tam-edit, tam-view, ...` (first label line of each member).
-  - Groups are not framed. Frames are an open point below.
-  - Minor version: new behaviour, no API change.
-  - Then raise tam-knox's libtam floor to 0.32.0 in its `Makefile`
-    and `README`, bump tam-knox, `make test`, and
-    `make install PREFIX=$HOME/.local` (as tam-knox W19 did).
-  Test: titles in three syntaxes, membership, nested groups, a group
-  as edge source and as target, and a group with no members. Check by
-  eye: `repo-map.md` shows "Terminal programs" where it showed `tui`.
+- **0.32.0: Subgraphs (done, W62).** Parses `subgraph id["Title"]`,
+  `subgraph id [Title]` and `subgraph Title` (decoding `<br>` and entity
+  codes), recording each group's title and member nodes (nodes first
+  named or referenced inside it; nested groups' nodes belong to their
+  enclosing parents too, bounded at depth 64). A group used as an edge
+  end is labelled with its title in both the diagram box and edge lists
+  (while groups not used as edge ends do not create orphan boxes). Below
+  the diagram, each group lists its members wrapped to the pane width
+  (`Title: m1, m2, ...`, or `Title: (none)` when empty). Rebuilt and
+  installed `tam-knox` 1.1.13 on `libtam` 0.32.0 in `~/.local/bin`.
 
 ## Acceptance
 

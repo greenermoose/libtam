@@ -1,0 +1,35 @@
+W61 MERMAID DOTTED AND THICK EDGES
+
+Date: 2026-12-21
+AI harness: agy 1.6.1
+AI model: gemini-neon-medium
+Continues: W60
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice for libtam."
+
+DONE
+
+  - 0.31.7 (0.31.6 was taken concurrently by 1940050, libelogind
+    pkg-config fallback): drew dotted and thick Mermaid edges in
+    src/render/render_mermaid.c with ┄ / ━ (ASCII . / =) via a local
+    edge_line() helper (no public API changes).
+  - Updated render_td() so dotted and thick edges always show their far
+    end, and try_render_lr() so non-plain edges appear in the edge list
+    below the diagram with their glyphs (and a space after labels).
+  - Updated tests/test_render.c (A -.-x H -> | .x [H], plus TD and LR
+    cases for -.->, ==>, -.-, and labeled -.-> in Unicode and ASCII).
+  - Eye-checked tamlinux/arch/repo-map.md lines 70-71 and
+    tamlinux/arch/delivery-map.md line 58: all three render with ┄▶.
+  - Updated P09-mermaid-renderer.md, ROADMAP.md, AI-BLAME.md, WHATNOW,
+    man/man3/*.3, and include/tam.h.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  NEXT 1 is P09 slice 3 (0.32.0): Mermaid subgraph titles and member
+  lists, then rebuilding and installing tam-knox on 0.32.0.

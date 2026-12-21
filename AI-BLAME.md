@@ -115,3 +115,7 @@ parser bugs and made edge lists name both ends (`0.31.4`).
 2026-12-21: Claude Code `2.1.353` (Claude Opus 5.5) added Mermaid entity
 codes, `--o`/`--x`/`<-->` edge ends and the Mermaid renderer plan P09
 (`0.31.5`). [Record](work/W60-mermaid-slice-1).
+
+2026-12-21: Antigravity CLI `1.6.1` (`gemini-neon-medium`) drew dotted and
+thick Mermaid edges in TD and LR layouts (`0.31.7`).
+[Record](work/W61-mermaid-slice-2).

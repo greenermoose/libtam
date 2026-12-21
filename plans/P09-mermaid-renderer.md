@@ -1,7 +1,6 @@
 # P09: Mermaid renderer fixes (0.31.x–0.32.0)
 
-- **Status:** in progress (`0.31.5` on 2026-12-21; slices 2 and 3 not
-  started)
+- **Status:** in progress (`0.31.7` on 2026-12-21; slice 3 not started)
 - **Versions:** 0.31.3 to 0.32.0
 - **Roadmap phase:** PH07 (renderer fixes before the 1.0 freeze; no
   public API changes)
@@ -36,16 +35,14 @@ Each slice is one session: code, tests, version bump, work record,
   (`#quot;`, `#35;`, `#9829;`); renderer errors say `[mermaid: ...]`,
   not `[tam-view: ...]`; edge ends `--o`, `--x`, `<-->`, `o--o`,
   `x--x` and longer runs such as `--->`.
-- **0.31.6: Dotted and thick edges (slice 2).** The parser already
-  sets `medge.dotted` and `medge.thick`; nothing draws them. In
-  `put_edge_ends`, draw the line part with `┄` for dotted and `━` for
-  thick (ASCII: `.` and `=`), so `-.->` shows as `┄▶` and `==>` as
-  `━▶`. A dotted or thick edge always shows its far end, as a two-way
-  edge does (the `plain` test in `render_td`). Add the glyphs to the
-  edge list in `try_render_lr` too. Test: `A -.-> B`, `A ==> B`,
-  `A -.- B` in TD and LR, Unicode and ASCII. Check by eye:
-  `repo-map.md` lines 70-71 and `delivery-map.md` line 58 render with
-  dotted lines.
+- **0.31.7: Dotted and thick edges (done, W61; `0.31.6` was taken by
+  the `libelogind` pkg-config fallback `1940050`).** `put_edge_ends`
+  draws `┄` for dotted and `━` for thick (ASCII: `.` and `=`), so
+  `-.->` shows as `┄▶` and `==>` as `━▶`. Dotted and thick edges always
+  show their far end in `render_td`, and `try_render_lr` lists
+  non-plain edges with their glyphs below the diagram. Verified on TD
+  and LR (Unicode and ASCII) and by eye on `repo-map.md` lines 70-71
+  and `delivery-map.md` line 58.
 - **0.32.0: Subgraphs (slice 3).** Today `subgraph` and `end` lines are
   skipped, so titles are lost and a subgraph used as an edge end is a
   bare box named by its id. Default design, chosen so the slice does

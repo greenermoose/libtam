@@ -3,17 +3,21 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-21, with W60
+Updated: 2026-12-21, with W61
 
 
 STATE
 
-  0.31.5 on dev (W60): Mermaid entity codes such as #quot;, renderer
-  errors worded [mermaid: ...], and edge ends --o, --x, <-->, o--o,
-  x--x. 0.31.4 (W59): Mermaid parser fixes and edge lists that name
-  both ends. 0.31.3 (W58): Mermaid labels break at <br/>. All three
-  are installed in ~/.local; tam-knox 1.1.12 links 0.31.4. Plan:
-  plans/P09-mermaid-renderer.md.
+  0.31.7 on dev (W61): Mermaid dotted and thick edges drawn with ┄ / ━
+  (ASCII . / =) in TD and LR edge lists; dotted and thick edges always
+  show their far end in TD and appear in the LR edge list. 0.31.6:
+  libelogind pkg-config fallback when libsystemd is absent (1940050).
+  0.31.5 (W60): Mermaid entity codes such as #quot;, renderer errors
+  worded [mermaid: ...], and edge ends --o, --x, <-->, o--o, x--x.
+  0.31.4 (W59): Mermaid parser fixes and edge lists that name both
+  ends. 0.31.3 (W58): Mermaid labels break at <br/>. Installed in
+  ~/.local; tam-knox 1.1.12 still links 0.31.4 (slice 3 rebuilds it).
+  Plan: plans/P09-mermaid-renderer.md.
 
   0.31.2 on dev (W57): Compose rules for 38 Latin alphabets.
 
@@ -319,12 +323,10 @@ STATE
 
 NEXT
 
-  1. P09 slice 2, 0.31.6: draw dotted and thick Mermaid edges. Where,
-     how and what to test: plans/P09-mermaid-renderer.md.
-  2. P09 slice 3, 0.32.0: Mermaid subgraph titles and member lists,
+  1. P09 slice 3, 0.32.0: Mermaid subgraph titles and member lists,
      using the plan's default design; then rebuild tam-knox on 0.32.0
      and install it in ~/.local/bin.
-  3. P08: Extend grapheme-aware layout to streamed terminal sources
+  2. P08: Extend grapheme-aware layout to streamed terminal sources
      and the other rendering formats.
 
 WAITING FOR FRED

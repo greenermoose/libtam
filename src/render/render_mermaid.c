@@ -223,24 +223,43 @@ static int label_size(const char *s, int *lines)
     return w;
 }
 
-/* Draw an edge's ends between its two boxes: "▶", "◀─▶", "o─o", "─x". */
-static void put_edge_ends(struct tam_render_buf *b, const struct medge *e,
-                          const struct tam_render_box *box)
+/* Line glyph for an edge: dotted, thick, or plain horizontal rule. */
+static const char *edge_line(const struct medge *e,
+                             const struct tam_render_box *box, bool ascii)
 {
+    if (e->dotted)
+        return ascii ? "." : "\xe2\x94\x84";
+    if (e->thick)
+        return ascii ? "=" : "\xe2\x94\x81";
+    return box->h;
+}
+
+static bool edge_is_plain(const struct medge *e)
+{
+    return e->head == '>' && !e->tail && !e->dotted && !e->thick;
+}
+
+/* Draw an edge's ends between its two boxes: "▶", "┄▶", "━▶", "◀─▶", "o─o". */
+static void put_edge_ends(struct tam_render_buf *b, const struct medge *e,
+                          const struct tam_render_box *box, bool ascii)
+{
+    const char *line = edge_line(e, box, ascii);
     size_t start = b->len;
     if (e->tail) {
         if (e->tail == '<')
             tam__rbuf_puts(b, box->arrow_l);
         else
             tam__rbuf_putc(b, e->tail);
-        tam__rbuf_puts(b, box->h);
+        tam__rbuf_puts(b, line);
+    } else if ((e->dotted || e->thick) && e->head) {
+        tam__rbuf_puts(b, line);
     }
     if (e->head == '>')
         tam__rbuf_puts(b, box->arrow_r);
     else if (e->head)
         tam__rbuf_putc(b, e->head);
     else
-        tam__rbuf_puts(b, box->h);
+        tam__rbuf_puts(b, line);
     tam__rbuf_push_span(b, start, b->len, TAM_RENDER_STYLE_RULE);
 }
 
@@ -719,7 +738,7 @@ static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int ro
 }
 
 static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
-                      const struct tam_render_box *box)
+                      const struct tam_render_box *box, bool ascii)
 {
     int max_layer = g->max_layer;
     size_nodes(g);
@@ -786,10 +805,10 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                 tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
             }
             /* Show the far end unless it is the plain arrow to the box below. */
-            bool plain = g->edges[e].head == '>' && !g->edges[e].tail;
+            bool plain = edge_is_plain(&g->edges[e]);
             if (g->nodes[v].layer != l + 1 || out_from_layer > 1 || show_src || !plain) {
                 tam__rbuf_putc(b, ' ');
-                put_edge_ends(b, &g->edges[e], box);
+                put_edge_ends(b, &g->edges[e], box, ascii);
                 tam__rbuf_puts(b, " [");
                 put_node_name(b, g->nodes[v].label);
                 tam__rbuf_putc(b, ']');
@@ -807,7 +826,7 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
 }
 
 static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
-                          const struct tam_render_box *box)
+                          const struct tam_render_box *box, bool ascii)
 {
     int max_layer = g->max_layer;
     size_nodes(g);
@@ -882,23 +901,26 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
         }
     }
 
-    // List labeled edges below LR diagram for clarity.
-    bool any_lbl = false;
+    // List labeled or non-plain edges below LR diagram for clarity.
+    bool any_edge = false;
     for (size_t e = 0; e < g->n_edges; e++) {
-        if (g->edges[e].label) {
-            if (!any_lbl) {
+        if (g->edges[e].label || !edge_is_plain(&g->edges[e])) {
+            if (!any_edge) {
                 tam__rbuf_putc(b, '\n');
-                any_lbl = true;
+                any_edge = true;
             }
             tam__rbuf_puts(b, "  ");
             put_node_name(b, g->nodes[g->edges[e].from].label);
             tam__rbuf_putc(b, ' ');
-            size_t es = b->len;
-            tam__rbuf_putc(b, '(');
-            put_label_flat(b, g->edges[e].label, TAM_RENDER_STYLE_NONE);
-            tam__rbuf_putc(b, ')');
-            tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
-            put_edge_ends(b, &g->edges[e], box);
+            if (g->edges[e].label) {
+                size_t es = b->len;
+                tam__rbuf_putc(b, '(');
+                put_label_flat(b, g->edges[e].label, TAM_RENDER_STYLE_NONE);
+                tam__rbuf_putc(b, ')');
+                tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
+                tam__rbuf_putc(b, ' ');
+            }
+            put_edge_ends(b, &g->edges[e], box, ascii);
             tam__rbuf_putc(b, ' ');
             put_node_name(b, g->nodes[g->edges[e].to].label);
             tam__rbuf_putc(b, '\n');
@@ -1240,8 +1262,8 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
         mgraph_free(&g);
         return;
     }
-    if (!g.lr || !try_render_lr(b, &g, width, box))
-        render_td(b, &g, width, box);
+    if (!g.lr || !try_render_lr(b, &g, width, box, ascii))
+        render_td(b, &g, width, box, ascii);
 
     mgraph_free(&g);
 }

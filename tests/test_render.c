@@ -399,9 +399,54 @@ static void test_mermaid(void)
     assert(strstr(out_ends, "| o-o [E]"));
     assert(strstr(out_ends, "| x-x [F]"));
     assert(strstr(out_ends, "| > [G]"));
-    assert(strstr(out_ends, "| x [H]"));
+    assert(strstr(out_ends, "| .x [H]"));
     assert(strstr(out_ends, "| - [order]"));
     free(out_ends);
+
+    // Dotted and thick edges in TD and LR, Unicode and ASCII.
+    const char *td_dot = "flowchart TD\n  A -.-> B\n";
+    char *out_td_dot_u = render_str(TAM_RENDER_FORMAT_MERMAID, td_dot, 80, false);
+    assert(strstr(out_td_dot_u, "\xe2\x94\x84\xe2\x96\xb6 [B]"));
+    free(out_td_dot_u);
+    char *out_td_dot_a = render_str(TAM_RENDER_FORMAT_MERMAID, td_dot, 80, true);
+    assert(strstr(out_td_dot_a, "| .> [B]"));
+    free(out_td_dot_a);
+
+    const char *td_thick = "flowchart TD\n  A ==> B\n";
+    char *out_td_thick_u = render_str(TAM_RENDER_FORMAT_MERMAID, td_thick, 80, false);
+    assert(strstr(out_td_thick_u, "\xe2\x94\x81\xe2\x96\xb6 [B]"));
+    free(out_td_thick_u);
+    char *out_td_thick_a = render_str(TAM_RENDER_FORMAT_MERMAID, td_thick, 80, true);
+    assert(strstr(out_td_thick_a, "| => [B]"));
+    free(out_td_thick_a);
+
+    const char *td_dot_plain = "flowchart TD\n  A -.- B\n";
+    char *out_td_dp_u = render_str(TAM_RENDER_FORMAT_MERMAID, td_dot_plain, 80, false);
+    assert(strstr(out_td_dp_u, "\xe2\x94\x84 [B]"));
+    free(out_td_dp_u);
+    char *out_td_dp_a = render_str(TAM_RENDER_FORMAT_MERMAID, td_dot_plain, 80, true);
+    assert(strstr(out_td_dp_a, "| . [B]"));
+    free(out_td_dp_a);
+
+    const char *lr_styles =
+        "graph LR\n"
+        "  A -.-> B\n"
+        "  B ==> C\n"
+        "  C -.- D\n"
+        "  A -.->|opt| D\n";
+    char *out_lr_u = render_str(TAM_RENDER_FORMAT_MERMAID, lr_styles, 80, false);
+    assert(strstr(out_lr_u, "  A \xe2\x94\x84\xe2\x96\xb6 B\n"));
+    assert(strstr(out_lr_u, "  B \xe2\x94\x81\xe2\x96\xb6 C\n"));
+    assert(strstr(out_lr_u, "  C \xe2\x94\x84 D\n"));
+    assert(strstr(out_lr_u, "  A (opt) \xe2\x94\x84\xe2\x96\xb6 D\n"));
+    free(out_lr_u);
+
+    char *out_lr_a = render_str(TAM_RENDER_FORMAT_MERMAID, lr_styles, 80, true);
+    assert(strstr(out_lr_a, "  A .> B\n"));
+    assert(strstr(out_lr_a, "  B => C\n"));
+    assert(strstr(out_lr_a, "  C . D\n"));
+    assert(strstr(out_lr_a, "  A (opt) .> D\n"));
+    free(out_lr_a);
 
     // Unsupported diagram emits diagnostic + raw fallback.
     char *bad = render_str(TAM_RENDER_FORMAT_MERMAID, "sequenceDiagram\nA->>B: Hi\n", 80, true);

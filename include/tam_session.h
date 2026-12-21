@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Compositor device-access session over systemd-logind (fd-based, libc-only,
- * zero libdbus-1 / libsystemd / libseat / libudev runtime dependency).
+/* Experimental compositor device-access session over systemd-logind (not frozen
+ * at 1.0; fd-based, libc-only, zero libdbus-1 / libsystemd / libseat / libudev
+ * runtime dependency).
  *
  * Self-contained C17 header: no D-Bus, systemd, or Linux kernel header leaks.
  * Zero steady-state heap allocations during dispatch, device open/close, or

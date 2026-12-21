@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Build-time compiled keymaps, XKB-compatible modifier/latch/lock/group
- * state machine, keysym lookup, and XKB_V1 text export.
+/* Experimental build-time compiled keymaps, XKB-compatible modifier/latch/lock/
+ * group state machine, keysym lookup, Compose/dead-key matching, and XKB_V1
+ * text export (not frozen at 1.0).
  *
  * Self-contained C17 header: no libxkbcommon or Linux kernel header leaks.
  * Zero steady-state heap allocations on key/state/keysym paths. */

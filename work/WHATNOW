@@ -3,10 +3,23 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-21, with W63
+Updated: 2026-12-21, with W64
 
 
 STATE
+
+  0.32.1 on dev (W64): P07 pre-freeze review (R6), man3 catch-up, and
+  4-distro verification complete. Fred decided to keep libtam-dbus.a
+  optional and not frozen at 1.0.0 (preserving P35 Phase 3's plan to drop
+  libdbus-1). Added man/man3/tam_keymap.3 and tam_session.3; updated
+  libtam.3, tam_dbus.3, tam_render.3, tam_kms.3, tam_display.3,
+  tam_display_session.3, tam_compose.3, README, arch/dependencies.md,
+  plans/P07-api-freeze.md, and ROADMAP.md; added "not frozen at 1.0"
+  notices to optional/experimental headers; fixed a parallel-Make race on
+  build/.*flags.tmp in Makefile. Verified make test, make check-man,
+  make run-examples, all optional archive suites, and make test-distros
+  (Arch glibc, Alpine 3.23 musl, Void glibc, Void musl). Installed in
+  ~/.local.
 
   0.32.1 on dev (W63): Grapheme-aware layout extended to streamed
   terminal sources (`tam_render_row*` wrapped and horizontal scroll/chop
@@ -339,8 +352,9 @@ STATE
 
 NEXT
 
-  1. P07: Review 0.21.0-0.32.1 additions, update their man3 reference
-     pages, and run cross-distro verification ahead of the 1.0.0 freeze.
+  1. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
+     libtam-portal.a — awaits Fred's decision once tam-atom and fred.*
+     apps have proven the 0.17-0.32 APIs in real use.
 
 WAITING FOR FRED
 

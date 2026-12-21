@@ -29,15 +29,15 @@ void tam_display_session_close(struct tam_display_session *);
 .B libtam-display-session.a
 is an
 .B EXPERIMENTAL
-optional archive, not frozen at 1.0.  It needs libsystemd, which stays
-outside display and core; the display archive itself does not.  Link the
-optional archives before
+optional archive, not frozen at 1.0.  It needs libsystemd or libelogind,
+which stays outside display and core; the display archive itself does not.
+Link the optional archives before
 .BR libtam.a ,
 with
 .B "pkg-config --cflags --libs libtam-display-session" ,
 whose requirements bring in
 .B libtam-display
-and libsystemd.
+and libsystemd or libelogind.
 .PP
 The caller must first own a VT_PROCESS handoff from
 .BR tam_vt_claim (3).

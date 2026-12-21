@@ -22,7 +22,7 @@ Linux.
 | **PH04** | 0.17.x | Unicode text: libtam's own width table and grapheme clusters, the same on every libc and locale | [P08-unicode-text.md](plans/P08-unicode-text.md) | Done (2026-11-28) |
 | **PH05** | 0.18.x | Shared `poll()` event loop (`tam_loop`) promoted from `tam-atom`, `signalfd`, `pidfd`, non-blocking process runs, `inotify` | [P05-event-loop.md](plans/P05-event-loop.md) | Done (2026-11-29) |
 | **PH06** | 0.19.x | Arenas, string views, `vec`/`map`, bounded JSON pull reader, time/calendar helpers | [P06-containers-and-data.md](plans/P06-containers-and-data.md) | Done (2026-11-29) |
-| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.32.1`; freeze review not started) |
+| **PH07** | 0.20.x–1.0.0 | Cross-distro API audit, `man3` pages, and the `1.0.0` freeze of `libtam.a`, `libtam-render.a` and `libtam-portal.a` | [P07-api-freeze.md](plans/P07-api-freeze.md) | In progress (`0.32.1`; R6 review, `man3` pages, and 4-distro checks done; 1.0 freeze awaits Fred) |
 | **PH08** | TBD (1.x or experimental archives) | Queued requests: kitty keyboard, tam-pane P6 input/wire/compositor layers, `tam_args`, daemon readiness, display hardware gates | [P03-queued-requests.md](plans/P03-queued-requests.md) | Deferred |
 
 ## Decided
@@ -58,6 +58,9 @@ Linux.
   `tam_time.h`, and keep `libtam`'s own `.c` sources on `-std=c17` (Void
   Linux ships GCC 14.2.1) while public headers stay verified under strict
   C17 and C23.
+- 2026-12-21, Fred: keep `libtam-dbus.a` optional and not frozen at `1.0.0`
+  (because `tam_dbus.h` exposes `libdbus-1` types that `tamlinux` P35 Phase 3
+  plans to replace with a native D-Bus wire transport).
 
 ## Phases and milestones
 

@@ -1,0 +1,49 @@
+W64 P07 PRE-FREEZE REVIEW, MAN3 CATCH-UP, AND 4-DISTRO VERIFICATION
+
+Date: 2026-12-21
+AI harness: agy 1.6.1
+AI model: gemini-neon-medium
+Continues: W63
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of libtam."
+  Fred: "I agree with option A. Execute the slice."
+
+DONE
+
+  - Recorded Fred's decision (2026-12-21) to keep libtam-dbus.a optional and
+    not frozen at 1.0.0 (because tam_dbus.h exposes libdbus-1 types that
+    tamlinux P35 Phase 3 plans to replace with a native D-Bus wire transport).
+  - Completed R6 review (reviews/R6-post-0.20-additions.md) of all
+    0.21.0-0.32.1 additions: verified all 21 C translation units compile
+    cleanly under -O2 -std=c17 -Wall -Wextra -Wpedantic
+    -Wframe-larger-than=4096 with zero warnings.
+  - Added "not frozen at 1.0" notices to include/tam_dbus.h,
+    include/tam_keymap.h, include/tam_kms.h, include/tam_session.h, and
+    include/tam_wire.h.
+  - Added man/man3/tam_keymap.3 and man/man3/tam_session.3; updated
+    man/man3/libtam.3, tam_dbus.3, tam_render.3, tam_kms.3, tam_display.3,
+    tam_display_session.3, and tam_compose.3.
+  - Updated README, arch/dependencies.md, plans/P07-api-freeze.md, and
+    ROADMAP.md (dropping stale libdrm, wcwidth, and 0.20.8 references;
+    documenting libelogind fallback and all optional/experimental archives).
+  - Fixed a parallel-Make race in Makefile on the four build/.*flags.tmp
+    rules uncovered by make test-musl at -j16 (PID-scoped temp files).
+  - Verified make test, make check-man, make run-examples, all optional
+    archive suites (test-display, test-kms, test-keymap, test-tam-session,
+    test-wire, test-wire-interop, test-session), and make test-distros
+    (Arch glibc ASan/UBSan, Alpine 3.23 musl UBSan, Void glibc ASan/UBSan,
+    Void musl UBSan). Installed updated man3 pages/headers to ~/.local.
+  - Library VERSION unchanged (0.32.1; docs, header comments, and Makefile
+    only).
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  P07 pre-freeze review, man3 pages, and 4-distro verification are complete
+  at 0.32.1. The 1.0.0 freeze itself waits on Fred's decision once tam-atom
+  and fred.* apps have exercised the 0.17-0.32 APIs in real use.

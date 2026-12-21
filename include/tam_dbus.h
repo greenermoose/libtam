@@ -1,6 +1,8 @@
 #ifndef TAM_DBUS_H
 #define TAM_DBUS_H
 
+/* Optional libdbus-1 adapter for tam_loop (not frozen at 1.0). */
+
 #include <dbus/dbus.h>
 #include <stdint.h>
 #include "tam_loop.h"

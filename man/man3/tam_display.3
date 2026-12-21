@@ -91,10 +91,11 @@ void tam_display_connector_name(uint32_t type, uint32_t number,
 .fi
 .SH DESCRIPTION
 \fBlibtam-display.a\fP is an \fBEXPERIMENTAL\fP display API, not frozen at 1.0.
-It needs \fBlibtam.a\fP and libc only; link the optional archive before
-\fBlibtam.a\fP with \fBpkg-config --cflags --libs libtam-display\fP.  The
-related \fBlibtam-display-session.a\fP needs libsystemd; see
-\fBtam_display\fP(3).
+It needs \fBlibtam.a\fP and libc only (built against kernel \fI<drm/...>\fP
+headers); link the optional archive before \fBlibtam.a\fP with
+\fBpkg-config --cflags --libs libtam-display\fP.  The related
+\fBlibtam-display-session.a\fP needs libsystemd or libelogind; see
+\fBtam_display_session\fP(3).
 .PP
 \fBtam_display_inspect_fd\fP takes a borrowed descriptor whose caller already
 has legitimate session and device access.  It enables atomic and universal-plane

@@ -10,9 +10,14 @@ only the archives and object files they use.
 | `libtam.a` | Default (freezes at 1.0) | `libc` only (glibc or musl) | C17 compiler, Linux UAPI headers (`linux/fs.h`, `sys/syscall.h`) |
 | `libtam-render.a` | Default (freezes at 1.0) | `libtam.a` (`libc` only) | Same as `libtam.a` |
 | `libtam-portal.a` | Default (freezes at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
-| `libtam-display.a` | Experimental (optional) | `libtam.a` (`libc`), `libdrm` ioctl structs only | `pkg-config`, `libdrm` headers |
-| `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` | `pkg-config`, `libdrm`, `libsystemd` headers |
+| `libtam-dbus.a` | Default, optional (not frozen at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
+| `libtam-display.a` | Experimental (optional) | `libtam.a` (`libc` only) | Linux kernel `<drm/...>` UAPI headers (no `libdrm`) |
+| `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` or `libelogind` | `pkg-config`, `libsystemd` or `libelogind` headers |
+| `libtam-kms.a` | Experimental (optional) | `libc` only (glibc or musl) | Linux kernel `<drm/...>` and `<linux/netlink.h>` UAPI headers (no `libdrm`) |
+| `libtam-keymap.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler; build-time `tools/gen-compose.lua` compiles `layouts/compose` |
+| `libtam-session.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler (direct logind D-Bus wire client; no `libdbus-1`/`libsystemd`) |
 | `libtam-wire.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler; build-time `tools/gen-wire-protocol` (libc-only) regenerates checked-in stubs from `protocols/wayland.xml` |
+| `lua/tam/*.lua` | Shared Lua 5.5 library (not frozen at 1.0) | Lua 5.5 (`lua` or `tam-moon`) with `ffi`/`bit` | Installed to `$(PREFIX)/share/tamlinux/lua/tam/` via `make install-lua` |
 
 Core and render dependency discipline is enforced automatically by
 `tests/check-source.lua deps` in `make test`, which runs `readelf -d` on every core and

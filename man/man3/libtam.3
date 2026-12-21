@@ -72,9 +72,9 @@ and
 but no other library. Link it before the core.
 .TP
 .B libtam-dbus.a
-Asynchronous libdbus calls, signal subscriptions and owner watches on
-.BR tam_loop (3).
-See
+Optional asynchronous libdbus-1 adapter on
+.BR tam_loop (3)
+(not frozen at 1.0). See
 .BR tam_dbus (3).
 .TP
 .B libtam-portal.a
@@ -85,11 +85,39 @@ and
 .TP
 .B libtam-display.a
 Experimental console display inspection and owned restoration. It is
-not frozen at 1.0 and needs libdrm for hardware work.
+not frozen at 1.0 and uses kernel
+.I <drm/...>
+headers (no libdrm runtime dependency).
 .TP
 .B libtam-display-session.a
 Experimental logind session observation for an owned VT. It is not
-frozen at 1.0 and needs libsystemd. A caller must already own the VT.
+frozen at 1.0 and needs libsystemd or libelogind. A caller must already
+own the VT.
+.TP
+.B libtam-kms.a
+Experimental compositor-mode atomic KMS snapshot, routing solver, and
+apply primitives. It is not frozen at 1.0 and needs libc and kernel
+.I <drm/...>
+headers only. See
+.BR tam_kms (3).
+.TP
+.B libtam-keymap.a
+Experimental compiled keymaps, XKB state machine, XKB_V1 export, and
+Compose/dead-key matching. It is not frozen at 1.0 and needs libc only.
+See
+.BR tam_keymap (3)
+and
+.BR tam_compose (3).
+.TP
+.B libtam-session.a
+Experimental libc-only logind D-Bus wire client for compositor device
+access. It is not frozen at 1.0 and needs libc only. See
+.BR tam_session (3).
+.TP
+.B libtam-wire.a
+Experimental libc-only Wayland wire protocol core and generated
+protocol tables. It is not frozen at 1.0 and needs libc only. See
+.BR tam_wire (3).
 .PP
 There is no shared library. Installations remove an old
 .I libtam.so
@@ -109,11 +137,12 @@ cc -std=c17 -D_GNU_SOURCE prog.c \\
 For the experimental archives, link the optional archive before
 .BR libtam.a .
 Use
-.B pkg-config --cflags libdrm
-with
+.B pkg-config --cflags --libs libtam-display-session
+for
+.BR libtam-display-session ,
+which pulls in
 .B libtam-display
-and both libdrm and libsystemd with
-.BR libtam-display-session .
+and libsystemd or libelogind.
 Inspection IDs are transient; only an owned display state can restore
 a display after a mutation. The examples in
 .I examples/
@@ -126,8 +155,10 @@ returns the library version string. The version macros
 .BR TAM_VERSION_PATCH
 and
 .B TAM_VERSION_STRING
-come from the installed header. For libtam 0.20.8 the string is
-.BR 0.20.8 .
+come from the installed header and match the
+.I VERSION
+file (for example
+.BR 0.32.1 ).
 .SH EXAMPLE
 .nf
 #include <tam.h>
@@ -174,11 +205,16 @@ installs the pages under
 .BR tam_watch (3),
 .BR tam_uni (3),
 .BR tam_key (3),
+.BR tam_keymap (3),
 .BR tam_compose (3),
 .BR tam_tty (3),
 .BR tam_pager (3),
 .BR tam_render (3),
+.BR tam_dbus (3),
 .BR tam_portal (3),
 .BR tam_display (3),
 .BR tam_vt (3),
-.BR tam_display_session (3)
+.BR tam_display_session (3),
+.BR tam_kms (3),
+.BR tam_session (3),
+.BR tam_wire (3)

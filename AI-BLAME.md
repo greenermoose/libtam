@@ -128,3 +128,9 @@ subgraph titles, group edge-end labels, and wrapped member lists (`0.32.0`).
 grapheme-aware layout to streamed terminal sources, horizontal scroll/chop,
 `tam_render_label`, `tam_html_document_open`, and Markdown/HTML table cell
 wrapping (`0.32.1`). [Record](work/W63-grapheme-render-layout).
+
+2026-12-21: Antigravity CLI `1.6.1` (`gemini-neon-medium`) completed the
+P07 pre-freeze review (`R6`), added `tam_keymap(3)` and `tam_session(3)`,
+updated `man3`/README/dependency/plan docs, fixed a parallel-Make race on
+`build/.*flags.tmp`, and verified all four target distributions (`0.32.1`).
+[Record](work/W64-p07-review-and-docs).

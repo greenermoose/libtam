@@ -1,0 +1,117 @@
+.TH TAM_KEYMAP 3 "libtam 0.32.1" "libtam" "LIBTAM"
+.SH NAME
+tam_keymap \- experimental compiled keymaps, XKB state machine, and keysym lookup
+.SH SYNOPSIS
+.nf
+.B #include <tam_keymap.h>
+
+typedef uint32_t tam_keysym_t;
+
+tam_keysym_t tam_keysym_from_name(const char *name, bool case_insensitive);
+int tam_keysym_to_name(tam_keysym_t sym, char *buf, size_t buf_size);
+tam_keysym_t tam_keysym_to_lower(tam_keysym_t sym);
+tam_keysym_t tam_keysym_to_upper(tam_keysym_t sym);
+uint32_t tam_keysym_to_utf32(tam_keysym_t sym);
+
+size_t tam_keymap_builtin_count(void);
+const char *tam_keymap_builtin_name(size_t index);
+
+enum tam_keymap_result tam_keymap_compile(struct tam_keymap *out,
+    const struct tam_keymap_spec *spec, struct tam_keymap_error *err);
+uint32_t tam_keymap_num_groups(const struct tam_keymap *km);
+const char *tam_keymap_group_name(const struct tam_keymap *km, uint32_t group);
+tam_keysym_t tam_keymap_key_sym_by_level(const struct tam_keymap *km,
+    uint32_t evdev_code, uint32_t group, uint32_t level);
+uint32_t tam_keymap_find_keycode(const struct tam_keymap *km, uint32_t group,
+    tam_keysym_t sym);
+
+void tam_keymap_state_init(struct tam_keymap_state *st);
+uint32_t tam_keymap_state_key(struct tam_keymap_state *st,
+    const struct tam_keymap *km, uint32_t evdev_code, bool pressed);
+void tam_keymap_state_set_mask(struct tam_keymap_state *st,
+    const struct tam_keymap *km, uint32_t depressed, uint32_t latched,
+    uint32_t locked, uint32_t group);
+uint32_t tam_keymap_state_effective_mods(const struct tam_keymap_state *st);
+tam_keysym_t tam_keymap_state_key_sym(const struct tam_keymap_state *st,
+    const struct tam_keymap *km, uint32_t evdev_code);
+
+enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
+    char *buf, size_t cap, size_t *out_len, struct tam_keymap_error *err);
+.fi
+.PP
+Link with
+.BR "\-ltam\-keymap" .
+.SH DESCRIPTION
+.B libtam-keymap.a
+is an
+.B EXPERIMENTAL
+optional archive (not frozen at 1.0) providing build-time compiled keyboard
+layouts, an XKB-compatible modifier, latch, lock, group, and LED state
+machine, keysym lookup and conversion, XKB_V1 text serialization for Wayland
+.BR wl_keyboard.keymap ,
+and Compose/dead-key matching (see
+.BR tam_compose (3)).
+It depends on
+.B libc
+only and performs zero heap allocations on key, state, and keysym paths.
+.PP
+.B tam_keymap_compile
+compiles up to
+.B TAM_KEYMAP_MAX_GROUPS
+(4) comma-separated layouts, optional variants, and options (such as
+.IR compose:ralt ,
+.IR ctrl:nocaps ,
+or
+.IR grp:alt_shift_toggle )
+into a caller-owned
+.BR "struct tam_keymap" .
+Passing NULL or an empty layout string defaults to
+.IR us .
+.PP
+.B tam_keymap_state_init
+initializes a
+.B struct tam_keymap_state
+value.
+.B tam_keymap_state_key
+updates depressed, latched, locked, group, and LED state for an evdev key
+press or release and returns a bitmask of
+.B enum tam_keymap_state_change
+flags.
+.B tam_keymap_state_key_sym
+resolves the effective keysym under the current state, including Shift,
+Caps Lock, AltGr, Num Lock keypad digits, Shift+Tab, and
+Ctrl+Alt+F1..F12 VT switches.
+.PP
+.B tam_keymap_to_xkb_v1
+serializes a compiled keymap to a NUL-terminated XKB_V1 text string.
+Call with
+.I buf
+set to NULL to query the required length (excluding NUL) in
+.IR *out_len .
+.SH RETURN VALUE
+Functions returning
+.B enum tam_keymap_result
+return
+.B TAM_KEYMAP_OK
+on success or a non-zero error code
+.RB ( TAM_KEYMAP_INVALID ,
+.BR TAM_KEYMAP_UNKNOWN_LAYOUT ,
+.BR TAM_KEYMAP_UNKNOWN_OPTION ,
+.BR TAM_KEYMAP_TOO_SMALL ),
+filling
+.I err
+when non-NULL.
+.B tam_keysym_from_name
+returns
+.B TAM_KEYSYM_NO_SYMBOL
+when unknown.
+.B tam_keysym_to_name
+returns the written length (or \-1 on error).
+.B tam_keysym_to_utf32
+returns 0 when a keysym has no Unicode scalar.
+.B tam_keymap_find_keycode
+returns 0 when no keycode matches.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_compose (3),
+.BR tam_key (3)

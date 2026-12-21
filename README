@@ -164,8 +164,10 @@ CAPABILITIES & MODULES
 
   Module: tam_uni
   Header / Symbol: tam_utf8_*, tam_uni_* in <tam_uni.h>
-  Description: UTF-8 decode and encode, terminal display width from wcwidth,
-  string width, and truncation to a cell count without splitting a sequence.
+  Description: UTF-8 decode and encode, built-in Unicode 17.0.0 display width
+  and UAX #29 grapheme-cluster tables (independent of libc and locale),
+  cluster-aware string width, and truncation to a cell count without splitting
+  a cluster.
 
   Module: tam_key
   Header / Symbol: tam_key_* in <tam_key.h>
@@ -212,25 +214,37 @@ CAPABILITIES & MODULES
 
 Static libraries
 
-An optional experimental archive, libtam-display.a, now provides bounded
-DRM/KMS inspection, owned restoration and atomic transactions. It has no
-dependency on the core, portal, D-Bus or libdrm runtime. It uses installed
-libdrm UAPI headers at build time. See the display API <docs/display.md> for
-its ownership boundary and remaining feasibility gates. The optional
-libtam-display-session.a adapter uses libsystemd for session observation and
-seat validation, then existing permissions for direct device acquisition;
-neither dependency enters the core or portal archives.
+Optional experimental archives (not frozen at 1.0) provide compositor and
+console building blocks without pulling extra dependencies into the core:
 
-By default, libtam builds four static archives:
+- libtam-display.a: bounded DRM/KMS inspection, owned restoration and atomic
+  transactions. Uses kernel <drm/...> UAPI headers at build time with no
+  libdrm runtime dependency. See <docs/display.md>.
+- libtam-display-session.a: logind session observation and seat validation
+  using libsystemd or libelogind, then existing permissions for direct device
+  acquisition.
+- libtam-kms.a: compositor-mode atomic KMS snapshot, routing solver, request
+  builder, apply, flip events, and uevents using kernel <drm/...> headers.
+- libtam-keymap.a: libc-only compiled layouts, XKB state machine, XKB_V1
+  export, and Compose/dead-key matching (tam_compose_*).
+- libtam-session.a: libc-only logind D-Bus wire client for compositor device
+  access and GPU enumeration.
+- libtam-wire.a: libc-only Wayland wire protocol core and generated protocol
+  tables.
 
-- libtam.a is the core. It needs only libc.
-- libtam-dbus.a integrates private session and system D-Bus connections
-  with tam_loop. Link with pkg-config libtam-dbus and include tam_dbus.h
-  for asynchronous calls, signal and owner watches, and object exports.
-  Calls take a deadline and an expected reply signature. Cancel and close
-  suppress callbacks. libdbus supplies the message and iterator types.
-- libtam-portal.a holds the desktop FileChooser portal and links libdbus.
-- libtam-render.a provides document rendering and links the libtam core.
+By default, libtam builds four static archives (plus the shared Lua 5.5
+library under lua/tam/ installed to $(PREFIX)/share/tamlinux/lua/tam/):
+
+- libtam.a is the core (freezes at 1.0). It needs only libc.
+- libtam-render.a provides document rendering (freezes at 1.0) and links the
+  libtam core.
+- libtam-portal.a holds the desktop FileChooser portal (freezes at 1.0) and
+  links libdbus.
+- libtam-dbus.a is an optional archive (not frozen at 1.0) integrating private
+  session and system D-Bus connections with tam_loop. Link with pkg-config
+  libtam-dbus and include tam_dbus.h for asynchronous calls, signal and owner
+  watches, and sync/async object exports. libdbus supplies the message and
+  iterator types.
 
 Programs link libtam statically, so each carries only the objects it uses (a
 few kilobytes) and is tied to the exact libtam it was built and tested with.

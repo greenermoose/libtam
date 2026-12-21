@@ -246,8 +246,7 @@ build/display/tam_display_session.o: src/tam_display_session.c build/.session-fl
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) -MMD -MP -c $< -o $@
 
 build/.session-flags: FORCE | build
-	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(SESSION_LIBS)' > $@.tmp
-	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) $(SESSION_LIBS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
 
 $(SESSION_LIB): build/display/tam_display_session.o
 	$(AR) rcs $@ $^
@@ -260,12 +259,10 @@ build/display build/display-asan build/kms build/kms-asan:
 # Track compiler/flags as well as source/header dependencies, without forcing
 # unchanged objects to rebuild. Shell variables here contain build flags only.
 build/.flags: FORCE | build
-	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > $@.tmp
-	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
 
 build/.display-flags: FORCE | build
-	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > $@.tmp
-	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
 
 build/display/%.o: src/%.c build/.display-flags | build/display
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -442,8 +439,7 @@ build/san build/render-san:
 	mkdir -p $@
 
 build/.san-flags: FORCE | build
-	@printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS)' > $@.tmp
-	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
 
 build/san/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build/san
 	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -c $< -o $@

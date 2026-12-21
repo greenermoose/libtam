@@ -1,8 +1,9 @@
 # P07: API review and 1.0 freeze (0.20.x–1.0.0)
 
-- **Status:** in progress at `0.30.2`. The audit, review fixes and `man3` pages
-  landed through `0.20.8`; `0.21.0`–`0.30.2` added modules since. Before
-  1.0.0, review those additions and write their reference pages
+- **Status:** in progress at `0.32.1`. The `0.20.x` audit, `0.21.0`–`0.32.1`
+  review ([R6](../reviews/R6-post-0.20-additions.md)), `man3` pages, and
+  4-distro verification are complete; `1.0.0` freeze awaits Fred's decision
+  once `tam-atom` and `fred.*` apps have proven the APIs in real use
 - **Versions:** 0.20.0 to 1.0.0
 - **Roadmap phase:** PH07
 
@@ -19,10 +20,14 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
 - **Frozen:** the public API and documented behaviour of `libtam.a`,
   `libtam-render.a` and `libtam-portal.a`. After 1.0.0, `1.x` releases
   are additive only; a behaviour change needs a new function.
-- **Not frozen:** the experimental archives (`libtam-display.a`,
-  `libtam-display-session.a`, and any input, keymap or Wayland wire
-  archive from P03). Each says "experimental" in its header and in
-  `README` until it graduates in its own `1.x` release.
+- **Not frozen:** the optional `libtam-dbus.a` adapter (decided by Fred on
+  2026-12-21, because `tam_dbus.h` exposes `libdbus-1` types that
+  `tamlinux/plans/P35-dependency-shrink.md` Phase 3 plans to replace with a
+  native transport), the shared Lua 5.5 library (`lua/tam/`), and the
+  experimental archives (`libtam-display.a`, `libtam-display-session.a`,
+  `libtam-kms.a`, `libtam-keymap.a`, `libtam-session.a`, `libtam-wire.a`).
+  Each C header says "not frozen at 1.0" until it graduates in its own `1.x`
+  release.
 - Because programs link libtam statically and pin an exact version, the
   freeze is about source compatibility and semantics, not a shared
   library ABI.
@@ -126,6 +131,23 @@ Decided by Fred on 2026-11-28 (ROADMAP.md).
     `TAM_KEY_SEQ_TIMEOUT_MS` since the last feed, while a lone ESC is
     still released at the caller's short timeout. The public signature
     is unchanged.
+- **0.21.0–0.32.1: Post-0.20 additions, R6 review, `man3` catch-up, and 4-distro verification** — **Development (W39–W64)**
+  - Added optional `libtam-dbus.a` (`0.21.0`, extended in `844e678`),
+    retained HTML layout and reflow (`0.22.0`–`0.24.1`), embedded-NUL
+    rejection in `tam_read_line` (`0.24.2`), experimental `libtam-kms.a`
+    (`0.25.0`–`0.26.0`, kernel `<drm/...>` headers in `0.30.1`),
+    `libtam-keymap.a` and `tam_compose_*` (`0.26.x`, `0.31.0`–`0.31.2`),
+    `libtam-session.a` (`0.26.x`), `libtam-wire.a` (`0.27.0`–`0.29.1`,
+    reviewed in [R5](../reviews/R5-wire-review.md)), shared Lua 5.5 library
+    `lua/tam/` (`0.30.0`–`0.30.3`), `libelogind` fallback (`0.31.6`),
+    Mermaid renderer fixes (`0.31.3`–`0.32.0`, [P09](P09-mermaid-renderer.md)),
+    and grapheme-aware layout for streamed sources and tables (`0.32.1`).
+  - Audited in [R6](../reviews/R6-post-0.20-additions.md) (W64): added
+    `man/man3/tam_keymap.3` and `man/man3/tam_session.3`, brought
+    `libtam.3`, `tam_dbus.3`, `tam_render.3`, `tam_kms.3`, `tam_display.3`,
+    `tam_display_session.3`, `README`, and `arch/dependencies.md` up to date,
+    added `"not frozen at 1.0"` notices to optional/experimental headers, and
+    re-verified all four target distributions (`make test-distros`).
 - **1.0.0: API freeze**
   - Freeze the archives listed above.
 

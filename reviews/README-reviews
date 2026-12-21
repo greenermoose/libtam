@@ -70,4 +70,6 @@ IN THIS REPOSITORY
                                            exec paths at 0.20.0
     R4-modules-r3-skipped.md               the modules R3 did not read, at
                                            0.20.2
-    R5-wire-review.md    Wire ownership and backpressure
+    R5-wire-review.md                      Wire ownership and backpressure
+    R6-post-0.20-additions.md              0.21.0-0.32.1 additions ahead of
+                                           the 1.0 freeze

@@ -1,0 +1,126 @@
+.TH TAM_SESSION 3 "libtam 0.32.1" "libtam" "LIBTAM"
+.SH NAME
+tam_session \- experimental libc-only logind compositor device-access session
+.SH SYNOPSIS
+.nf
+.B #include <tam_session.h>
+
+enum tam_session_result tam_session_open(const char *session_id_hint,
+    struct tam_session **out, struct tam_session_error *err);
+enum tam_session_result tam_session_open_with(const char *session_id_hint,
+    const struct tam_session_transport_ops *ops, void *ops_ctx,
+    struct tam_session **out, struct tam_session_error *err);
+void tam_session_close(struct tam_session *s);
+
+int tam_session_fd(const struct tam_session *s);
+bool tam_session_is_active(const struct tam_session *s);
+unsigned int tam_session_vt(const struct tam_session *s);
+const char *tam_session_seat_name(const struct tam_session *s);
+const char *tam_session_object_path(const struct tam_session *s);
+
+enum tam_session_result tam_session_open_device(struct tam_session *s,
+    const char *path, int *out_fd, struct tam_session_error *err);
+enum tam_session_result tam_session_close_device(struct tam_session *s,
+    int fd, struct tam_session_error *err);
+enum tam_session_result tam_session_switch_vt(struct tam_session *s,
+    unsigned int vt, struct tam_session_error *err);
+enum tam_session_result tam_session_dispatch(struct tam_session *s,
+    struct tam_session_event *events, size_t max_events, size_t *out_count,
+    struct tam_session_error *err);
+
+enum tam_session_result tam_session_find_gpus(
+    struct tam_session_gpu_info *out, size_t max_gpus, size_t *out_count,
+    struct tam_session_error *err);
+enum tam_session_result tam_session_find_gpus_at(
+    const char *dev_dri_dir, const char *sys_drm_dir,
+    struct tam_session_gpu_info *out, size_t max_gpus, size_t *out_count,
+    struct tam_session_error *err);
+.fi
+.PP
+Link with
+.BR "\-ltam\-session" .
+.SH DESCRIPTION
+.B libtam-session.a
+is an
+.B EXPERIMENTAL
+optional archive (not frozen at 1.0) that talks directly to
+.B systemd-logind
+over the system D-Bus wire protocol using
+.B libc
+only, with no
+.IR libdbus-1 ,
+.IR libsystemd ,
+.IR libseat ,
+or
+.I libudev
+runtime dependency.
+Steady-state dispatch, device open/close, and VT switching perform zero heap
+allocations.
+.PP
+.B tam_session_open
+connects to the system bus, resolves the session (using
+.IR session_id_hint ,
+.BR XDG_SESSION_ID ,
+.IR auto ,
+or
+.BR GetSessionByPID(0) ),
+and calls
+.BR TakeControl(false) .
+.B tam_session_open_with
+accepts injectable transport and OS callbacks for hardware-free testing.
+.B tam_session_close
+releases all still-open devices via
+.BR ReleaseDevice ,
+calls
+.BR ReleaseControl ,
+and closes the bus socket.
+.PP
+.B tam_session_fd
+returns the non-blocking system-bus descriptor for integration with
+.BR tam_loop (3)
+or a Wayland event loop.
+.B tam_session_open_device
+opens a character device (such as a DRM card or evdev node) via
+.BR TakeDevice ,
+returning a close-on-exec descriptor in
+.IR *out_fd .
+.B tam_session_close_device
+releases and closes a previously opened device.
+.B tam_session_switch_vt
+requests a VT switch via
+.BR org.freedesktop.login1.Seat.SwitchTo .
+.B tam_session_dispatch
+reads pending bus messages without blocking, acknowledges
+.B PauseDevice
+requests with
+.BR PauseDeviceComplete ,
+closes duplicate
+.B ResumeDevice
+descriptors, and drains up to
+.I max_events
+events into
+.IR events .
+.PP
+.B tam_session_find_gpus
+enumerates primary DRM character devices
+.RI ( /dev/dri/card* ,
+major 226, minor < 64), sorted with
+.I boot_vga
+first and ascending card number thereafter.
+.B tam_session_find_gpus_at
+accepts custom directory paths for testing.
+.SH RETURN VALUE
+Functions returning
+.B enum tam_session_result
+return
+.B TAM_SESSION_OK
+on success or a non-zero error code on failure, populating
+.I err
+when non-NULL.
+.B tam_session_fd
+returns the bus descriptor or \-1 if closed.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_kms (3),
+.BR tam_loop (3),
+.BR tam_display_session (3)

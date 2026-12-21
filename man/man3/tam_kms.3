@@ -44,10 +44,17 @@ enum tam_kms_result tam_kms_uevent_read(int netlink_fd,
     struct tam_kms_uevent *out, bool *out_got_event,
     struct tam_kms_error *err);
 .fi
+.PP
+Link with
+.BR "\-ltam\-kms" .
 .SH DESCRIPTION
-.B tam_kms
-provides fd-based, session-agnostic atomic KMS primitives for compositors
-with no
+.B libtam-kms.a
+is an
+.B EXPERIMENTAL
+optional archive (not frozen at 1.0) providing fd-based, session-agnostic
+atomic KMS primitives for compositors using kernel
+.I <drm/...>
+headers with no
 .I libdrm
 or
 .I libudev

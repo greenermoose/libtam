@@ -9,9 +9,10 @@
 extern "C" {
 #endif
 
-/* Compositor-mode atomic KMS module (fd-based, session-agnostic, no libdrm
- * runtime dependency). Pure solver and request builder have no OS calls so
- * they can be tested on synthetic topologies without hardware. */
+/* Experimental compositor-mode atomic KMS module (not frozen at 1.0; fd-based,
+ * session-agnostic, no libdrm runtime dependency). Pure solver and request
+ * builder have no OS calls so they can be tested on synthetic topologies
+ * without hardware. */
 
 #define TAM_KMS_MAX_CONNECTORS 32
 #define TAM_KMS_MAX_CRTCS      16

@@ -1,46 +1,106 @@
-.TH TAM_DBUS 3 "libtam 0.32.1" "Tamlinux" "Library Functions Manual"
+.TH TAM_DBUS 3 "libtam 0.32.1" "libtam" "LIBTAM"
 .SH NAME
-tam_dbus_open, tam_dbus_call, tam_dbus_subscribe, tam_dbus_watch_name,
-tam_dbus_export, tam_dbus_cancel, tam_dbus_close \- drive libdbus on tam_loop
+tam_dbus \- optional libdbus-1 adapter on tam_loop
 .SH SYNOPSIS
 .nf
 .B #include <tam_dbus.h>
+
+typedef struct tam_dbus tam_dbus_t;
+typedef uint64_t tam_dbus_id_t;
+
+enum tam_dbus_status {
+    TAM_DBUS_OK,
+    TAM_DBUS_REMOTE_ERROR,
+    TAM_DBUS_BAD_REPLY,
+    TAM_DBUS_TIMEOUT,
+    TAM_DBUS_DISCONNECTED
+};
+
+tam_dbus_t *tam_dbus_open(tam_loop_t *loop, DBusBusType type,
+    tam_dbus_disconnect_fn disconnected, void *data);
+void tam_dbus_close(tam_dbus_t *bus);
+const char *tam_dbus_unique_name(const tam_dbus_t *bus);
+int tam_dbus_send(tam_dbus_t *bus, DBusMessage *message);
+
+tam_dbus_id_t tam_dbus_call(tam_dbus_t *bus, DBusMessage *message,
+    const char *signature, const char *expected_sender,
+    int timeout_ms, tam_dbus_reply_fn done, void *data);
+tam_dbus_id_t tam_dbus_subscribe(tam_dbus_t *bus, const char *sender,
+    const char *path, const char *interface, const char *member,
+    const char *arg0, tam_dbus_signal_fn fn, void *data);
+tam_dbus_id_t tam_dbus_export(tam_dbus_t *bus, const char *path,
+    tam_dbus_object_fn fn, void *data);
+tam_dbus_id_t tam_dbus_export_async(tam_dbus_t *bus, const char *path,
+    tam_dbus_async_fn fn, void *data);
+tam_dbus_id_t tam_dbus_watch_name(tam_dbus_t *bus, const char *name,
+    tam_dbus_owner_fn fn, void *data);
+void tam_dbus_cancel(tam_dbus_t *bus, tam_dbus_id_t id);
 .fi
 .PP
 Link with the flags printed by
 .BR "pkg-config --cflags --libs libtam-dbus" .
 .SH DESCRIPTION
-.B tam_dbus_open
-opens a private session or system bus connection on a caller-owned
-.BR tam_loop .
+.B libtam-dbus.a
+is an optional archive (not frozen at 1.0) that drives a private
+.B libdbus-1
+session or system bus connection on a caller-owned
+.BR tam_loop (3).
 Use the adapter and its callbacks only on the loop thread.
 .PP
+.B tam_dbus_open
+opens the private connection and attaches its watches and timeouts to
+.IR loop .
+.B tam_dbus_unique_name
+returns the connection's assigned unique bus name (or NULL if closed).
+.B tam_dbus_send
+queues a message (such as a deferred method reply or error) on the bus;
+the caller keeps its message reference.
+.PP
 .B tam_dbus_call
-queues a method call with a timeout in milliseconds and an expected
-reply signature without tuple parentheses. It can also check the sender.
-Callbacks distinguish a valid reply, a remote error, a bad reply,
-a timeout, and a disconnected transport.
+queues a method call with a positive timeout in milliseconds and an
+expected reply signature without tuple parentheses. It can also pin the
+expected sender. Callbacks distinguish a valid reply, a remote error, a
+bad reply, a timeout, and a disconnected transport.
 .B tam_dbus_subscribe
 queues a match rule and filters matching signals locally.
 .B tam_dbus_watch_name
-reports the current unique owner of a name and subsequent changes.
-An empty owner name means the service is absent.
+reports the current unique owner of a name and subsequent changes; an
+empty owner name means the service is absent.
+.PP
 .B tam_dbus_export
-dispatches incoming method calls at an object path.
+dispatches incoming method calls at an object path synchronously: return
+a new reply or error message (consumed by the adapter), or NULL to leave
+the call unhandled.
+.B tam_dbus_export_async
+dispatches incoming method calls asynchronously: return true to claim the
+call (keeping a
+.B dbus_message_ref
+to reply later via
+.BR tam_dbus_send ),
+or false to leave it unhandled.
 .PP
 Messages are borrowed for the duration of a callback. A method caller
-retains its outgoing reference. An exported handler hands the adapter
-ownership of the reply it returns.
+retains its outgoing reference.
 .B tam_dbus_cancel
 and
 .B tam_dbus_close
 suppress further callbacks and may be used during dispatch.
 Close the connection before freeing the loop.
 .SH RETURN VALUE
-Opening returns a connection or NULL with errno set.
-Starting an operation returns its nonzero ID or zero with errno set.
+.B tam_dbus_open
+returns a connection or NULL with
+.I errno
+set.
+.B tam_dbus_send
+returns 0 on success or \-1 with
+.I errno
+set.
+Starting an operation returns its nonzero ID or 0 with
+.I errno
+set.
 An operation ID belongs to its connection and may be passed to
 .BR tam_dbus_cancel .
 .SH SEE ALSO
 .BR tam_loop (3),
+.BR tam_portal (3),
 .BR libtam (3)

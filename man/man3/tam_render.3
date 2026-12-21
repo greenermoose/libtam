@@ -53,8 +53,32 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                       int width, bool ascii);
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                   int width, bool ascii);
+void tam_render_html_reader(struct tam_render_buf *b, const char *src,
+                         size_t len, int width);
+char *tam_html_decode_entities(const char *src, size_t len);
 void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                      int width, bool ascii);
+
+struct tam_html_document;
+struct tam_html_document *tam_html_document_open(const char *src, size_t len,
+                                                 int width, bool ascii);
+struct tam_html_document *tam_html_document_from_text(struct tam_render_buf *buf,
+                                                      int width);
+void tam_html_document_free(struct tam_html_document *doc);
+int tam_html_document_reflow(struct tam_html_document *doc, int width);
+const struct tam_render_styles *tam_html_document_styles(
+    const struct tam_html_document *doc);
+const struct tam_render_links *tam_html_document_links(
+    const struct tam_html_document *doc);
+size_t tam_html_document_row_count(const struct tam_html_document *doc);
+bool tam_html_document_row_position(const struct tam_html_document *doc,
+                                    size_t row, struct tam_position *position);
+bool tam_html_document_position_row(const struct tam_html_document *doc,
+                                    struct tam_position position, size_t *row);
+int tam_html_document_row(struct tam_html_document *doc, size_t row,
+                          const struct tam_render_row_style *style, char *out);
+int tam_html_document_row_bytes(struct tam_html_document *doc, size_t row,
+                                char *out, off_t *bytes);
 
 enum tam_render_format tam_render_detect_format(const char *path, struct tam_source *s,
                                      bool force_render);
@@ -69,8 +93,9 @@ _Static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64");
 .B libtam-render.a
 is the document rendering archive moved from
 .B tam-view
-in libtam 0.13.0: buffered input, UTF-8 row layout with styles and
-hyperlinks, and renderers for Markdown, HTML and Mermaid.
+in libtam 0.13.0: buffered input, grapheme-cluster-aware UTF-8 row layout
+with styles and hyperlinks, and renderers for Markdown, HTML (including
+retained reflowable documents) and Mermaid.
 .PP
 The archive needs
 .B libtam.a

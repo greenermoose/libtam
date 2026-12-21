@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Wayland wire protocol core: socket setup, message framing, client/server
- * object-id maps, signature-validated marshal/demarshal, and SCM_RIGHTS fd
- * passing. Libc-only, fd-transparent for tam_loop, zero steady-state heap
- * allocations per message.
+/* Experimental Wayland wire protocol core (not frozen at 1.0): socket setup,
+ * message framing, client/server object-id maps, signature-validated
+ * marshal/demarshal, and SCM_RIGHTS fd passing. Libc-only, fd-transparent for
+ * tam_loop, zero steady-state heap allocations per message.
  *
  * Self-contained C17/C23 header: no <sys/socket.h> or libwayland leaks. */
 #ifndef TAM_WIRE_H

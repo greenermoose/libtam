@@ -332,7 +332,10 @@ static void test_mermaid(void)
     assert(strstr(out_br, "| widget toolkit |"));
     assert(strstr(out_br, "< ok >"));
     assert(strstr(out_br, "< ?  >"));
-    assert(strstr(out_br, "(builds on) > [libtam C foundation]"));
+    // References name a box by its first line, and say which box an edge
+    // leaves when its layer holds several.
+    assert(strstr(out_br, "| [tam-atom] (builds on) > [libtam]"));
+    assert(strstr(out_br, "| [ok] > [libtam]"));
     free(out_br);
 
     char *out_br_lr = render_str(TAM_RENDER_FORMAT_MERMAID,
@@ -346,6 +349,33 @@ static void test_mermaid(void)
                                "graph TD\n  A[a<brx>b]\n", 80, true);
     assert(strstr(out_brx, "| a<brx>b |"));
     free(out_brx);
+
+    // A node whose name starts with "end" is a node, not a subgraph end.
+    char *out_end = render_str(TAM_RENDER_FORMAT_MERMAID,
+                               "graph TD\n  endpoint[Endpoint] --> db[DB]\n"
+                               "  subgraph s\n  x --> y\n  end\n", 80, true);
+    assert(strstr(out_end, "| Endpoint |"));
+    assert(strstr(out_end, "| DB |"));
+    assert(strstr(out_end, "| x |"));
+    assert(!strstr(out_end, "| end |") && !strstr(out_end, "invalid"));
+    free(out_end);
+
+    // A quoted label may hold the closing bracket.
+    char *out_q = render_str(TAM_RENDER_FORMAT_MERMAID,
+                             "graph TD\n  A[\"list [1]\"] --> B(\"f(x)\")\n", 80, true);
+    assert(strstr(out_q, "| list [1] |"));
+    assert(strstr(out_q, "| f(x) |"));
+    free(out_q);
+
+    // & joins nodes on either side of an edge.
+    char *out_amp = render_str(TAM_RENDER_FORMAT_MERMAID,
+                               "graph TD\n  A & B -->|uses| C & D\n", 80, true);
+    assert(strstr(out_amp, "| C |") && strstr(out_amp, "| D |"));
+    assert(strstr(out_amp, "[A] (uses) > [C]"));
+    assert(strstr(out_amp, "[A] (uses) > [D]"));
+    assert(strstr(out_amp, "[B] (uses) > [C]"));
+    assert(strstr(out_amp, "[B] (uses) > [D]"));
+    free(out_amp);
 
     // Unsupported diagram emits diagnostic + raw fallback.
     char *bad = render_str(TAM_RENDER_FORMAT_MERMAID, "sequenceDiagram\nA->>B: Hi\n", 80, true);

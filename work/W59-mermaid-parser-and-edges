@@ -1,0 +1,33 @@
+W59 MERMAID PARSER FIXES AND READABLE EDGE LISTS
+
+Date: 2026-12-21
+AI harness: Claude Code 2.1.353
+AI model: claude-opus-5-5
+
+GUIDANCE
+
+  After W58, Fred asked what else should be fixed in libtam and approved
+  five Mermaid items: three parser bugs and two readability fixes seen
+  in the tamlinux repo map.
+
+DONE
+
+  - 0.31.4: a line is a subgraph "end" only when "end" is a whole word,
+    so a node such as endpoint is no longer dropped.
+  - A quoted label may hold its closing bracket: A["list [1]"].
+  - & joins nodes on either side of an edge: A & B --> C & D.
+  - Edge lists name the box an edge leaves when its layer holds several
+    boxes: "[tam-atom] (builds on) > [libtam]".
+  - References name a box by the first line of its label, not the
+    whole label.
+  - Tests cover each change. All tests pass.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  Still open: subgraph titles and grouping, drawing dotted and thick
+  edges, Mermaid entity codes such as #quot;, the "[tam-view: ...]"
+  wording of renderer errors, and edge ends --o, --x and <-->.

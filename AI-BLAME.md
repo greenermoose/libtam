@@ -107,3 +107,7 @@ and dead-key matcher and its table compiler (`0.31.0`).
 2026-12-21: Claude Code `2.1.353` (Claude Opus 5.5) made the Mermaid
 renderer break labels at `<br/>` (`0.31.3`).
 [Record](work/W58-mermaid-line-breaks).
+
+2026-12-21: Claude Code `2.1.353` (Claude Opus 5.5) fixed three Mermaid
+parser bugs and made edge lists name both ends (`0.31.4`).
+[Record](work/W59-mermaid-parser-and-edges).

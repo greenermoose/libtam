@@ -177,6 +177,16 @@ static int label_size(const char *s, int *lines)
     return w;
 }
 
+/* Print a node's name, the first line of its label, styled. */
+static void put_node_name(struct tam_render_buf *b, const char *s)
+{
+    size_t start = b->len;
+    size_t len = 0;
+    const char *line = label_line(s, 0, &len);
+    tam__rbuf_putn(b, line, len);
+    tam__rbuf_push_span(b, start, b->len, TAM_RENDER_STYLE_NODE);
+}
+
 /* Print a label on one line, its line breaks shown as spaces, styled. */
 static void put_label_flat(struct tam_render_buf *b, const char *s,
                            unsigned char style)
@@ -329,7 +339,13 @@ static const char *parse_node_ref(const char *p, const char *end,
     char *label = NULL;
     if (lbl_start && close_tok) {
         size_t clen = strlen(close_tok);
-        const char *q = lbl_start;
+        const char *q = skip_ws(lbl_start, end);
+        /* A quoted label may hold the closing token, as in A["x [1]"]. */
+        if (q < end && (*q == '"' || *q == '\'')) {
+            const char *qe = memchr(q + 1, *q, (size_t)(end - q - 1));
+            if (qe)
+                q = qe + 1;
+        }
         while (q + clen <= end && memcmp(q, close_tok, clen) != 0)
             q++;
         if (q + clen <= end) {
@@ -646,6 +662,8 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
         // Render outgoing edges from this layer.
         size_t elo = g->edge_first[l], ehi = g->edge_first[l + 1];
         size_t out_from_layer = ehi - elo;
+        /* With several boxes in the layer, say which one an edge leaves. */
+        bool show_src = hi - lo > 1;
         for (size_t x = elo; x < ehi; x++) {
             size_t e = g->edges_by_layer[x];
             int v = g->edges[e].to;
@@ -653,6 +671,11 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
             size_t vs = b->len;
             tam__rbuf_puts(b, box->v);
             tam__rbuf_push_span(b, vs, b->len, TAM_RENDER_STYLE_RULE);
+            if (show_src) {
+                tam__rbuf_puts(b, " [");
+                put_node_name(b, g->nodes[g->edges[e].from].label);
+                tam__rbuf_putc(b, ']');
+            }
             if (g->edges[e].label) {
                 tam__rbuf_putc(b, ' ');
                 size_t es = b->len;
@@ -661,13 +684,13 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                 tam__rbuf_putc(b, ')');
                 tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
             }
-            if (g->nodes[v].layer != l + 1 || out_from_layer > 1) {
+            if (g->nodes[v].layer != l + 1 || out_from_layer > 1 || show_src) {
                 tam__rbuf_putc(b, ' ');
                 size_t as = b->len;
                 tam__rbuf_puts(b, g->edges[e].arrow ? box->arrow_r : box->h);
                 tam__rbuf_push_span(b, as, b->len, TAM_RENDER_STYLE_RULE);
                 tam__rbuf_puts(b, " [");
-                put_label_flat(b, g->nodes[v].label, TAM_RENDER_STYLE_NODE);
+                put_node_name(b, g->nodes[v].label);
                 tam__rbuf_putc(b, ']');
             }
             tam__rbuf_putc(b, '\n');
@@ -767,7 +790,7 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
                 any_lbl = true;
             }
             tam__rbuf_puts(b, "  ");
-            put_label_flat(b, g->nodes[g->edges[e].from].label, TAM_RENDER_STYLE_NODE);
+            put_node_name(b, g->nodes[g->edges[e].from].label);
             tam__rbuf_putc(b, ' ');
             size_t rs = b->len;
             tam__rbuf_puts(b, box->h);
@@ -781,7 +804,7 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
             tam__rbuf_puts(b, g->edges[e].arrow ? box->arrow_r : box->h);
             tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
             tam__rbuf_putc(b, ' ');
-            put_label_flat(b, g->nodes[g->edges[e].to].label, TAM_RENDER_STYLE_NODE);
+            put_node_name(b, g->nodes[g->edges[e].to].label);
             tam__rbuf_putc(b, '\n');
         }
     }
@@ -936,6 +959,56 @@ static void parse_state_line(const char *p, const char *end,
     }
 }
 
+/* True when the line at p starts with keyword `kw` as a whole word, so a
+ * node named endpoint is not taken for `end`. */
+static bool is_keyword(const char *p, const char *end, const char *kw)
+{
+    size_t n = strlen(kw);
+    return (size_t)(end - p) >= n && strncasecmp(p, kw, n) == 0 &&
+           (p + n == end || isspace((unsigned char)p[n]) || p[n] == ';');
+}
+
+/* Nodes joined by `&` on one side of an edge: A & B --> C. */
+struct node_list {
+    int *v;
+    size_t n, cap;
+};
+
+static bool node_list_push(struct node_list *l, int node)
+{
+    if (l->n == l->cap) {
+        size_t ncap = l->cap ? l->cap * 2 : 8;
+        int *grown = tam_reallocarray(l->v, ncap, sizeof(*grown));
+        if (!grown)
+            return false;
+        l->v = grown;
+        l->cap = ncap;
+    }
+    l->v[l->n++] = node;
+    return true;
+}
+
+static const char *parse_node_group(const char *p, const char *end,
+                                    struct mgraph *g, struct node_list *out)
+{
+    out->n = 0;
+    for (;;) {
+        int node = -1;
+        const char *after = parse_node_ref(p, end, g, &node);
+        if (!after)
+            return out->n ? p : NULL;
+        if (!node_list_push(out, node)) {
+            g->oom = true;
+            return NULL;
+        }
+        p = after;
+        const char *q = skip_ws(p, end);
+        if (q >= end || *q != '&')
+            return p;
+        p = q + 1;
+    }
+}
+
 void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                     int width, bool ascii)
 {
@@ -947,6 +1020,7 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
     bool header_ok = false;
     bool is_state = false;
     bool in_note = false;
+    struct node_list cur = {0}, dst = {0};
 
     size_t pos = 0;
     while (pos < len) {
@@ -1011,8 +1085,7 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
             continue;
         }
 
-        if (strncasecmp(p, "subgraph", 8) == 0 ||
-            strncasecmp(p, "end", 3) == 0 ||
+        if (is_keyword(p, end, "subgraph") || is_keyword(p, end, "end") ||
             strncasecmp(p, "style ", 6) == 0 ||
             strncasecmp(p, "classDef ", 9) == 0 ||
             strncasecmp(p, "class ", 6) == 0 ||
@@ -1021,8 +1094,7 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
             continue;
         }
 
-        int cur = -1;
-        const char *next_p = parse_node_ref(p, end, &g, &cur);
+        const char *next_p = parse_node_group(p, end, &g, &cur);
         if (!next_p)
             continue;
         p = next_p;
@@ -1034,18 +1106,24 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                                                    &thick, &arrow);
             if (!after_edge)
                 break;
-            int dst = -1;
-            const char *after_dst = parse_node_ref(after_edge, end, &g, &dst);
+            const char *after_dst = parse_node_group(after_edge, end, &g, &dst);
             if (!after_dst) {
                 free(elbl);
                 break;
             }
-            mgraph_add_edge(&g, cur, dst, elbl, dotted, thick, arrow);
+            for (size_t s = 0; s < cur.n; s++)
+                for (size_t d = 0; d < dst.n; d++)
+                    mgraph_add_edge(&g, cur.v[s], dst.v[d], elbl, dotted, thick, arrow);
             free(elbl);
+            struct node_list t = cur;
             cur = dst;
+            dst = t;
             p = after_dst;
         }
     }
+
+    free(cur.v);
+    free(dst.v);
 
     if (!header_ok || g.n_nodes == 0) {
         size_t ds = b->len;

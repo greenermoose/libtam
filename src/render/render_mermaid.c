@@ -22,6 +22,7 @@ struct mnode {
     int layer;
     int order;
     int box_w;
+    int lines;      /* label lines, split at Mermaid's <br> */
 };
 
 struct medge {
@@ -111,6 +112,87 @@ static bool mlayers_build(struct mgraph *g)
     return true;
 }
 
+/* Length of a Mermaid line-break tag at s (<br>, <br/>, <br />, any
+ * case), or 0. Mermaid uses it for a new line inside a label. */
+static size_t br_tag_len(const char *s, size_t n)
+{
+    if (n < 4 || s[0] != '<' || strncasecmp(s + 1, "br", 2) != 0)
+        return 0;
+    size_t i = 3;
+    while (i < n && (s[i] == ' ' || s[i] == '\t'))
+        i++;
+    if (i < n && s[i] == '/')
+        i++;
+    return i < n && s[i] == '>' ? i + 1 : 0;
+}
+
+/* Copy a label, turning each line-break tag into '\n'. */
+static char *label_dup(const char *s)
+{
+    size_t n = strlen(s);
+    char *out = malloc(n + 1);
+    if (!out)
+        return NULL;
+    size_t o = 0;
+    for (size_t i = 0; i < n;) {
+        size_t m = br_tag_len(s + i, n - i);
+        if (m) {
+            out[o++] = '\n';
+            i += m;
+        } else {
+            out[o++] = s[i++];
+        }
+    }
+    out[o] = '\0';
+    return out;
+}
+
+/* Line k of a label (0-based), or NULL past the last line. */
+static const char *label_line(const char *s, int k, size_t *len)
+{
+    for (; k > 0; k--) {
+        s = strchr(s, '\n');
+        if (!s)
+            return NULL;
+        s++;
+    }
+    const char *nl = strchr(s, '\n');
+    *len = nl ? (size_t)(nl - s) : strlen(s);
+    return s;
+}
+
+/* Width of the widest label line, and the number of lines. */
+static int label_size(const char *s, int *lines)
+{
+    int w = 0, k = 0;
+    size_t len;
+    const char *line;
+    while ((line = label_line(s, k, &len))) {
+        int lw = tam__render_str_width(line, len);
+        if (lw > w)
+            w = lw;
+        k++;
+    }
+    *lines = k;
+    return w;
+}
+
+/* Print a label on one line, its line breaks shown as spaces, styled. */
+static void put_label_flat(struct tam_render_buf *b, const char *s,
+                           unsigned char style)
+{
+    size_t start = b->len;
+    for (; *s; s++)
+        tam__rbuf_putc(b, *s == '\n' ? ' ' : *s);
+    tam__rbuf_push_span(b, start, b->len, style);
+}
+
+static void size_nodes(struct mgraph *g)
+{
+    for (size_t i = 0; i < g->n_nodes; i++)
+        g->nodes[i].box_w = label_size(g->nodes[i].label, &g->nodes[i].lines) + 4;
+}
+
 static int mgraph_find_or_add(struct mgraph *g, const char *id,
                               const char *label, enum node_shape shape)
 {
@@ -118,7 +200,7 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
     if (g->ids && tam_map_get_cstr(g->ids, id, &found)) {
         size_t i = (size_t)(uintptr_t)found - 1;
         if (label && *label) {
-            char *copy = strdup(label);
+            char *copy = label_dup(label);
             if (!copy) {
                 g->oom = true;
                 return (int)i;
@@ -146,7 +228,7 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
     struct mnode *n = &g->nodes[g->n_nodes];
     *n = (struct mnode){
         .id = strdup(id),
-        .label = strdup(label && *label ? label : id),
+        .label = label_dup(label && *label ? label : id),
         .shape = shape
     };
     if (!n->id || !n->label ||
@@ -177,7 +259,7 @@ static bool mgraph_add_edge(struct mgraph *g, int from, int to,
     g->edges[g->n_edges++] = (struct medge){
         .from = from,
         .to = to,
-        .label = label && *label ? strdup(label) : NULL,
+        .label = label && *label ? label_dup(label) : NULL,
         .dotted = dotted,
         .thick = thick,
         .arrow = arrow
@@ -452,9 +534,15 @@ static bool assign_layers(struct mgraph *g)
     return true;
 }
 
+/* Row `row` of a box `height` rows tall: a border, label lines padded to
+ * the box width, then a border. */
 static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int row,
-                         const struct tam_render_box *box)
+                         int height, const struct tam_render_box *box)
 {
+    size_t len = 0;
+    const char *line = row > 0 && row < height - 1
+                           ? label_line(n->label, row - 1, &len) : NULL;
+    int pad = n->box_w - 4 - (line ? tam__render_str_width(line, len) : 0);
     const char *tl = n->shape == SHAPE_ROUND ? box->r_tl : box->tl;
     const char *tr = n->shape == SHAPE_ROUND ? box->r_tr : box->tr;
     const char *bl = n->shape == SHAPE_ROUND ? box->r_bl : box->bl;
@@ -462,7 +550,7 @@ static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int ro
     int inner = n->box_w - 2;
 
     if (n->shape == SHAPE_DIAMOND) {
-        if (row == 0 || row == 2) {
+        if (row == 0 || row == height - 1) {
             tam__rbuf_putc(b, ' ');
             size_t rs = b->len;
             tam__rbuf_repeat(b, box->h, inner);
@@ -473,8 +561,10 @@ static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int ro
             tam__rbuf_puts(b, "< ");
             tam__rbuf_push_span(b, ls, b->len, TAM_RENDER_STYLE_RULE);
             size_t ns = b->len;
-            tam__rbuf_puts(b, n->label);
+            if (line)
+                tam__rbuf_putn(b, line, len);
             tam__rbuf_push_span(b, ns, b->len, TAM_RENDER_STYLE_NODE);
+            tam__rbuf_repeat(b, " ", pad);
             size_t rs = b->len;
             tam__rbuf_puts(b, " >");
             tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
@@ -488,14 +578,16 @@ static void draw_box_row(struct tam_render_buf *b, const struct mnode *n, int ro
         tam__rbuf_repeat(b, box->h, inner);
         tam__rbuf_puts(b, tr);
         tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
-    } else if (row == 1) {
+    } else if (row < height - 1) {
         size_t ls = b->len;
         tam__rbuf_puts(b, box->v);
         tam__rbuf_push_span(b, ls, b->len, TAM_RENDER_STYLE_RULE);
         tam__rbuf_putc(b, ' ');
         size_t ns = b->len;
-        tam__rbuf_puts(b, n->label);
+        if (line)
+            tam__rbuf_putn(b, line, len);
         tam__rbuf_push_span(b, ns, b->len, TAM_RENDER_STYLE_NODE);
+        tam__rbuf_repeat(b, " ", pad);
         tam__rbuf_putc(b, ' ');
         size_t rs = b->len;
         tam__rbuf_puts(b, box->v);
@@ -513,10 +605,7 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                       const struct tam_render_box *box)
 {
     int max_layer = g->max_layer;
-    for (size_t i = 0; i < g->n_nodes; i++) {
-        int lw = tam__render_str_width(g->nodes[i].label, strlen(g->nodes[i].label));
-        g->nodes[i].box_w = lw + 4;
-    }
+    size_nodes(g);
 
     for (int l = 0; l <= max_layer; l++) {
         size_t lo = g->layer_first[l], hi = g->layer_first[l + 1];
@@ -540,11 +629,15 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                 idx++;
             }
 
-            for (int r = 0; r < 3; r++) {
+            int height = 3;
+            for (size_t k = 0; k < rcount; k++)
+                if (g->nodes[row_nodes[k]].lines + 2 > height)
+                    height = g->nodes[row_nodes[k]].lines + 2;
+            for (int r = 0; r < height; r++) {
                 for (size_t k = 0; k < rcount; k++) {
                     if (k > 0)
                         tam__rbuf_puts(b, "  ");
-                    draw_box_row(b, &g->nodes[row_nodes[k]], r, box);
+                    draw_box_row(b, &g->nodes[row_nodes[k]], r, height, box);
                 }
                 tam__rbuf_putc(b, '\n');
             }
@@ -563,7 +656,9 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
             if (g->edges[e].label) {
                 tam__rbuf_putc(b, ' ');
                 size_t es = b->len;
-                tam__rbuf_printf(b, "(%s)", g->edges[e].label);
+                tam__rbuf_putc(b, '(');
+                put_label_flat(b, g->edges[e].label, TAM_RENDER_STYLE_NONE);
+                tam__rbuf_putc(b, ')');
                 tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
             }
             if (g->nodes[v].layer != l + 1 || out_from_layer > 1) {
@@ -572,9 +667,7 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                 tam__rbuf_puts(b, g->edges[e].arrow ? box->arrow_r : box->h);
                 tam__rbuf_push_span(b, as, b->len, TAM_RENDER_STYLE_RULE);
                 tam__rbuf_puts(b, " [");
-                size_t ns = b->len;
-                tam__rbuf_puts(b, g->nodes[v].label);
-                tam__rbuf_push_span(b, ns, b->len, TAM_RENDER_STYLE_NODE);
+                put_label_flat(b, g->nodes[v].label, TAM_RENDER_STYLE_NODE);
                 tam__rbuf_putc(b, ']');
             }
             tam__rbuf_putc(b, '\n');
@@ -593,10 +686,7 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
                           const struct tam_render_box *box)
 {
     int max_layer = g->max_layer;
-    for (size_t i = 0; i < g->n_nodes; i++) {
-        int lw = tam__render_str_width(g->nodes[i].label, strlen(g->nodes[i].label));
-        g->nodes[i].box_w = lw + 4;
-    }
+    size_nodes(g);
     /* Each layer is at least one cell wide, so only a narrow graph fits. */
     if (max_layer >= width) {
         return false;
@@ -633,13 +723,20 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
     }
 
     for (int row_idx = 0; row_idx < max_rows; row_idx++) {
-        for (int sub = 0; sub < 3; sub++) {
+        int height = 3;
+        for (int l = 0; l <= max_layer; l++) {
+            size_t at = g->layer_first[l] + (size_t)row_idx;
+            if (at < g->layer_first[l + 1] &&
+                g->nodes[g->by_layer[at]].lines + 2 > height)
+                height = g->nodes[g->by_layer[at]].lines + 2;
+        }
+        for (int sub = 0; sub < height; sub++) {
             for (int l = 0; l <= max_layer; l++) {
                 size_t at = g->layer_first[l] + (size_t)row_idx;
                 const struct mnode *found = at < g->layer_first[l + 1]
                                                 ? &g->nodes[g->by_layer[at]] : NULL;
                 if (found) {
-                    draw_box_row(b, found, sub, box);
+                    draw_box_row(b, found, sub, height, box);
                     tam__rbuf_repeat(b, " ", layer_w[l] - found->box_w);
                 } else {
                     tam__rbuf_repeat(b, " ", layer_w[l]);
@@ -670,23 +767,21 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
                 any_lbl = true;
             }
             tam__rbuf_puts(b, "  ");
-            size_t fs = b->len;
-            tam__rbuf_puts(b, g->nodes[g->edges[e].from].label);
-            tam__rbuf_push_span(b, fs, b->len, TAM_RENDER_STYLE_NODE);
+            put_label_flat(b, g->nodes[g->edges[e].from].label, TAM_RENDER_STYLE_NODE);
             tam__rbuf_putc(b, ' ');
             size_t rs = b->len;
             tam__rbuf_puts(b, box->h);
             tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
             size_t es = b->len;
-            tam__rbuf_printf(b, "(%s)", g->edges[e].label);
+            tam__rbuf_putc(b, '(');
+            put_label_flat(b, g->edges[e].label, TAM_RENDER_STYLE_NONE);
+            tam__rbuf_putc(b, ')');
             tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
             rs = b->len;
             tam__rbuf_puts(b, g->edges[e].arrow ? box->arrow_r : box->h);
             tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
             tam__rbuf_putc(b, ' ');
-            size_t ts = b->len;
-            tam__rbuf_puts(b, g->nodes[g->edges[e].to].label);
-            tam__rbuf_push_span(b, ts, b->len, TAM_RENDER_STYLE_NODE);
+            put_label_flat(b, g->nodes[g->edges[e].to].label, TAM_RENDER_STYLE_NODE);
             tam__rbuf_putc(b, '\n');
         }
     }

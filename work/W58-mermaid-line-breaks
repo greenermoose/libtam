@@ -1,0 +1,33 @@
+W58 MERMAID LINE BREAKS IN LABELS
+
+Date: 2026-12-21
+AI harness: Claude Code 2.1.353
+AI model: claude-opus-5-5
+
+GUIDANCE
+
+  Fred saw "<br/>" printed inside the boxes of the repo map in tam-knox
+  and asked for the root cause, and for the renderer to treat it as a
+  line break if that is the right fix. "<br/>" is Mermaid's own syntax
+  for a new line in a label, so the renderer is fixed, not the Markdown.
+
+DONE
+
+  - 0.31.3: the Mermaid renderer turns <br>, <br/> and <br /> (any
+    case) in node and edge labels into line breaks. Boxes grow to the
+    widest line and the tallest box in a row; inline references and
+    edge labels show the lines joined by spaces. Both top-down and
+    left-right layouts.
+  - Tests in tests/test_render.c cover boxes, diamonds, edge labels,
+    left-right layout and a look-alike tag. All tests pass.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  tam-knox and tam-view pick this up when rebuilt against 0.31.3.
+  Subgraph titles are still ignored, so a subgraph used as an edge end
+  shows as a bare box named by its id. Mermaid entity codes such as
+  #quot; are not decoded yet.

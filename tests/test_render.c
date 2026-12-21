@@ -318,6 +318,35 @@ static void test_mermaid(void)
     assert(strstr(out_sd, "(Escape) > [IDLE]"));
     free(out_sd);
 
+    // Mermaid's <br>, <br/> and <br /> break a label onto a new line.
+    const char *br =
+        "flowchart BT\n"
+        "  lib[\"libtam<br/>C foundation\"]\n"
+        "  atom[\"tam-atom<BR>widget toolkit\"] -->|builds<br />on| lib\n"
+        "  q{ok<br/>?} --> lib\n";
+    char *out_br = render_str(TAM_RENDER_FORMAT_MERMAID, br, 80, true);
+    assert(!strstr(out_br, "<br") && !strstr(out_br, "<BR"));
+    assert(strstr(out_br, "| libtam       |\n| C foundation |"));
+    assert(strstr(out_br, "+--------------+"));
+    assert(strstr(out_br, "| tam-atom       |"));
+    assert(strstr(out_br, "| widget toolkit |"));
+    assert(strstr(out_br, "< ok >"));
+    assert(strstr(out_br, "< ?  >"));
+    assert(strstr(out_br, "(builds on) > [libtam C foundation]"));
+    free(out_br);
+
+    char *out_br_lr = render_str(TAM_RENDER_FORMAT_MERMAID,
+                                 "graph LR\n  A[one<br>two] --> B[three]\n", 80, true);
+    assert(strstr(out_br_lr, "| one | --> | three |"));
+    assert(strstr(out_br_lr, "| two |"));
+    free(out_br_lr);
+
+    // A tag that only starts like <br> stays as written.
+    char *out_brx = render_str(TAM_RENDER_FORMAT_MERMAID,
+                               "graph TD\n  A[a<brx>b]\n", 80, true);
+    assert(strstr(out_brx, "| a<brx>b |"));
+    free(out_brx);
+
     // Unsupported diagram emits diagnostic + raw fallback.
     char *bad = render_str(TAM_RENDER_FORMAT_MERMAID, "sequenceDiagram\nA->>B: Hi\n", 80, true);
     assert(strstr(bad, "unsupported or invalid mermaid diagram"));

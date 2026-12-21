@@ -103,3 +103,7 @@ and dead-key matcher and its table compiler (`0.31.0`).
 
 2026-12-20: Claude Code `2.1.353` (Claude Opus 5.5) added Compose rules for
 38 Latin alphabets (`0.31.2`). [Record](work/W57-latin-compose).
+
+2026-12-21: Claude Code `2.1.353` (Claude Opus 5.5) made the Mermaid
+renderer break labels at `<br/>` (`0.31.3`).
+[Record](work/W58-mermaid-line-breaks).

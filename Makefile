@@ -161,8 +161,9 @@ WIRE_GEN_C = src/tam_wire_protocol_gen.c
 WIRE_GEN_H = include/tam_wire_protocol.h
 WAYLAND_INTEROP_CFLAGS ?= $(shell pkg-config --cflags wayland-client wayland-server 2>/dev/null)
 WAYLAND_INTEROP_LIBS ?= $(shell pkg-config --libs wayland-client wayland-server 2>/dev/null)
-SESSION_CFLAGS ?= $(shell pkg-config --cflags libsystemd 2>/dev/null)
-SESSION_LIBS ?= $(shell pkg-config --libs libsystemd 2>/dev/null)
+SESSION_PC := $(if $(shell pkg-config --exists libsystemd 2>/dev/null && echo yes),libsystemd,libelogind)
+SESSION_CFLAGS ?= $(shell pkg-config --cflags $(SESSION_PC) 2>/dev/null)
+SESSION_LIBS ?= $(shell pkg-config --libs $(SESSION_PC) 2>/dev/null)
 SESSION_LIB = build/libtam-display-session.a
 DISPLAY_VERSION := $(shell sed -n 's/^\#define TAM_DISPLAY_API_VERSION "\(.*\)"$$/\1/p' include/tam_display.h)
 DISPLAY_LIB = build/libtam-display.a
@@ -916,7 +917,7 @@ install-session: install-display $(SESSION_LIB)
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-display-session' \
 		'Description: Tamlinux optional seat access and session observation' 'Version: $(DISPLAY_VERSION)' \
-		'Requires: libtam-display = $(DISPLAY_VERSION), libsystemd' 'Cflags: -I$${includedir}' \
+		'Requires: libtam-display = $(DISPLAY_VERSION), $(SESSION_PC)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-display-session' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display-session.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-display-session.pc
 

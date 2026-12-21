@@ -377,9 +377,35 @@ static void test_mermaid(void)
     assert(strstr(out_amp, "[B] (uses) > [D]"));
     free(out_amp);
 
+    // Mermaid entity codes decode; a decoded <br> stays text.
+    char *out_ent = render_str(TAM_RENDER_FORMAT_MERMAID,
+                               "graph TD\n"
+                               "  A[\"say #quot;hi#quot; #35;1 #9829;\"] --> B[\"#lt;br#gt;\"]\n"
+                               "  B --> C[\"#foo; #0; #12\"]\n", 80, false);
+    assert(strstr(out_ent, " say \"hi\" #1 \xe2\x99\xa5 "));
+    assert(strstr(out_ent, " <br> "));
+    assert(strstr(out_ent, " #foo; #0; #12 "));
+    free(out_ent);
+
+    // Circle, cross and two-way edge ends.
+    char *out_ends = render_str(TAM_RENDER_FORMAT_MERMAID,
+                                "graph TD\n"
+                                "  A --o B\n  A --x C\n  A <--> D\n"
+                                "  A o--o E\n  A x--x F\n  A ---> G\n"
+                                "  A -.-x H\n  A --- order\n", 80, true);
+    assert(strstr(out_ends, "| o [B]"));
+    assert(strstr(out_ends, "| x [C]"));
+    assert(strstr(out_ends, "| <-> [D]"));
+    assert(strstr(out_ends, "| o-o [E]"));
+    assert(strstr(out_ends, "| x-x [F]"));
+    assert(strstr(out_ends, "| > [G]"));
+    assert(strstr(out_ends, "| x [H]"));
+    assert(strstr(out_ends, "| - [order]"));
+    free(out_ends);
+
     // Unsupported diagram emits diagnostic + raw fallback.
     char *bad = render_str(TAM_RENDER_FORMAT_MERMAID, "sequenceDiagram\nA->>B: Hi\n", 80, true);
-    assert(strstr(bad, "unsupported or invalid mermaid diagram"));
+    assert(strstr(bad, "[mermaid: unsupported or invalid diagram]"));
     assert(strstr(bad, "A->>B: Hi"));
     free(bad);
 }

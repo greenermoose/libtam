@@ -1,4 +1,5 @@
 #include "render_internal.h"
+#include "tam_uni.h"
 
 #include <ctype.h>
 #include <limits.h>
@@ -31,7 +32,8 @@ struct medge {
     char *label;
     bool dotted;
     bool thick;
-    bool arrow;
+    char head;      /* end at `to`: '>' arrow, 'o' circle, 'x' cross, 0 none */
+    char tail;      /* end at `from`, as head; '<' is an arrow */
 };
 
 struct mgraph {
@@ -126,7 +128,45 @@ static size_t br_tag_len(const char *s, size_t n)
     return i < n && s[i] == '>' ? i + 1 : 0;
 }
 
-/* Copy a label, turning each line-break tag into '\n'. */
+/* Length of a Mermaid entity code at s (#quot;, #35;), or 0; its
+ * UTF-8 text goes to out. Each code is longer than the text it makes. */
+static size_t entity_len(const char *s, size_t n, char out[4], size_t *out_len)
+{
+    static const struct { const char *name; const char *text; } named[] = {
+        { "quot", "\"" }, { "amp", "&" }, { "lt", "<" }, { "gt", ">" },
+        { "apos", "'" }, { "nbsp", "\xc2\xa0" }, { "num", "#" },
+    };
+    if (n < 3 || s[0] != '#')
+        return 0;
+    const char *semi = memchr(s + 1, ';', n - 1 < 10 ? n - 1 : 10);
+    if (!semi || semi == s + 1)
+        return 0;
+    size_t len = (size_t)(semi - s) + 1;
+    if (isdigit((unsigned char)s[1])) {
+        uint32_t cp = 0;
+        for (const char *d = s + 1; d < semi; d++) {
+            if (!isdigit((unsigned char)*d) || cp > 0x10FFFF)
+                return 0;
+            cp = cp * 10 + (uint32_t)(*d - '0');
+        }
+        if (cp == 0 || cp == '\n' || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+            return 0;
+        *out_len = tam_utf8_encode(cp, out);
+        return *out_len ? len : 0;
+    }
+    for (size_t i = 0; i < sizeof(named) / sizeof(named[0]); i++) {
+        size_t nl = strlen(named[i].name);
+        if (nl == len - 2 && memcmp(s + 1, named[i].name, nl) == 0) {
+            *out_len = strlen(named[i].text);
+            memcpy(out, named[i].text, *out_len);
+            return len;
+        }
+    }
+    return 0;
+}
+
+/* Copy a label, turning each line-break tag into '\n' and decoding
+ * entity codes. A decoded "<br>" stays text. */
 static char *label_dup(const char *s)
 {
     size_t n = strlen(s);
@@ -136,8 +176,14 @@ static char *label_dup(const char *s)
     size_t o = 0;
     for (size_t i = 0; i < n;) {
         size_t m = br_tag_len(s + i, n - i);
+        char text[4];
+        size_t tlen = 0;
         if (m) {
             out[o++] = '\n';
+            i += m;
+        } else if ((m = entity_len(s + i, n - i, text, &tlen))) {
+            memcpy(out + o, text, tlen);
+            o += tlen;
             i += m;
         } else {
             out[o++] = s[i++];
@@ -175,6 +221,27 @@ static int label_size(const char *s, int *lines)
     }
     *lines = k;
     return w;
+}
+
+/* Draw an edge's ends between its two boxes: "▶", "◀─▶", "o─o", "─x". */
+static void put_edge_ends(struct tam_render_buf *b, const struct medge *e,
+                          const struct tam_render_box *box)
+{
+    size_t start = b->len;
+    if (e->tail) {
+        if (e->tail == '<')
+            tam__rbuf_puts(b, box->arrow_l);
+        else
+            tam__rbuf_putc(b, e->tail);
+        tam__rbuf_puts(b, box->h);
+    }
+    if (e->head == '>')
+        tam__rbuf_puts(b, box->arrow_r);
+    else if (e->head)
+        tam__rbuf_putc(b, e->head);
+    else
+        tam__rbuf_puts(b, box->h);
+    tam__rbuf_push_span(b, start, b->len, TAM_RENDER_STYLE_RULE);
 }
 
 /* Print a node's name, the first line of its label, styled. */
@@ -252,7 +319,8 @@ static int mgraph_find_or_add(struct mgraph *g, const char *id,
 }
 
 static bool mgraph_add_edge(struct mgraph *g, int from, int to,
-                            const char *label, bool dotted, bool thick, bool arrow)
+                            const char *label, bool dotted, bool thick,
+                            char head, char tail)
 {
     if (from < 0 || to < 0)
         return false;
@@ -272,7 +340,8 @@ static bool mgraph_add_edge(struct mgraph *g, int from, int to,
         .label = label && *label ? label_dup(label) : NULL,
         .dotted = dotted,
         .thick = thick,
-        .arrow = arrow
+        .head = head,
+        .tail = tail
     };
     return true;
 }
@@ -376,46 +445,77 @@ static const char *parse_node_ref(const char *p, const char *end,
     return *node_out >= 0 ? p : NULL;
 }
 
+static bool is_id_char(char c)
+{
+    return isalnum((unsigned char)c) || c == '_';
+}
+
+/* An edge end mark at p: '>' or '<', or o or x when no name follows. */
+static char end_mark(const char *p, const char *end, bool tail)
+{
+    if (p >= end)
+        return 0;
+    if (*p == (tail ? '<' : '>'))
+        return *p;
+    if ((*p == 'o' || *p == 'x') &&
+        (tail ? p + 1 < end && (p[1] == '-' || p[1] == '=')
+              : p + 1 == end || !is_id_char(p[1])))
+        return *p;
+    return 0;
+}
+
+/* Edge operators: a run of -, = and . with optional end marks on either
+ * side: -->, ---, -.->, ==>, --o, --x, <-->, o--o, x--x, and longer runs.
+ * Also -- text --> and a |label| after the operator. */
 static const char *parse_edge_op(const char *p, const char *end,
                                  char **label_out, bool *dotted_out,
-                                 bool *thick_out, bool *arrow_out)
+                                 bool *thick_out, char *head_out, char *tail_out)
 {
     *label_out = NULL;
     *dotted_out = false;
     *thick_out = false;
-    *arrow_out = true;
+    *head_out = 0;
+    *tail_out = 0;
 
     p = skip_ws(p, end);
     if (p >= end)
         return NULL;
 
-    // Forms: -->, ---, -.->, -.-, ==>, ===, -- text -->, -. text .->
-    if (p + 2 < end && memcmp(p, "-.-", 3) == 0) {
-        *dotted_out = true;
-        p += 3;
-        if (p < end && *p == '>') {
+    const char *start = p;
+    char tail = end_mark(p, end, true);
+    if (tail)
+        p++;
+    const char *run = p;
+    bool dotted = false, thick = false;
+    while (p < end && (*p == '-' || *p == '=' || *p == '.')) {
+        dotted |= *p == '.';
+        thick |= *p == '=';
+        p++;
+    }
+    size_t run_len = (size_t)(p - run);
+    char head = end_mark(p, end, false);
+    if (run_len >= 2 && run[0] != '.' && run[run_len - 1] != '.' &&
+        (head || run_len >= 3)) {
+        *dotted_out = dotted;
+        *thick_out = thick && !dotted;
+        *head_out = head;
+        *tail_out = tail;
+        if (head)
             p++;
-        } else {
-            *arrow_out = false;
-        }
-    } else if (p + 3 < end && memcmp(p, "-.->", 4) == 0) {
-        *dotted_out = true;
-        p += 4;
-    } else if (p + 2 < end && (memcmp(p, "-->", 3) == 0 || memcmp(p, "---", 3) == 0)) {
-        *arrow_out = (p[2] == '>');
-        p += 3;
-    } else if (p + 2 < end && (memcmp(p, "==>", 3) == 0 || memcmp(p, "===", 3) == 0)) {
-        *thick_out = true;
-        *arrow_out = (p[2] == '>');
-        p += 3;
-    } else if (p + 2 < end && p[0] == '-' && p[1] == '-' && p[2] == ' ') {
+        goto label;
+    }
+    p = start;
+    *head_out = '>';
+
+    // -- text --> and -- text ---
+    if (p + 2 < end && p[0] == '-' && p[1] == '-' && p[2] == ' ') {
         const char *lstart = p + 3;
         const char *q = lstart;
         while (q + 3 <= end && memcmp(q, "-->", 3) != 0 && memcmp(q, "---", 3) != 0)
             q++;
         if (q + 3 > end)
             return NULL;
-        *arrow_out = (q[2] == '>');
+        *head_out = q[2] == '>' ? '>' : 0;
         const char *lend = q;
         while (lend > lstart && isspace((unsigned char)lend[-1]))
             lend--;
@@ -430,6 +530,7 @@ static const char *parse_edge_op(const char *p, const char *end,
         return NULL;
     }
 
+label:
     p = skip_ws(p, end);
     if (p < end && *p == '|') {
         const char *ls = p + 1;
@@ -684,11 +785,11 @@ static void render_td(struct tam_render_buf *b, struct mgraph *g, int width,
                 tam__rbuf_putc(b, ')');
                 tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
             }
-            if (g->nodes[v].layer != l + 1 || out_from_layer > 1 || show_src) {
+            /* Show the far end unless it is the plain arrow to the box below. */
+            bool plain = g->edges[e].head == '>' && !g->edges[e].tail;
+            if (g->nodes[v].layer != l + 1 || out_from_layer > 1 || show_src || !plain) {
                 tam__rbuf_putc(b, ' ');
-                size_t as = b->len;
-                tam__rbuf_puts(b, g->edges[e].arrow ? box->arrow_r : box->h);
-                tam__rbuf_push_span(b, as, b->len, TAM_RENDER_STYLE_RULE);
+                put_edge_ends(b, &g->edges[e], box);
                 tam__rbuf_puts(b, " [");
                 put_node_name(b, g->nodes[v].label);
                 tam__rbuf_putc(b, ']');
@@ -792,17 +893,12 @@ static bool try_render_lr(struct tam_render_buf *b, struct mgraph *g, int width,
             tam__rbuf_puts(b, "  ");
             put_node_name(b, g->nodes[g->edges[e].from].label);
             tam__rbuf_putc(b, ' ');
-            size_t rs = b->len;
-            tam__rbuf_puts(b, box->h);
-            tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
             size_t es = b->len;
             tam__rbuf_putc(b, '(');
             put_label_flat(b, g->edges[e].label, TAM_RENDER_STYLE_NONE);
             tam__rbuf_putc(b, ')');
             tam__rbuf_push_span(b, es, b->len, TAM_RENDER_STYLE_EDGE);
-            rs = b->len;
-            tam__rbuf_puts(b, g->edges[e].arrow ? box->arrow_r : box->h);
-            tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
+            put_edge_ends(b, &g->edges[e], box);
             tam__rbuf_putc(b, ' ');
             put_node_name(b, g->nodes[g->edges[e].to].label);
             tam__rbuf_putc(b, '\n');
@@ -954,7 +1050,7 @@ static void parse_state_line(const char *p, const char *end,
                 }
             }
         }
-        mgraph_add_edge(g, src_node, dst_node, elbl, false, false, true);
+        mgraph_add_edge(g, src_node, dst_node, elbl, false, false, '>', 0);
         free(elbl);
     }
 }
@@ -1059,7 +1155,7 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                 continue;
             } else {
                 size_t ds = b->len;
-                tam__rbuf_puts(b, "[tam-view: unsupported or invalid mermaid diagram]");
+                tam__rbuf_puts(b, "[mermaid: unsupported or invalid diagram]");
                 tam__rbuf_push_span(b, ds, b->len, TAM_RENDER_STYLE_EDGE);
                 tam__rbuf_putc(b, '\n');
                 tam__rbuf_putn(b, src, len);
@@ -1101,9 +1197,10 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
 
         for (;;) {
             char *elbl = NULL;
-            bool dotted = false, thick = false, arrow = true;
+            bool dotted = false, thick = false;
+            char head = 0, tail = 0;
             const char *after_edge = parse_edge_op(p, end, &elbl, &dotted,
-                                                   &thick, &arrow);
+                                                   &thick, &head, &tail);
             if (!after_edge)
                 break;
             const char *after_dst = parse_node_group(after_edge, end, &g, &dst);
@@ -1113,7 +1210,8 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
             }
             for (size_t s = 0; s < cur.n; s++)
                 for (size_t d = 0; d < dst.n; d++)
-                    mgraph_add_edge(&g, cur.v[s], dst.v[d], elbl, dotted, thick, arrow);
+                    mgraph_add_edge(&g, cur.v[s], dst.v[d], elbl, dotted, thick,
+                                    head, tail);
             free(elbl);
             struct node_list t = cur;
             cur = dst;
@@ -1127,7 +1225,7 @@ void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
 
     if (!header_ok || g.n_nodes == 0) {
         size_t ds = b->len;
-        tam__rbuf_puts(b, "[tam-view: empty or invalid mermaid flowchart]");
+        tam__rbuf_puts(b, "[mermaid: empty or invalid flowchart]");
         tam__rbuf_push_span(b, ds, b->len, TAM_RENDER_STYLE_EDGE);
         tam__rbuf_putc(b, '\n');
         tam__rbuf_putn(b, src, len);

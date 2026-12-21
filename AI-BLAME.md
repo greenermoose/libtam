@@ -111,3 +111,7 @@ renderer break labels at `<br/>` (`0.31.3`).
 2026-12-21: Claude Code `2.1.353` (Claude Opus 5.5) fixed three Mermaid
 parser bugs and made edge lists name both ends (`0.31.4`).
 [Record](work/W59-mermaid-parser-and-edges).
+
+2026-12-21: Claude Code `2.1.353` (Claude Opus 5.5) added Mermaid entity
+codes, `--o`/`--x`/`<-->` edge ends and the Mermaid renderer plan P09
+(`0.31.5`). [Record](work/W60-mermaid-slice-1).

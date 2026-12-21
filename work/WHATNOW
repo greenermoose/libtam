@@ -3,10 +3,17 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-20, with W57
+Updated: 2026-12-21, with W60
 
 
 STATE
+
+  0.31.5 on dev (W60): Mermaid entity codes such as #quot;, renderer
+  errors worded [mermaid: ...], and edge ends --o, --x, <-->, o--o,
+  x--x. 0.31.4 (W59): Mermaid parser fixes and edge lists that name
+  both ends. 0.31.3 (W58): Mermaid labels break at <br/>. All three
+  are installed in ~/.local; tam-knox 1.1.12 links 0.31.4. Plan:
+  plans/P09-mermaid-renderer.md.
 
   0.31.2 on dev (W57): Compose rules for 38 Latin alphabets.
 
@@ -312,12 +319,21 @@ STATE
 
 NEXT
 
-  1. 0.21.0 passed the libtam suite and a staged dock build. Verify
-     the bus adapter through the dock's authorized desktop trial.
-  2. P08: Extend grapheme-aware layout to streamed terminal sources
+  1. P09 slice 2, 0.31.6: draw dotted and thick Mermaid edges. Where,
+     how and what to test: plans/P09-mermaid-renderer.md.
+  2. P09 slice 3, 0.32.0: Mermaid subgraph titles and member lists,
+     using the plan's default design; then rebuild tam-knox on 0.32.0
+     and install it in ~/.local/bin.
+  3. P08: Extend grapheme-aware layout to streamed terminal sources
      and the other rendering formats.
 
 WAITING FOR FRED
+
+  The dock's authorized desktop trial, to verify the 0.21.0 bus
+  adapter (it passed the libtam suite and a staged dock build).
+
+  Fred's look at the repo map and delivery map in tam-knox after P09
+  slice 3.
 
   Feedback on libtam 0.30.3 in Tamlinux 0.8.7 Run. See W36 for the
   older local trial.

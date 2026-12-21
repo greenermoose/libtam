@@ -58,6 +58,8 @@ IN THIS REPOSITORY
   PH07 / P07-api-freeze.md
       0.20.x to 1.0.0: API audit, man3 pages, cross-libc verification,
       and the 1.0 freeze
+      0.31.3 to 0.32.0, inside PH07: P09-mermaid-renderer.md, Mermaid
+      renderer fixes for Tamlinux's own diagrams
   PH08 / P03-queued-requests.md
       after 1.0 or in experimental archives: kitty keys, tam-pane P6
       layers, tam_args, daemon readiness, display hardware gates

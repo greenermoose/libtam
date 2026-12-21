@@ -1,0 +1,39 @@
+W60 MERMAID ENTITY CODES, ERROR WORDING AND EDGE ENDS
+
+Date: 2026-12-21
+AI harness: Claude Code 2.1.353
+AI model: claude-opus-5-5
+
+GUIDANCE
+
+  Fred asked for the remaining Mermaid items as work slices, in the
+  most token-efficient order. He accepted three slices instead of
+  five, with the first done in this session while the renderer was
+  already in context, and the rest planned in
+  plans/P09-mermaid-renderer.md at the top of NEXT.
+
+DONE
+
+  - 0.31.5: labels decode entity codes (#quot;, #amp;, #lt;, #gt;,
+    #apos;, #nbsp;, #num; and decimal codes such as #9829;). A decoded
+    "<br>" stays text.
+  - Renderer errors say [mermaid: ...] instead of [tam-view: ...];
+    tam-knox shows them too.
+  - Edge operators are read as a run of -, = and . with optional ends:
+    --o, --x, <-->, o--o, x--x, and longer runs such as --->. The edge
+    list draws the ends: o, x, <-> (ASCII) or ◀─▶.
+  - Wrote P09, added ROADMAP rows 0.31.3 to 0.32.0, and fixed the
+    roadmap's stale 0.31.2 version line. Moved the dock bus-adapter
+    trial from NEXT to WAITING FOR FRED, where it was blocked.
+  - Tests cover each change. All tests pass.
+
+FAILED
+
+  I edited the renderer after releasing my earlier claim, so tam-work
+  refused the new claim until --allow-dirty; the changes were all
+  mine.
+
+HANDOFF
+
+  NEXT 1 and 2 are P09 slices 2 and 3. tam-knox still links 0.31.4;
+  slice 3 rebuilds it.

@@ -1,4 +1,4 @@
--- tam/json.lua: Pure LuaJIT RFC 8259 JSON encoder and decoder.
+-- tam/json.lua: RFC 8259 JSON encoder and decoder for tam-moon (needs bit).
 -- Supports sort_keys, custom separators, indent, empty-array sentinel,
 -- duplicate-key rejection, and max nesting depth enforcement.
 

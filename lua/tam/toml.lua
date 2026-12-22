@@ -1,4 +1,4 @@
--- tam/toml.lua: Strict, bounded TOML 1.0 parser for LuaJIT 2.1.
+-- tam/toml.lua: Strict, bounded TOML 1.0 parser for tam-moon (needs bit).
 -- Rejects invalid UTF-8, duplicate keys, excessive nesting, and >4300-digit integers.
 
 local bit = require("bit")

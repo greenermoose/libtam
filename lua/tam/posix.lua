@@ -1,5 +1,5 @@
--- tam/posix.lua: Pure LuaJIT FFI bindings to Linux POSIX APIs.
--- Unified foundation module for Tamlinux LuaJIT tools and scripts.
+-- tam/posix.lua: FFI bindings to Linux POSIX APIs for tam-moon (needs ffi, bit).
+-- Unified foundation module for Tamlinux Lua tools and scripts.
 -- Zero external LuaRocks dependencies.
 
 local ffi = require("ffi")

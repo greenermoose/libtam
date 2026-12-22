@@ -1,4 +1,4 @@
--- tam/re.lua: LuaJIT FFI wrapper for libpcre2-8 with PCRE2 JIT enabled.
+-- tam/re.lua: tam-moon FFI wrapper for libpcre2-8 with PCRE2 JIT enabled.
 -- Provides Python-compatible regex semantics (lookbehinds, alternation,
 -- backreferences, \b, I/M/S/UTF flags) at native JIT speed.
 

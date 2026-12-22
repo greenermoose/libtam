@@ -173,6 +173,12 @@ Linux.
 | **TBD** | Daemon readiness notification (`sd_notify` and s6 notification fd) | Deferred |
 | **TBD** | Console display hardware gates (`docs/display.md`) requiring Fred at the hardware | Deferred |
 
+## Proposed keyboard work · [P03](plans/P03-queued-requests.md)
+
+Queue shared keyboard action validation, prefix lookup and UTF-8 Compose
+results under PH08. Keep the freeze independent and compare existing
+callers before replacing adapters. No version assigned to this proposal.
+
 ## How a milestone is done
 
 A milestone is done when its acceptance checks in the phase plan pass

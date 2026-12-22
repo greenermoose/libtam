@@ -56,30 +56,9 @@ work begins.
   multi-monitor trial and physical fbcon/VT/desktop handoff requiring
   Fred at the hardware.
 
-## Keyboard actions (Tamlinux P40 proposal)
+## Keyboard actions
 
-Keep this outside the frozen API until reviewed. Use an experimental
-archive or wait for PH08. Start with examples shared with tam-idol P05.
-
-- Represent an ID, title, scope, triggers and one typed action as bounded
-  data. Reuse `tam_key_name_parse` for terminal events and
-  `tam_keysym_from_name` / `tam_keysym_to_name` for desktop symbols.
-  Preserve physical codes separately. Test aliases, punctuation, layout
-  changes and the old macro CLI's accepted and rejected names.
-- Compile an explicit sequence prefix tree, text rules and a catalog in
-  stable order with the same generation. Check duplicates, reservations,
-  overlapping scopes, ambiguous prefixes, field references and unknown
-  variables. Report both source locations. Reject executable text.
-  Keep parsing, lookup and fixtures free of Wayland, UI and Lua runtime
-  dependencies. Share context parsing with the planned app binding reader.
-- Add a length-aware UTF-8 result alongside the scalar Compose API.
-  Reuse the existing rules and per-context state. Compare every existing
-  sequence and proper prefix, interleave two contexts and test malformed,
-  overlong and multi-code-point results without truncation. Reuse one
-  bounded reader for the keymaps we emit under Tamlinux P39.
-- Test reproducible output, previous-format migration, corrupt input,
-  memory limits and cancellation. Consumers own reload and focus.
-  No existing API changes or new package are assumed by this proposal.
+Moved to [P10](P10-keyboard-actions.md) on 2026-12-21, with versions.
 
 ## Acceptance
 

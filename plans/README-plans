@@ -64,5 +64,9 @@ IN THIS REPOSITORY
       after 1.0 or in experimental archives: kitty keys, tam-pane P6
       layers, tam_args, daemon readiness, display hardware gates
 
+  Supporting: P10-keyboard-actions.md
+      0.33.0 to 0.36.0: action files, keymap reader, Compose strings and
+      typed text, outside the 1.0 freeze
+
   Fred accepted this order, from the 2026-11-28 review (W20), on
   2026-11-28 (ROADMAP.md, Decided).

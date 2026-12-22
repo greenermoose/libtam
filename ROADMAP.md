@@ -173,11 +173,18 @@ Linux.
 | **TBD** | Daemon readiness notification (`sd_notify` and s6 notification fd) | Deferred |
 | **TBD** | Console display hardware gates (`docs/display.md`) requiring Fred at the hardware | Deferred |
 
-## Proposed keyboard work · [P03](plans/P03-queued-requests.md)
+## Keyboard slices · [P10](plans/P10-keyboard-actions.md)
 
-Queue shared keyboard action validation, prefix lookup and UTF-8 Compose
-results under PH08. Keep the freeze independent and compare existing
-callers before replacing adapters. No version assigned to this proposal.
+Parse and check action files, read our own keymaps back, return whole
+Compose strings and expand typed text. These archives stay outside the 1.0
+freeze. Say "Do the next work slice for libtam" to continue.
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.33.0** | Parse, check and write action files (KB08) | Planned |
+| **0.34.0** | Read back the keymaps we write (KB16) | Planned |
+| **0.35.0** | Let Compose produce whole strings (KB17) | Planned |
+| **0.36.0** | Match typed tokens and expand templates (KB21) | Planned |
 
 ## How a milestone is done
 

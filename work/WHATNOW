@@ -3,13 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-21, with W65
+Updated: 2026-12-21, with W66
 
 
 STATE
 
-  W65. P03 queues action validation outside the API freeze.
-  Keyboard work remains unscheduled.
+  W66 (documents only). Keyboard slices are in
+  plans/P10-keyboard-actions.md.
+  KB16 is ready. KB08 waits for tam-idol KB07.
 
   0.32.1 on dev (W64): P07 pre-freeze review (R6), man3 catch-up, and
   4-distro verification complete. Fred decided to keep libtam-dbus.a

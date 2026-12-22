@@ -122,6 +122,8 @@ static int parse_option(const char *opt, uint32_t *flags)
 		*flags |= TAM_KEYMAP_OPT_GRP_CAPS;
 	else if (strcmp(opt, "grp:win_space_toggle") == 0)
 		*flags |= TAM_KEYMAP_OPT_GRP_WIN_SPACE;
+	else if (strcmp(opt, "shift:both_capslock_cancel") == 0)
+		*flags |= TAM_KEYMAP_OPT_SHIFT_BOTH_CAPS;
 	else
 		return -1;
 	return 0;

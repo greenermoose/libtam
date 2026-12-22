@@ -139,6 +139,28 @@ static void test_state_machine(void)
 	CHECK((st.locked & TAM_KEYMAP_MOD_LOCK) == 0);
 	CHECK((st.leds & TAM_KEYMAP_LED_CAPS) == 0);
 
+	/* shift:both_capslock_cancel: both Shifts lock, one Shift unlocks. */
+	struct tam_keymap both;
+	struct tam_keymap_spec sp_both = {
+		.layouts = "us", .options = "compose:menu,shift:both_capslock_cancel"
+	};
+	CHECK(tam_keymap_compile(&both, &sp_both, NULL) == TAM_KEYMAP_OK);
+	struct tam_keymap_state bs;
+	tam_keymap_state_init(&bs);
+	tam_keymap_state_key(&bs, &both, 42, true);
+	CHECK((bs.locked & TAM_KEYMAP_MOD_LOCK) == 0);
+	tam_keymap_state_key(&bs, &both, 54, true);
+	CHECK((bs.locked & TAM_KEYMAP_MOD_LOCK) != 0);
+	tam_keymap_state_key(&bs, &both, 42, false);
+	tam_keymap_state_key(&bs, &both, 54, false);
+	CHECK((bs.leds & TAM_KEYMAP_LED_CAPS) != 0);
+	CHECK(tam_keymap_state_key_sym(&bs, &both, 30) == 'A');
+	/* One Shift alone unlocks. */
+	tam_keymap_state_key(&bs, &both, 54, true);
+	tam_keymap_state_key(&bs, &both, 54, false);
+	CHECK((bs.locked & TAM_KEYMAP_MOD_LOCK) == 0);
+	CHECK(tam_keymap_state_key_sym(&bs, &both, 30) == 'a');
+
 	/* Right Alt with compose:ralt -> Multi_key, does NOT set Mod1 */
 	CHECK(tam_keymap_state_key_sym(&st, &km, 100) == TAM_KEYSYM_Multi_key);
 	tam_keymap_state_key(&st, &km, 100, true);

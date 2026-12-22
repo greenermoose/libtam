@@ -137,6 +137,15 @@ uint32_t tam_keymap_state_key(struct tam_keymap_state *st,
 			st->group = (st->group + 1u) % km->group_count;
 		}
 
+		/* Both Shifts turn Caps Lock on; one Shift alone turns it off. */
+		if ((km->options & TAM_KEYMAP_OPT_SHIFT_BOTH_CAPS) &&
+		    (evdev_code == TAM_EV_LEFTSHIFT || evdev_code == TAM_EV_RIGHTSHIFT)) {
+			bool other = is_down(st, evdev_code == TAM_EV_LEFTSHIFT ?
+				TAM_EV_RIGHTSHIFT : TAM_EV_LEFTSHIFT);
+			if (other != ((st->locked & TAM_KEYMAP_MOD_LOCK) != 0u))
+				st->locked ^= TAM_KEYMAP_MOD_LOCK;
+		}
+
 		/* Group-toggle chord options */
 		if (km->group_count > 1u) {
 			bool toggle = false;

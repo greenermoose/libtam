@@ -1,4 +1,4 @@
-.TH TAM_KEYMAP 3 "libtam 0.32.2" "libtam" "LIBTAM"
+.TH TAM_KEYMAP 3 "libtam 0.32.3" "libtam" "LIBTAM"
 .SH NAME
 tam_keymap \- experimental compiled keymaps, XKB state machine, and keysym lookup
 .SH SYNOPSIS
@@ -61,6 +61,7 @@ compiles up to
 (4) comma-separated layouts, optional variants, and options (such as
 .IR compose:ralt ,
 .IR ctrl:nocaps ,
+.IR shift:both_capslock_cancel ,
 or
 .IR grp:alt_shift_toggle )
 into a caller-owned

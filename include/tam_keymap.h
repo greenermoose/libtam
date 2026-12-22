@@ -182,7 +182,8 @@ enum tam_keymap_option {
 	TAM_KEYMAP_OPT_GRP_ALT_SHIFT    = 1u << 9,
 	TAM_KEYMAP_OPT_GRP_CTRL_SHIFT   = 1u << 10,
 	TAM_KEYMAP_OPT_GRP_CAPS         = 1u << 11,
-	TAM_KEYMAP_OPT_GRP_WIN_SPACE    = 1u << 12
+	TAM_KEYMAP_OPT_GRP_WIN_SPACE    = 1u << 12,
+	TAM_KEYMAP_OPT_SHIFT_BOTH_CAPS  = 1u << 13
 };
 
 enum tam_keymap_result {

@@ -1,0 +1,30 @@
+W67 PARALLEL INSTALL RACE
+
+Date: 2026-12-23
+AI harness: Claude Code 2.1.357
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Do an available work slice that takes us toward Tamlinux
+  0.8.11." Fred approved the plan: "Start the plan"
+
+DONE
+
+  - 0.32.4: a parallel make naming install together with other install
+    goals built some libraries twice at once. "install" ran a sub-make
+    that could not see what the outer make was building. It now uses one
+    only when it is the sole goal.
+  - Before: tam-bud's nine install goals with -j16 failed 6 of 30 runs
+    ("cannot stat build/libtam.a"), and every run built libtam.a twice.
+  - After: 40 runs, no failure and no archive built twice. The installed
+    file list matches a serial run of the old rules. A sole
+    "make -j16 install" passed. make test and make check-man passed.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  Consumers get the fix only when they pin 0.32.4.

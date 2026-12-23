@@ -729,11 +729,20 @@ _clean:
 
 # libtam 0.3.0 and earlier installed a shared libtam.so; install removes it so
 # nothing links it by accident.
+# A sub-make cannot see what this make is already building, so under -j two
+# of them rebuild the same archives at once. Use one only when "install" is
+# the sole goal; otherwise keep every goal in this make.
+INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-man install-lua
+
+ifeq ($(MAKECMDGOALS),install)
 install:
 	+@$(RUN_SESSION) "libtam: install" $(MAKE) --no-print-directory _install
+else
+install: $(INSTALL_GOALS)
+endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, man, lua" $(MAKE) --no-print-directory install-core install-portal install-dbus install-render install-keymap install-man install-lua
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam

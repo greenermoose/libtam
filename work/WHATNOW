@@ -3,10 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-21, with W66
+Updated: 2026-12-23, with W67
 
 
 STATE
+
+  0.32.4 on dev (W67): a parallel make naming install with other install
+  goals no longer builds a library twice. It failed about one build in
+  five with tam-bud's goal list. Not installed or pinned anywhere.
 
   W66 (documents only). Keyboard slices are in
   plans/P10-keyboard-actions.md.
@@ -361,6 +365,8 @@ NEXT
      apps have proven the 0.17-0.32 APIs in real use.
 
 WAITING FOR FRED
+
+  Whether 0.32.4 joins Tamlinux 0.8.11 (W67).
 
   The dock's authorized desktop trial, to verify the 0.21.0 bus
   adapter (it passed the libtam suite and a staged dock build).

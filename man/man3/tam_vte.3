@@ -1,0 +1,67 @@
+.TH TAM_VTE 3 "libtam 0.36.0" "libtam" "LIBTAM"
+.SH NAME
+tam_vte \- experimental terminal core shared by tam-last and tam-balm
+.SH SYNOPSIS
+.nf
+.B #include <tam_vte_term.h>
+.B #include <tam_vte_font.h>
+.B #include <tam_vte_keys.h>
+.B #include <tam_vte_pty.h>
+.B #include <tam_vte_render.h>
+
+int tam_vte_term_init(struct tam_vte_term *t, int cols, int rows);
+void tam_vte_term_free(struct tam_vte_term *t);
+void tam_vte_term_set_identity(struct tam_vte_term *t,
+    const char *program, const char *version);
+int tam_vte_term_resize(struct tam_vte_term *t, int cols, int rows);
+void tam_vte_term_feed(struct tam_vte_term *t, const void *data,
+    size_t len);
+
+int tam_vte_pty_spawn(struct tam_vte_pty *p, const char *program,
+    char *const argv[], const char *term_name, int cols, int rows,
+    int width, int height, char *err, size_t errlen);
+
+void tam_vte_render(const struct tam_vte_term *t,
+    struct tam_vte_font *f, const struct tam_vte_palette *pal,
+    uint32_t *pixels, int width, int height, int pad, bool focused);
+.fi
+.SH DESCRIPTION
+These functions are a terminal without a window. The caller reads the
+pseudo-terminal and feeds the bytes to the grid, writes the grid's
+.I reply
+bytes back, encodes key presses, and draws the grid into its own
+XRGB8888 pixels. Nothing here opens a display or waits for input.
+.PP
+.BR tam_vte_term_set_identity ()
+names the program that owns the terminal. Programs that ask which
+terminal they run in (XTVERSION and DA2) get that name and version.
+Text is copied and reduced to printable ASCII without spaces.
+.BR tam_vte_pty_spawn ()
+sets the same name as
+.BR TERM_PROGRAM .
+The calling program must have one thread.
+.PP
+.I <tam_vte_select.h>
+holds selection,
+.I <tam_vte_search.h>
+scrollback search,
+.I <tam_vte_url.h>
+links, and
+.I <tam_vte_osc.h>
+color and base64 helpers. Each header documents its own functions.
+.PP
+.B TAM_LAST_FONT
+names the font file when the caller gives none.
+.SH RETURN VALUE
+Functions that return
+.B int
+return 0 on success and \-1 on failure. Those that take
+.I err
+write a message there.
+.SH STABILITY
+Not frozen at 1.0.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_compose (3),
+.BR tam_keymap (3),
+.BR tam_uni (3)

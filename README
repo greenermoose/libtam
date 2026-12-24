@@ -227,6 +227,10 @@ console building blocks without pulling extra dependencies into the core:
   builder, apply, flip events, and uevents using kernel <drm/...> headers.
 - libtam-keymap.a: libc-only compiled layouts, XKB state machine, XKB_V1
   export, and Compose/dead-key matching (tam_compose_*).
+- libtam-vte.a: the terminal itself: escape-sequence parser, grid and
+  scrollback, TrueType drawing, key encoding and the pseudo-terminal
+  (tam_vte_*). Needs libc, libm, libtam.a and libtam-keymap.a. tam-last and
+  tam-balm share it. make install includes it.
 - libtam-session.a: libc-only logind D-Bus wire client for compositor device
   access and GPU enumeration.
 - libtam-wire.a: libc-only Wayland wire protocol core and generated protocol

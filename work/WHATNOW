@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-24, with W70
+Updated: 2026-12-24, with W71
 
 
 STATE
+
+  0.36.0 on dev (W71): added libtam-vte.a, the terminal core moved from
+  tam-last 0.3.24 (parser, grid, fonts, key encoding, pty, drawing), so
+  that tam-last and tam-balm share it. make install and make test include
+  it. Planned KB17 moved to 0.37.0 and KB21 to 0.38.0.
 
   0.35.1 on dev (W70, tam-zest BD03): tam.posix chooses struct stat,
   nlink_t/blksize_t widths and the O_DIRECTORY/O_NOFOLLOW values by

@@ -151,6 +151,24 @@ TAM_SESSION_SRCS = src/tam_session_dbus.c src/tam_session_logind.c \
 TAM_SESSION_OBJS = $(patsubst src/%.c,build/tam-session/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_SAN_OBJS = $(patsubst src/%.c,build/tam-session-asan/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_LIB = build/libtam-session.a
+# libtam-vte.a: the terminal itself (parser, grid, fonts, key encoding, pty
+# and software drawing) shared by tam-last and tam-balm. Needs libc, libm,
+# libtam.a and libtam-keymap.a.
+VTE_SRCS = src/vte/vt.c src/vte/osc.c src/vte/term.c src/vte/select.c \
+           src/vte/search.c src/vte/url.c src/vte/render.c src/vte/pty.c \
+           src/vte/keys_map.c src/vte/keys_compose.c src/vte/keys_encode.c \
+           src/vte/keys_trace.c src/vte/font.c src/vte/raster.c src/vte/ttf.c \
+           src/vte/box.c src/vte/symbols.c
+# us first, so that 'include us' resolves.
+VTE_LAYOUTS = layouts/us.layout layouts/us-intl.layout layouts/dvorak.layout \
+              layouts/colemak.layout layouts/uk.layout layouts/de.layout \
+              layouts/fr.layout
+VTE_HEADERS = $(wildcard include/tam_vte_*.h)
+VTE_GEN = build/vte_layouts_gen.c
+VTE_OBJS = $(patsubst src/vte/%.c,build/vte/%.o,$(VTE_SRCS)) build/vte/vte_layouts_gen.o
+VTE_SAN_OBJS = $(patsubst src/vte/%.c,build/vte-asan/%.o,$(VTE_SRCS)) build/vte-asan/vte_layouts_gen.o
+VTE_LIB = build/libtam-vte.a
+VTE_TEST_BINS = build/test_vte_term build/test_vte_font build/test_vte_keys build/test_vte_render
 WIRE_SRCS = src/tam_wire_msg.c src/tam_wire_map.c \
             src/tam_wire_conn.c src/tam_wire_sock.c \
             src/tam_wire_protocol_gen.c \
@@ -176,6 +194,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus _dbus install-dbus uninstall-dbus
+.PHONY: vte _vte test-vte install-vte uninstall-vte
 .PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all:
@@ -228,6 +247,12 @@ keymap:
 
 _keymap:
 	@$(RUN_STAGE) "Build libtam-keymap.a" $(MAKE) --no-print-directory $(KEYMAP_LIB)
+
+vte:
+	+@$(RUN_SESSION) "libtam: vte" $(MAKE) --no-print-directory _vte
+
+_vte:
+	@$(RUN_STAGE) "Build libtam-vte.a" $(MAKE) --no-print-directory $(VTE_LIB)
 
 actions:
 	+@$(RUN_SESSION) "libtam: actions" $(MAKE) --no-print-directory _actions
@@ -363,6 +388,37 @@ build/test_actions: tests/test_actions.c $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) 
 test-actions: build/test_actions
 	$(LUA) tests/run-native.lua bins build/test_actions
 	$(LUA) tests/check-source.lua deps build/test_actions
+
+build/vte build/vte-asan:
+	mkdir -p $@
+
+build/gen-vte-layouts: tools/gen-vte-layouts.c include/tam_vte_evdev.h include/tam_vte_keys.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< -o $@
+
+$(VTE_GEN): build/gen-vte-layouts $(VTE_LAYOUTS)
+	./build/gen-vte-layouts -o $@ $(VTE_LAYOUTS)
+
+build/vte/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h build/.flags | build/vte
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc/vte -MMD -MP -c $< -o $@
+
+build/vte/vte_layouts_gen.o: $(VTE_GEN) $(VTE_HEADERS) build/.flags | build/vte
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+build/vte-asan/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h build/.san-flags | build/vte-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc/vte -MMD -MP -c $< -o $@
+
+build/vte-asan/vte_layouts_gen.o: $(VTE_GEN) $(VTE_HEADERS) build/.san-flags | build/vte-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+
+$(VTE_LIB): $(VTE_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_vte_%: tests/test_vte_%.c tests/check.h tests/ttf_fixture.h $(VTE_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests -Isrc/vte $< $(VTE_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -lm -o $@
+
+test-vte: $(VTE_TEST_BINS)
+	$(LUA) tests/run-native.lua bins $^
 
 build/tam-session build/tam-session-asan:
 	mkdir -p $@
@@ -595,6 +651,7 @@ _test-c:
 	@$(RUN_STAGE) "Man page checks" $(MAKE) --no-print-directory check-man
 	@$(RUN_STAGE) "Test framework self-tests" $(LUA) tests/tam_test/run.lua tests/test_framework.lua
 	@$(RUN_STAGE) "C unit, render, OOM, and fuzz tests" $(LUA) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
+	@$(RUN_STAGE) "Terminal core tests (libtam-vte)" $(MAKE) --no-print-directory test-vte
 	@$(RUN_STAGE) "Private D-Bus portal and dbus tests" $(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
 	@$(RUN_STAGE) "Header standalone checks" env CC='$(CC)' $(LUA) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
 	@$(RUN_STAGE) "Core libc-only dependency checks" $(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)
@@ -763,7 +820,7 @@ _clean:
 # A sub-make cannot see what this make is already building, so under -j two
 # of them rebuild the same archives at once. Use one only when "install" is
 # the sole goal; otherwise keep every goal in this make.
-INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-man install-lua
+INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-vte install-man install-lua
 
 ifeq ($(MAKECMDGOALS),install)
 install:
@@ -773,7 +830,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, vte, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
@@ -865,6 +922,17 @@ install-keymap: install-core $(KEYMAP_LIB)
 		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 
+install-vte: install-core install-keymap $(VTE_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 $(VTE_HEADERS) $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(VTE_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-vte' \
+		'Description: Tamlinux terminal core: parser, grid, fonts, keys and drawing' 'Version: $(VERSION)' \
+		'Requires: libtam-keymap = $(VERSION), libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-vte -lm' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
+
 install-actions: install-core install-keymap $(ACTIONS_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_actions.h $(DESTDIR)$(PREFIX)/include/
@@ -902,7 +970,7 @@ uninstall:
 	+@$(RUN_SESSION) "libtam: uninstall" $(MAKE) --no-print-directory _uninstall
 
 _uninstall:
-	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-session uninstall-man
+	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man
 
 uninstall-wire:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
@@ -916,6 +984,10 @@ uninstall-wire:
 uninstall-tam-session:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_session.h $(DESTDIR)$(PREFIX)/lib/libtam-session.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
+
+uninstall-vte:
+	rm -f $(addprefix $(DESTDIR)$(PREFIX)/,$(VTE_HEADERS)) $(DESTDIR)$(PREFIX)/lib/libtam-vte.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 
 uninstall-keymap:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a

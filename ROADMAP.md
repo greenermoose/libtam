@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.35.1` (branch `dev`)
+- **Current version:** `0.36.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -187,8 +187,17 @@ freeze. Say "Do the next work slice for libtam" to continue.
 | **0.34.0** | Read back the keymaps we write (KB16) | Done (2026-12-24) |
 | **0.35.0** | Parse, check and write action files (KB08) | Done (2026-12-24) |
 | **0.35.1** | Correct `struct stat` and open flags on ARM64 in `tam.posix` (tam-zest BD03) | Done (2026-12-24) |
-| **0.36.0** | Let Compose produce whole strings (KB17) | Planned |
-| **0.37.0** | Match typed tokens and expand templates (KB21) | Planned |
+| **0.37.0** | Let Compose produce whole strings (KB17) | Planned |
+| **0.38.0** | Match typed tokens and expand templates (KB21) | Planned |
+
+## Terminal core
+
+`libtam-vte.a` is the terminal that `tam-last` and `tam-balm` share. It stays
+outside the 1.0 freeze.
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.36.0** | Move the parser, grid, fonts, keys, pty and drawing here from tam-last | Done (2026-12-24) |
 
 ## How a milestone is done
 

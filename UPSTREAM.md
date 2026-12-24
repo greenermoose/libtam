@@ -59,6 +59,20 @@ An idea taken without its code goes in `ideas/`, not here.
   a local JSON snapshot and emit the semicolon-terminated names and their Unicode code points.
 - **Taken:** 2026-12-03
 
+## tam-last terminal core
+
+- **Project:** tam-last (https://github.com/greenermoose/tam-last)
+- **License:** GNU General Public License, version 3 or later
+- **Source:** `src/{vt,osc,term,select,search,url,render,pty}.c`,
+  `src/font/`, `src/keys/`, their headers, `tools/gen-layouts.c`,
+  `layouts/README-layouts` and four unit tests, at tam-last 0.3.24
+- **Here:** `src/vte/`, `include/tam_vte_*.h`, `tools/gen-vte-layouts.c`,
+  `tests/test_vte_*.c`
+- **Changes:** Moved, not copied: tam-last links `libtam-vte.a`. Names
+  changed from `tl_` to `tam_vte_`. The caller now gives the program name
+  and version. The layout files were already identical here.
+- **Taken:** 2026-12-24
+
 ## How to record a piece
 
 One section per piece, newest last:

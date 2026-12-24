@@ -1,0 +1,33 @@
+W71 TERMINAL CORE SHARED BY TAM-LAST AND TAM-BALM (0.36.0)
+
+Date: 2026-12-24
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred asked for our own text console after login and approved the
+  tam-balm plan. He chose a new tam-balm repository, one full-screen
+  terminal per display, and tam-clam inside it. Its step 2 moves the
+  terminal core here.
+
+DONE
+
+  - Moved 17 source files, 14 headers, the layout compiler and four unit
+    tests from tam-last 0.3.24 to src/vte, include/tam_vte_*.h, tools and
+    tests. Renamed tl_ to tam_vte_ by script.
+  - The library no longer names tam-last. The caller gives its program
+    name and version (tam_vte_term_set_identity, tam_vte_pty_spawn,
+    tam_vte_render_header, tam_vte_title_format_fallback). The name is
+    reduced to printable ASCII because it goes into an escape sequence.
+  - TERM stays tam-last, the terminfo entry for this terminal, and
+    TAM_LAST_FOOTER and TAM_LAST_FONT keep their names.
+  - make install and make test include the archive.
+  - Moved planned KB17 to 0.37.0 and KB21 to 0.38.0.
+
+CHECKS
+
+  make test, make test-keymap and make test-actions pass. The moved tests
+  make the same number of checks as before (489, 3042, 273 and 528). The
+  two test drawings (96 and 120 dpi) are byte-for-byte the same as
+  tam-last 0.3.24's. Not run: the musl and Void container builds.

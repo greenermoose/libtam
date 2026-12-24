@@ -3,10 +3,23 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-23, with W67
+Updated: 2026-12-24, with W68
 
 
 STATE
+
+  0.34.0 on dev (W68, P10 KB16): added tam_keymap_from_xkb_v1() and
+  TAM_KEYMAP_XKB_V1_MAX_SIZE (65536) in libtam-keymap.a. Recovers layouts,
+  variants and all 14 options from XKB_V1 text written by
+  tam_keymap_to_xkb_v1(), compiles them, and verifies an exact
+  byte-for-byte match in streaming compare mode with zero heap
+  allocations. Rejects NULL, empty, oversized, embedded-NUL, truncated,
+  mutated and foreign keymaps without modifying the caller's struct
+  tam_keymap. Chord options (grp:alt_shift_toggle, grp:ctrl_shift_toggle,
+  grp:win_space_toggle, shift:both_capslock_cancel) are appended to the
+  xkb_symbols name string only when set, keeping existing XKB_V1 hashes
+  unchanged. Installed in ~/.local. Unblocks tam-atom KB18 and tam-last
+  KB19.
 
   0.32.4 on dev (W67): a parallel make naming install with other install
   goals no longer builds a library twice. It failed about one build in
@@ -15,7 +28,7 @@ STATE
 
   W66 (documents only). Keyboard slices are in
   plans/P10-keyboard-actions.md.
-  KB16 is ready. KB08 waits for tam-idol KB07.
+  KB16 is done (0.34.0). KB08 waits for tam-idol KB07.
 
   0.32.1 on dev (W64): P07 pre-freeze review (R6), man3 catch-up, and
   4-distro verification complete. Fred decided to keep libtam-dbus.a

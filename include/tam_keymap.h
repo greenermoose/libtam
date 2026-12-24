@@ -278,7 +278,11 @@ uint32_t tam_keymap_state_effective_mods(const struct tam_keymap_state *st);
 tam_keysym_t tam_keymap_state_key_sym(const struct tam_keymap_state *st,
 	const struct tam_keymap *km, uint32_t evdev_code);
 
-/* --- XKB_V1 text exporter (for Wayland wl_keyboard.keymap memfd) --- */
+/* --- XKB_V1 text exporter and reader (for Wayland wl_keyboard.keymap) --- */
+
+/* Maximum accepted byte length for tam_keymap_from_xkb_v1() (including any
+ * single trailing NUL byte from a Wayland wl_keyboard.keymap buffer). */
+#define TAM_KEYMAP_XKB_V1_MAX_SIZE 65536u
 
 /* Serialize `km` to a complete, NUL-terminated XKB_V1 text keymap.
  * If `buf == NULL`, writes the required byte count (excluding NUL) to
@@ -287,6 +291,16 @@ tam_keysym_t tam_keymap_state_key_sym(const struct tam_keymap_state *st,
  * with `*out_len` set to the required length. */
 enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
 	char *buf, size_t cap, size_t *out_len, struct tam_keymap_error *err);
+
+/* Parse and verify an XKB_V1 text keymap written by tam_keymap_to_xkb_v1().
+ * Treats `text` (`len` bytes) as untrusted input: rejects NULL, empty,
+ * oversized (> TAM_KEYMAP_XKB_V1_MAX_SIZE), embedded NUL bytes, truncated,
+ * or foreign keymaps. A single trailing NUL byte (as in Wayland memfd
+ * keymap buffers) is permitted. Compiles the recovered layouts and options
+ * and accepts only an exact byte-for-byte match against tam_keymap_to_xkb_v1().
+ * On failure, `out` is left unchanged. */
+enum tam_keymap_result tam_keymap_from_xkb_v1(struct tam_keymap *out,
+	const char *text, size_t len, struct tam_keymap_error *err);
 
 /* --- Compose and dead-key sequences --- */
 

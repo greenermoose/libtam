@@ -1,7 +1,7 @@
 # P10: Keyboard actions, keymap reading and text expansion
 
-- **Status:** planned, 0.33.0 to 0.36.0. Next: KB16 is ready now; KB08
-  waits for tam-idol KB07.
+- **Status:** in progress, 0.33.0 to 0.36.0. KB16 is done (`0.34.0`).
+  Next: KB08 waits for tam-idol KB07.
 - **Versions:** 0.33.0 to 0.36.0. If 1.0.0 comes first, the same slices
   become additive 1.x releases.
 
@@ -48,7 +48,7 @@ next free one and keep the KB number.
 
 ### KB16 — Read back the keymaps we write (0.34.0)
 
-- **Status:** todo
+- **Status:** done 2026-12-24, 0.34.0
 - **Who:** agent
 - **Needs:** none
 - **Claim:** include/tam_keymap.h, src/tam_keymap_xkb.c, tests/,

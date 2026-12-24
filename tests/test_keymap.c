@@ -236,6 +236,234 @@ static void test_xkb_v1_export(void)
 	}
 }
 
+static void check_roundtrip_spec(const struct tam_keymap_spec *sp)
+{
+	struct tam_keymap orig, parsed;
+	struct tam_keymap_error err;
+	CHECK(tam_keymap_compile(&orig, sp, &err) == TAM_KEYMAP_OK);
+
+	size_t need = 0;
+	CHECK(tam_keymap_to_xkb_v1(&orig, NULL, 0, &need, &err) == TAM_KEYMAP_OK);
+	CHECK(need > 0 && need < TAM_KEYMAP_XKB_V1_MAX_SIZE);
+
+	char *buf = malloc(need + 1u);
+	CHECK(buf != NULL);
+	if (buf == NULL)
+		return;
+	size_t written = 0;
+	CHECK(tam_keymap_to_xkb_v1(&orig, buf, need + 1u, &written, &err) ==
+		TAM_KEYMAP_OK);
+	CHECK(written == need);
+
+	/* Round-trip without trailing NUL (exact length). */
+	memset(&parsed, 0xa5, sizeof(parsed));
+	CHECK(tam_keymap_from_xkb_v1(&parsed, buf, written, &err) == TAM_KEYMAP_OK);
+	CHECK(memcmp(&orig, &parsed, sizeof(orig)) == 0);
+
+	/* Round-trip with Wayland single trailing NUL (written + 1). */
+	memset(&parsed, 0x5a, sizeof(parsed));
+	CHECK(tam_keymap_from_xkb_v1(&parsed, buf, written + 1u, &err) ==
+		TAM_KEYMAP_OK);
+	CHECK(memcmp(&orig, &parsed, sizeof(orig)) == 0);
+
+	free(buf);
+}
+
+static void check_reject_unchanged(const char *text, size_t len,
+	const struct tam_keymap *sentinel)
+{
+	struct tam_keymap dst = *sentinel;
+	struct tam_keymap_error err;
+	memset(&err, 0, sizeof(err));
+	enum tam_keymap_result rc = tam_keymap_from_xkb_v1(&dst, text, len, &err);
+	CHECK(rc != TAM_KEYMAP_OK);
+	CHECK(err.code == rc && err.message[0] != '\0');
+	CHECK(memcmp(&dst, sentinel, sizeof(dst)) == 0);
+}
+
+static void test_xkb_v1_roundtrip(void)
+{
+	/* All built-in layouts individually. */
+	size_t nbuiltin = tam_keymap_builtin_count();
+	for (size_t i = 0; i < nbuiltin; i++) {
+		struct tam_keymap_spec sp = { .layouts = tam_keymap_builtin_name(i) };
+		check_roundtrip_spec(&sp);
+	}
+
+	/* Variants and country-code alias. */
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "us", .variants = "intl" });
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "us", .variants = "dvorak" });
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "gb" });
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "us,de", .variants = "intl," });
+
+	/* Every built-in pair (7 x 7 = 49) and a 4-group layout. */
+	for (size_t i = 0; i < nbuiltin; i++) {
+		for (size_t j = 0; j < nbuiltin; j++) {
+			char pair[64];
+			snprintf(pair, sizeof(pair), "%s,%s",
+				tam_keymap_builtin_name(i),
+				tam_keymap_builtin_name(j));
+			struct tam_keymap_spec sp = { .layouts = pair };
+			check_roundtrip_spec(&sp);
+		}
+	}
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "us,de,fr,us-intl" });
+
+	/* Every supported option individually. */
+	static const char *const all_opts[] = {
+		"compose:ralt",
+		"compose:lwin",
+		"compose:rwin",
+		"compose:menu",
+		"compose:caps",
+		"caps:ctrl_modifier",
+		"ctrl:nocaps",
+		"caps:escape",
+		"caps:swapescape",
+		"caps:none",
+		"grp:alt_shift_toggle",
+		"grp:ctrl_shift_toggle",
+		"grp:caps_toggle",
+		"grp:win_space_toggle",
+		"shift:both_capslock_cancel",
+	};
+	for (size_t i = 0; i < sizeof(all_opts) / sizeof(all_opts[0]); i++) {
+		struct tam_keymap_spec sp = {
+			.layouts = "us,de",
+			.options = all_opts[i]
+		};
+		check_roundtrip_spec(&sp);
+	}
+
+	/* Multi-option combinations. */
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "us,de",
+		.options = "compose:menu,shift:both_capslock_cancel,grp:alt_shift_toggle"
+	});
+	check_roundtrip_spec(&(struct tam_keymap_spec){
+		.layouts = "fr,colemak",
+		.options = "compose:ralt,compose:lwin,compose:rwin,compose:menu,"
+		           "caps:swapescape,grp:ctrl_shift_toggle,grp:win_space_toggle"
+	});
+
+	/* Build a valid baseline keymap and a sentinel map for rejection tests. */
+	struct tam_keymap base, sentinel;
+	CHECK(tam_keymap_compile(&base, &(struct tam_keymap_spec){
+		.layouts = "us,de", .options = "compose:menu" }, NULL) == TAM_KEYMAP_OK);
+	CHECK(tam_keymap_compile(&sentinel, &(struct tam_keymap_spec){
+		.layouts = "fr", .options = "compose:ralt" }, NULL) == TAM_KEYMAP_OK);
+
+	size_t need = 0;
+	CHECK(tam_keymap_to_xkb_v1(&base, NULL, 0, &need, NULL) == TAM_KEYMAP_OK);
+	char *valid = malloc(need + 3u);
+	CHECK(valid != NULL);
+	if (valid == NULL)
+		return;
+	size_t written = 0;
+	CHECK(tam_keymap_to_xkb_v1(&base, valid, need + 1u, &written, NULL) ==
+		TAM_KEYMAP_OK);
+
+	/* Non-NUL-terminated exact-size buffer (ASan catches any OOB read). */
+	char *exact = malloc(written);
+	CHECK(exact != NULL);
+	if (exact != NULL) {
+		memcpy(exact, valid, written);
+		struct tam_keymap parsed;
+		CHECK(tam_keymap_from_xkb_v1(&parsed, exact, written, NULL) ==
+			TAM_KEYMAP_OK);
+		CHECK(memcmp(&base, &parsed, sizeof(base)) == 0);
+		free(exact);
+	}
+
+	/* NULL / empty / oversized / double-NUL / embedded-NUL inputs. */
+	CHECK(tam_keymap_from_xkb_v1(NULL, valid, written, NULL) == TAM_KEYMAP_INVALID);
+	check_reject_unchanged(NULL, 0, &sentinel);
+	check_reject_unchanged(NULL, 10, &sentinel);
+	check_reject_unchanged("", 0, &sentinel);
+	check_reject_unchanged("", 1, &sentinel);
+	check_reject_unchanged(valid, TAM_KEYMAP_XKB_V1_MAX_SIZE + 1u, &sentinel);
+	check_reject_unchanged(valid, (size_t)-1, &sentinel);
+
+	valid[written] = '\0';
+	valid[written + 1u] = '\0';
+	check_reject_unchanged(valid, written + 2u, &sentinel);
+
+	/* Trailing garbage byte. */
+	valid[written] = '\n';
+	check_reject_unchanged(valid, written + 1u, &sentinel);
+	valid[written] = ' ';
+	check_reject_unchanged(valid, written + 1u, &sentinel);
+	valid[written] = '\0';
+
+	/* Embedded NUL. */
+	char *mut = malloc(written + 1u);
+	CHECK(mut != NULL);
+	if (mut != NULL) {
+		memcpy(mut, valid, written + 1u);
+		mut[written / 2u] = '\0';
+		check_reject_unchanged(mut, written, &sentinel);
+
+		/* Truncated at several cut points. */
+		static const size_t cuts[] = { 1u, 12u, 13u, 100u, 1000u };
+		for (size_t i = 0; i < sizeof(cuts) / sizeof(cuts[0]); i++) {
+			if (cuts[i] < written)
+				check_reject_unchanged(valid, cuts[i], &sentinel);
+		}
+		check_reject_unchanged(valid, written - 1u, &sentinel);
+		check_reject_unchanged(valid, written - 4u, &sentinel);
+
+		/* Single-byte mutations across keycodes, types, compat, symbols,
+		 * and modifier_map. */
+		size_t offsets[] = {
+			0u, 40u, written / 4u, written / 2u,
+			(written * 3u) / 4u, written - 20u, written - 2u
+		};
+		for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+			memcpy(mut, valid, written + 1u);
+			mut[offsets[i]] = (mut[offsets[i]] == 'X') ? 'Y' : 'X';
+			check_reject_unchanged(mut, written, &sentinel);
+		}
+		free(mut);
+	}
+
+	/* Foreign XKB keymaps and unknown layout / option names. */
+	static const char foreign[] =
+		"xkb_keymap {\n"
+		"xkb_keycodes \"evdev\" { minimum = 8; maximum = 255; };\n"
+		"xkb_types \"complete\" {};\n"
+		"xkb_compat \"complete\" {};\n"
+		"xkb_symbols \"pc+us+inet(evdev)\" {\n"
+		"\tname[group1]=\"English (US)\";\n"
+		"};\n"
+		"};\n";
+	check_reject_unchanged(foreign, sizeof(foreign) - 1u, &sentinel);
+
+	static const char bad_layout[] =
+		"xkb_keymap {\n"
+		"xkb_symbols \"tam_compiled\" {\n"
+		"\tname[group1]=\"mars\";\n"
+		"\n"
+		"};\n"
+		"};\n";
+	check_reject_unchanged(bad_layout, sizeof(bad_layout) - 1u, &sentinel);
+
+	static const char bad_opt[] =
+		"xkb_keymap {\n"
+		"xkb_symbols \"tam_compiled+bogus:opt\" {\n"
+		"\tname[group1]=\"us\";\n"
+		"\n"
+		"};\n"
+		"};\n";
+	check_reject_unchanged(bad_opt, sizeof(bad_opt) - 1u, &sentinel);
+
+	free(valid);
+}
+
 static tam_keysym_t sequence_symbol(const char *token)
 {
 	if (strcmp(token, "NoSymbol") == 0)
@@ -370,6 +598,7 @@ int main(void)
 	test_builtin_layouts();
 	test_state_machine();
 	test_xkb_v1_export();
+	test_xkb_v1_roundtrip();
 	test_compose_latin();
 	test_compose_sequences();
 	test_compose_contexts();

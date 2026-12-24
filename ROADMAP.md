@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.32.4` (branch `dev`)
+- **Current version:** `0.34.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -185,7 +185,7 @@ freeze. Say "Do the next work slice for libtam" to continue.
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.33.0** | Parse, check and write action files (KB08) | Planned |
-| **0.34.0** | Read back the keymaps we write (KB16) | Planned |
+| **0.34.0** | Read back the keymaps we write (KB16) | Done (2026-12-24) |
 | **0.35.0** | Let Compose produce whole strings (KB17) | Planned |
 | **0.36.0** | Match typed tokens and expand templates (KB21) | Planned |
 

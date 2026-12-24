@@ -1,0 +1,46 @@
+W68 KEYMAP READBACK (P10 KB16, 0.34.0)
+
+Date: 2026-12-24
+AI harness: Antigravity CLI
+AI model: Gemini Neon (Medium)
+
+GUIDANCE
+
+  Fred: "Do the next work slice for libtam" (with /plan approval).
+  KB16 in plans/P10-keyboard-actions.md (Step 1 of Tamlinux P39).
+
+DONE
+
+  Added tam_keymap_from_xkb_v1() and TAM_KEYMAP_XKB_V1_MAX_SIZE (65536)
+  to include/tam_keymap.h and src/tam_keymap_xkb.c in libtam-keymap.a:
+  - Treats input as untrusted, bounded by TAM_KEYMAP_XKB_V1_MAX_SIZE,
+    allowing at most one trailing NUL (Wayland wl_keyboard.keymap memfd)
+    and rejecting embedded NULs, truncation, mutations, and foreign
+    keymaps without modifying the caller's struct tam_keymap.
+  - Recovers layouts, variants and all 14 options, compiles into a
+    temporary struct tam_keymap, and verifies an exact byte-for-byte
+    match against tam_keymap_to_xkb_v1() using zero-allocation streaming
+    compare mode in struct xkb_buf.
+  - Conditionally appends the 4 chord options (grp:alt_shift_toggle,
+    grp:ctrl_shift_toggle, grp:win_space_toggle,
+    shift:both_capslock_cancel) to the xkb_symbols "tam_compiled" name
+    string only when set, preserving existing XKB_V1 text hashes for all
+    configs that do not set them.
+  - Added round-trip tests for all 7 built-in layouts, variants/aliases,
+    all 49 layout pairs, 4-group layouts, all 14 options and combinations,
+    plus hostile-input tests in tests/test_keymap.c.
+  - Documented tam_keymap_from_xkb_v1() in man/man3/tam_keymap.3, bumped
+    VERSION and man/man3/*.3 headers to 0.34.0, updated ROADMAP.md,
+    plans/P10-keyboard-actions.md, and work/WHATNOW.
+  - Verified with make test-keymap, make test (ASan/UBSan, check-man,
+    C17/C23 standalone headers, libc-only deps, D-Bus, Lua), and
+    make keymap. Installed in ~/.local.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  KB16 is done (0.34.0). Unblocks KB18 (tam-atom) and KB19 (tam-last).
+  Next slice in libtam (KB08) waits for tam-idol KB07.

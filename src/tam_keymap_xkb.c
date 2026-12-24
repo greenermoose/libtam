@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Pure XKB_V1 text serializer for Wayland wl_keyboard.keymap memfd handoff.
- * Zero heap allocations; writes directly into caller buffer (or measures
- * exact byte length when buf == NULL). */
+/* Pure XKB_V1 text serializer and reader for Wayland wl_keyboard.keymap
+ * memfd handoff. Zero heap allocations; writes directly into caller buffer
+ * (or measures exact byte length when buf == NULL) and verifies read-back
+ * in streaming compare mode. */
 #include "tam_keymap_internal.h"
 
 #include <stdarg.h>
@@ -12,12 +13,56 @@ struct xkb_buf {
 	char *data;
 	size_t cap;
 	size_t len;
+	const char *cmp;
+	size_t cmp_len;
+	bool mismatch;
 };
+
+static void xb_puts(struct xkb_buf *b, const char *s)
+{
+	size_t n = strlen(s);
+	if (b->cmp != NULL) {
+		if (!b->mismatch) {
+			if (b->len > b->cmp_len || n > b->cmp_len - b->len ||
+			    memcmp(b->cmp + b->len, s, n) != 0)
+				b->mismatch = true;
+		}
+		b->len += n;
+		return;
+	}
+	if (b->data != NULL && b->len < b->cap) {
+		size_t avail = b->cap - b->len - 1u;
+		size_t copy = n < avail ? n : avail;
+		if (copy > 0)
+			memcpy(b->data + b->len, s, copy);
+		b->data[b->len + copy] = '\0';
+	}
+	b->len += n;
+}
 
 static void xb_printf(struct xkb_buf *b, const char *fmt, ...)
 {
 	va_list ap;
 	va_start(ap, fmt);
+	if (b->cmp != NULL) {
+		if (b->mismatch) {
+			va_end(ap);
+			return;
+		}
+		char tmp[512];
+		int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
+		va_end(ap);
+		if (n < 0 || (size_t)n >= sizeof(tmp)) {
+			b->mismatch = true;
+			return;
+		}
+		size_t u = (size_t)n;
+		if (b->len > b->cmp_len || u > b->cmp_len - b->len ||
+		    memcmp(b->cmp + b->len, tmp, u) != 0)
+			b->mismatch = true;
+		b->len += u;
+		return;
+	}
 	int n;
 	if (b->data != NULL && b->len < b->cap) {
 		n = vsnprintf(b->data + b->len, b->cap - b->len, fmt, ap);
@@ -28,19 +73,6 @@ static void xb_printf(struct xkb_buf *b, const char *fmt, ...)
 	va_end(ap);
 	if (n > 0)
 		b->len += (size_t)n;
-}
-
-static void xb_puts(struct xkb_buf *b, const char *s)
-{
-	size_t n = strlen(s);
-	if (b->data != NULL && b->len < b->cap) {
-		size_t avail = b->cap - b->len - 1u;
-		size_t copy = n < avail ? n : avail;
-		if (copy > 0)
-			memcpy(b->data + b->len, s, copy);
-		b->data[b->len + copy] = '\0';
-	}
-	b->len += n;
 }
 
 struct ev_xkb_key {
@@ -361,7 +393,16 @@ static void emit_char_key(struct xkb_buf *b, const struct tam_keymap *km,
 
 static void emit_symbols(struct xkb_buf *b, const struct tam_keymap *km)
 {
-	xb_puts(b, "xkb_symbols \"tam_compiled\" {\n");
+	xb_puts(b, "xkb_symbols \"tam_compiled");
+	if (km->options & TAM_KEYMAP_OPT_GRP_ALT_SHIFT)
+		xb_puts(b, "+grp:alt_shift_toggle");
+	if (km->options & TAM_KEYMAP_OPT_GRP_CTRL_SHIFT)
+		xb_puts(b, "+grp:ctrl_shift_toggle");
+	if (km->options & TAM_KEYMAP_OPT_GRP_WIN_SPACE)
+		xb_puts(b, "+grp:win_space_toggle");
+	if (km->options & TAM_KEYMAP_OPT_SHIFT_BOTH_CAPS)
+		xb_puts(b, "+shift:both_capslock_cancel");
+	xb_puts(b, "\" {\n");
 	for (uint32_t g = 0; g < km->group_count; g++) {
 		xb_printf(b, "\tname[group%u]=\"%s\";\n", g + 1u, km->group_names[g]);
 	}
@@ -531,6 +572,16 @@ static void emit_symbols(struct xkb_buf *b, const struct tam_keymap *km)
 	xb_puts(b, "};\n");
 }
 
+static void emit_keymap(struct xkb_buf *xb, const struct tam_keymap *km)
+{
+	xb_puts(xb, "xkb_keymap {\n");
+	emit_keycodes(xb);
+	emit_types(xb);
+	emit_compat(xb);
+	emit_symbols(xb, km);
+	xb_puts(xb, "};\n");
+}
+
 enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
 	char *buf, size_t cap, size_t *out_len, struct tam_keymap_error *err)
 {
@@ -547,12 +598,7 @@ enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
 	if (buf != NULL && cap > 0)
 		buf[0] = '\0';
 
-	xb_puts(&xb, "xkb_keymap {\n");
-	emit_keycodes(&xb);
-	emit_types(&xb);
-	emit_compat(&xb);
-	emit_symbols(&xb, km);
-	xb_puts(&xb, "};\n");
+	emit_keymap(&xb, km);
 
 	if (out_len != NULL)
 		*out_len = xb.len;
@@ -566,5 +612,278 @@ enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
 		return TAM_KEYMAP_TOO_SMALL;
 	}
 	buf[xb.len] = '\0';
+	return TAM_KEYMAP_OK;
+}
+
+static bool append_csv_n(char *dst, size_t cap, size_t *pos,
+	const char *tok, size_t tok_len)
+{
+	if (tok_len == 0)
+		return false;
+	size_t need = (*pos > 0 ? 1u : 0u) + tok_len + 1u;
+	if (need > cap - *pos)
+		return false;
+	if (*pos > 0)
+		dst[(*pos)++] = ',';
+	memcpy(dst + *pos, tok, tok_len);
+	*pos += tok_len;
+	dst[*pos] = '\0';
+	return true;
+}
+
+static bool append_csv(char *dst, size_t cap, size_t *pos, const char *tok)
+{
+	return append_csv_n(dst, cap, pos, tok, strlen(tok));
+}
+
+static bool line_eq(const char *line, size_t line_len, const char *lit)
+{
+	size_t n = strlen(lit);
+	return line_len == n && memcmp(line, lit, n) == 0;
+}
+
+static bool next_line(const char **p, const char *end,
+	const char **line, size_t *line_len)
+{
+	if (*p >= end)
+		return false;
+	const char *nl = memchr(*p, '\n', (size_t)(end - *p));
+	if (nl == NULL)
+		return false;
+	*line = *p;
+	*line_len = (size_t)(nl - *p);
+	*p = nl + 1;
+	return true;
+}
+
+enum tam_keymap_result tam_keymap_from_xkb_v1(struct tam_keymap *out,
+	const char *text, size_t len, struct tam_keymap_error *err)
+{
+	if (out == NULL) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID, "null output keymap");
+		return TAM_KEYMAP_INVALID;
+	}
+	if (err != NULL) {
+		err->code = TAM_KEYMAP_OK;
+		err->message[0] = '\0';
+	}
+	if (text == NULL || len == 0) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID, "empty XKB_V1 keymap");
+		return TAM_KEYMAP_INVALID;
+	}
+	if (len > TAM_KEYMAP_XKB_V1_MAX_SIZE) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"XKB_V1 keymap exceeds maximum size");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	/* Allow a single trailing NUL byte (Wayland wl_keyboard.keymap memfd). */
+	if (text[len - 1u] == '\0')
+		len--;
+	if (len == 0 || memchr(text, '\0', len) != NULL) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"empty or NUL-containing XKB_V1 keymap");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	static const char hdr[] = "xkb_keymap {\n";
+	static const char ftr[] = "\n};\n";
+	if (len < sizeof(hdr) - 1u + sizeof(ftr) - 1u ||
+	    memcmp(text, hdr, sizeof(hdr) - 1u) != 0 ||
+	    memcmp(text + len - (sizeof(ftr) - 1u), ftr, sizeof(ftr) - 1u) != 0) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"unrecognized XKB_V1 keymap framing");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	const char *p = text;
+	const char *end = text + len;
+	const char *line = NULL;
+	size_t line_len = 0;
+
+	char layouts_csv[160];
+	size_t layouts_pos = 0;
+	layouts_csv[0] = '\0';
+
+	char options_csv[320];
+	size_t options_pos = 0;
+	options_csv[0] = '\0';
+
+	/* 1. Locate xkb_symbols "tam_compiled[+opt...]" { */
+	static const char sym_pfx[] = "xkb_symbols \"tam_compiled";
+	static const char sym_sfx[] = "\" {";
+	const size_t sym_pfx_len = sizeof(sym_pfx) - 1u;
+	const size_t sym_sfx_len = sizeof(sym_sfx) - 1u;
+	bool found_symbols = false;
+
+	while (next_line(&p, end, &line, &line_len)) {
+		if (line_len >= sym_pfx_len + sym_sfx_len &&
+		    memcmp(line, sym_pfx, sym_pfx_len) == 0 &&
+		    memcmp(line + line_len - sym_sfx_len, sym_sfx, sym_sfx_len) == 0) {
+			const char *mid = line + sym_pfx_len;
+			size_t mid_len = line_len - sym_pfx_len - sym_sfx_len;
+			if (mid_len > 0) {
+				if (mid[0] != '+') {
+					tam_km_set_err(err, TAM_KEYMAP_INVALID,
+						"malformed xkb_symbols header");
+					return TAM_KEYMAP_INVALID;
+				}
+				const char *q = mid + 1;
+				const char *qend = mid + mid_len;
+				while (q < qend) {
+					const char *plus = memchr(q, '+', (size_t)(qend - q));
+					size_t tlen = plus ? (size_t)(plus - q) : (size_t)(qend - q);
+					if (tlen == 0 ||
+					    memchr(q, ',', tlen) != NULL ||
+					    memchr(q, '"', tlen) != NULL ||
+					    !append_csv_n(options_csv, sizeof(options_csv),
+					                  &options_pos, q, tlen)) {
+						tam_km_set_err(err, TAM_KEYMAP_INVALID,
+							"invalid option in xkb_symbols header");
+						return TAM_KEYMAP_INVALID;
+					}
+					q = plus ? plus + 1 : qend;
+				}
+			}
+			found_symbols = true;
+			break;
+		}
+	}
+	if (!found_symbols) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"unsupported or foreign XKB_V1 keymap");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	/* 2. Parse consecutive name[groupN]="<layout>"; lines. */
+	uint32_t ngroups = 0;
+	while (next_line(&p, end, &line, &line_len)) {
+		if (line_len == 0)
+			break;
+		if (ngroups >= TAM_KEYMAP_MAX_GROUPS) {
+			tam_km_set_err(err, TAM_KEYMAP_INVALID,
+				"too many layout groups in XKB_V1 keymap");
+			return TAM_KEYMAP_INVALID;
+		}
+		char pfx[20];
+		int pfx_n = snprintf(pfx, sizeof(pfx), "\tname[group%u]=\"", ngroups + 1u);
+		if (pfx_n <= 0 || line_len <= (size_t)pfx_n + 2u ||
+		    memcmp(line, pfx, (size_t)pfx_n) != 0 ||
+		    memcmp(line + line_len - 2u, "\";", 2u) != 0) {
+			tam_km_set_err(err, TAM_KEYMAP_INVALID,
+				"malformed group name in XKB_V1 keymap");
+			return TAM_KEYMAP_INVALID;
+		}
+		const char *name = line + (size_t)pfx_n;
+		size_t name_len = line_len - (size_t)pfx_n - 2u;
+		if (name_len == 0 || name_len >= 32u ||
+		    memchr(name, '"', name_len) != NULL ||
+		    memchr(name, ',', name_len) != NULL ||
+		    !append_csv_n(layouts_csv, sizeof(layouts_csv),
+		                  &layouts_pos, name, name_len)) {
+			tam_km_set_err(err, TAM_KEYMAP_INVALID,
+				"invalid group name in XKB_V1 keymap");
+			return TAM_KEYMAP_INVALID;
+		}
+		ngroups++;
+	}
+	if (ngroups == 0) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"no layout groups in XKB_V1 keymap");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	/* 3. Recover key-mapped options from option-sensitive key lines. */
+	bool opt_swapescape = false;
+	bool opt_compose_caps = false;
+	bool opt_caps_ctrl = false;
+	bool opt_caps_escape = false;
+	bool opt_caps_none = false;
+	bool opt_grp_caps = false;
+	bool opt_compose_ralt = false;
+	bool opt_compose_lwin = false;
+	bool opt_compose_rwin = false;
+	bool opt_compose_menu = false;
+
+	while (next_line(&p, end, &line, &line_len)) {
+		if (line_eq(line, line_len, "};"))
+			break;
+		if (line_eq(line, line_len, "\tkey <ESC>  { [ Caps_Lock ] };"))
+			opt_swapescape = true;
+		else if (line_eq(line, line_len, "\tkey <CAPS> { [ Multi_key ] };"))
+			opt_compose_caps = true;
+		else if (line_eq(line, line_len, "\tkey <CAPS> { [ Control_L ] };"))
+			opt_caps_ctrl = true;
+		else if (line_eq(line, line_len, "\tkey <CAPS> { [ Escape ] };"))
+			opt_caps_escape = true;
+		else if (line_eq(line, line_len, "\tkey <CAPS> { [ NoSymbol ] };"))
+			opt_caps_none = true;
+		else if (line_eq(line, line_len, "\tkey <CAPS> { [ ISO_Next_Group ] };"))
+			opt_grp_caps = true;
+		else if (line_eq(line, line_len, "\tkey <RALT> { [ Multi_key ] };"))
+			opt_compose_ralt = true;
+		else if (line_eq(line, line_len, "\tkey <LWIN> { [ Multi_key ] };"))
+			opt_compose_lwin = true;
+		else if (line_eq(line, line_len, "\tkey <RWIN> { [ Multi_key ] };"))
+			opt_compose_rwin = true;
+		else if (line_eq(line, line_len, "\tkey <COMP> { [ Multi_key ] };"))
+			opt_compose_menu = true;
+	}
+
+	bool ok = true;
+	if (opt_swapescape)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "caps:swapescape");
+	else if (opt_caps_escape)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "caps:escape");
+	if (opt_compose_caps)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "compose:caps");
+	if (opt_caps_ctrl)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "caps:ctrl_modifier");
+	if (opt_caps_none)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "caps:none");
+	if (opt_grp_caps)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "grp:caps_toggle");
+	if (opt_compose_ralt)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "compose:ralt");
+	if (opt_compose_lwin)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "compose:lwin");
+	if (opt_compose_rwin)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "compose:rwin");
+	if (opt_compose_menu)
+		ok = ok && append_csv(options_csv, sizeof(options_csv), &options_pos, "compose:menu");
+	if (!ok) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"too many options in XKB_V1 keymap");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	/* 4. Compile the recovered layouts and options into a temporary map. */
+	struct tam_keymap tmp;
+	struct tam_keymap_spec spec = {
+		.layouts = layouts_csv,
+		.variants = NULL,
+		.options = options_pos > 0 ? options_csv : NULL
+	};
+	enum tam_keymap_result rc = tam_keymap_compile(&tmp, &spec, err);
+	if (rc != TAM_KEYMAP_OK)
+		return rc;
+
+	/* 5. Re-emit and accept only an exact byte-for-byte match. */
+	struct xkb_buf xb = {
+		.data = NULL,
+		.cap = 0,
+		.len = 0,
+		.cmp = text,
+		.cmp_len = len,
+		.mismatch = false
+	};
+	emit_keymap(&xb, &tmp);
+	if (xb.mismatch || xb.len != len) {
+		tam_km_set_err(err, TAM_KEYMAP_INVALID,
+			"XKB_V1 keymap does not match compiled output");
+		return TAM_KEYMAP_INVALID;
+	}
+
+	*out = tmp;
 	return TAM_KEYMAP_OK;
 }

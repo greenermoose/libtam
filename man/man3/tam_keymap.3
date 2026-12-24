@@ -1,4 +1,4 @@
-.TH TAM_KEYMAP 3 "libtam 0.32.4" "libtam" "LIBTAM"
+.TH TAM_KEYMAP 3 "libtam 0.34.0" "libtam" "LIBTAM"
 .SH NAME
 tam_keymap \- experimental compiled keymaps, XKB state machine, and keysym lookup
 .SH SYNOPSIS
@@ -35,8 +35,12 @@ uint32_t tam_keymap_state_effective_mods(const struct tam_keymap_state *st);
 tam_keysym_t tam_keymap_state_key_sym(const struct tam_keymap_state *st,
     const struct tam_keymap *km, uint32_t evdev_code);
 
+#define TAM_KEYMAP_XKB_V1_MAX_SIZE 65536u
+
 enum tam_keymap_result tam_keymap_to_xkb_v1(const struct tam_keymap *km,
     char *buf, size_t cap, size_t *out_len, struct tam_keymap_error *err);
+enum tam_keymap_result tam_keymap_from_xkb_v1(struct tam_keymap *out,
+    const char *text, size_t len, struct tam_keymap_error *err);
 .fi
 .PP
 Link with
@@ -89,6 +93,24 @@ Call with
 .I buf
 set to NULL to query the required length (excluding NUL) in
 .IR *out_len .
+.PP
+.B tam_keymap_from_xkb_v1
+parses and verifies XKB_V1 text written by
+.BR tam_keymap_to_xkb_v1 .
+It treats
+.I text
+.RI ( len
+bytes, bounded by
+.BR TAM_KEYMAP_XKB_V1_MAX_SIZE )
+as untrusted input, permitting at most one trailing NUL byte (as in Wayland
+.B wl_keyboard.keymap
+memfd buffers) and rejecting embedded NUL bytes, truncated, oversized, or
+foreign keymaps.
+It recovers layouts and options, compiles them, re-emits the XKB_V1 text,
+and accepts only an exact byte-for-byte match.
+On failure,
+.I *out
+is left unchanged.
 .SH RETURN VALUE
 Functions returning
 .B enum tam_keymap_result

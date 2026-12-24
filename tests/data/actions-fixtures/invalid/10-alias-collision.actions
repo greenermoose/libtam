@@ -1,0 +1,16 @@
+# Alias collision: Meta+Alt+/ and Meta+Alt+slash normalize to the same chord.
+version 1
+
+action slash-one
+  title Slash one
+  context editor
+  chord Meta+Alt+/
+  text First slash macro
+end
+
+action slash-two
+  title Slash two
+  context editor
+  chord Meta+Alt+slash
+  text Second slash macro
+end

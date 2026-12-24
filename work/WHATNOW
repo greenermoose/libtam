@@ -3,10 +3,25 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-24, with W68
+Updated: 2026-12-24, with W69
 
 
 STATE
+
+  0.35.0 on dev (W69, P10 KB08): added optional libc-only archive
+  libtam-actions.a (include/tam_actions.h, src/tam_actions_{key,parse,
+  check,write}.c, man/man3/tam_actions.3), outside the 1.0 freeze.
+  Parses bounded action files per tam-idol 1.9.0 (KB07), normalizes
+  modifiers and keys through libtam-keymap with tam-macro parity and no
+  libxkbcommon, implements local-over-system drop-in basename shadowing,
+  context overlap/replace/unbind validation with both-sides file:line
+  diagnostics, SHA-256 content digests, chord/sequence-prefix/search
+  lookups, and a preservation-first single-entry writer that leaves
+  untouched bytes and extension fields verbatim. Verified against all 25
+  KB07 fixtures under ASan/UBSan (make test-actions), make test-keymap,
+  and full make test. Installed in ~/.local. Unblocks KB17, KB21, and
+  downstream action consumers (tam-pane KB09, tam-twig KB10, tam-keys
+  KB11, tam-clam KB15, tam-clif KB26).
 
   0.34.0 on dev (W68, P10 KB16): added tam_keymap_from_xkb_v1() and
   TAM_KEYMAP_XKB_V1_MAX_SIZE (65536) in libtam-keymap.a. Recovers layouts,

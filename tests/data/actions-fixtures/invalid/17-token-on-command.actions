@@ -1,0 +1,9 @@
+# Typed tokens may only expand text or template actions, never commands.
+version 1
+
+action run-from-token
+  title Run from token
+  context editor
+  token :run
+  command update
+end

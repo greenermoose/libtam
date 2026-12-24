@@ -1,0 +1,40 @@
+# Expected outcomes for shared keyboard-actions fixtures.
+#
+# Format:
+#   <case> | ok
+#   <case> | warn <code:file:line>
+#   <case> | error <code:file:line[:other-file:other-line]>
+#
+# <case> is one path or multiple layers joined by '+' in load order (lowest
+# to highest). Drop-in layers use a 'sys:' or 'local:' prefix; a 'local:'
+# file with the same basename as a 'sys:' file hides the 'sys:' file
+# completely. All paths are relative to keys/fixtures/.
+
+# Valid fixtures
+valid/01-complete-example.actions | ok
+valid/02-tam-clif-contexts.actions | ok
+sys:valid/03-layer-base/10-macros.actions+valid/03-layer-user.actions | ok
+valid/04-three-modifier-warning.actions | warn too-many-modifiers:valid/04-three-modifier-warning.actions:7
+sys:valid/05-shadow-sys/10-mail.actions+local:valid/05-shadow-local/10-mail.actions | ok
+
+# Invalid fixtures (one error per file, covering every error code)
+invalid/01-missing-version.actions | error missing-version:invalid/01-missing-version.actions:2
+invalid/02-unknown-version.actions | error unknown-version:invalid/02-unknown-version.actions:2
+invalid/03-syntax-error.actions | error syntax-error:invalid/03-syntax-error.actions:4
+invalid/04-unknown-field.actions | error unknown-field:invalid/04-unknown-field.actions:7
+invalid/05-unterminated-block.actions | error unterminated-block:invalid/05-unterminated-block.actions:7
+invalid/06-missing-context.actions | error missing-context:invalid/06-missing-context.actions:4
+invalid/07-missing-action.actions | error missing-action:invalid/07-missing-action.actions:4
+invalid/08-multiple-actions.actions | error multiple-actions:invalid/08-multiple-actions.actions:8
+invalid/09-duplicate-id.actions | error duplicate-id:invalid/09-duplicate-id.actions:10:invalid/09-duplicate-id.actions:4
+invalid/10-alias-collision.actions | error trigger-conflict:invalid/10-alias-collision.actions:14:invalid/10-alias-collision.actions:7
+invalid/11-implicit-override.actions | error trigger-conflict:invalid/11-implicit-override.actions:5:invalid/11-implicit-override.actions:4
+invalid/12-desktop-app-conflict.actions | error trigger-conflict:invalid/12-desktop-app-conflict.actions:11:invalid/12-desktop-app-conflict.actions:7
+invalid/13-ambiguous-sequence-prefix.actions | error ambiguous-prefix:invalid/13-ambiguous-sequence-prefix.actions:14:invalid/13-ambiguous-sequence-prefix.actions:7
+invalid/14-ambiguous-compose-prefix.actions | error ambiguous-prefix:invalid/14-ambiguous-compose-prefix.actions:14:invalid/14-ambiguous-compose-prefix.actions:7
+invalid/15-reserved-key.actions | error reserved-key:invalid/15-reserved-key.actions:4
+invalid/16-meta-in-app.actions | error meta-in-app:invalid/16-meta-in-app.actions:4
+invalid/17-token-on-command.actions | error token-requires-text:invalid/17-token-on-command.actions:7
+invalid/18-compose-on-command.actions | error compose-requires-text:invalid/18-compose-on-command.actions:7
+invalid/19-unknown-variable.actions | error unknown-variable:invalid/19-unknown-variable.actions:7
+invalid/20-limit-exceeded.actions | error limit-exceeded:invalid/20-limit-exceeded.actions:4

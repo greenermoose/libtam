@@ -1,0 +1,133 @@
+.TH TAM_ACTIONS 3 "libtam 0.35.0" "libtam" "LIBTAM"
+.SH NAME
+tam_actions \- experimental keyboard action file parser, validator, lookup and writer
+.SH SYNOPSIS
+.nf
+.B #include <tam_actions.h>
+
+int tam_actions_parse_key(const char *spec, struct tam_action_key *out);
+int tam_actions_format_key(const struct tam_action_key *key,
+    char *buf, size_t cap);
+int tam_actions_parse_compose_sym(const char *tok, tam_keysym_t *out);
+int tam_actions_key_identity(const char *key, char *buf, size_t cap);
+
+const char *tam_actions_diag_code_name(enum tam_action_diag_code code);
+void tam_action_diag_list_free(struct tam_action_diag_list *list);
+
+int tam_actions_load_sources(const struct tam_action_source *sources,
+    size_t count, tam_actions_t **out, struct tam_action_diag_list *diags);
+int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
+    const char *user_file, tam_actions_t **out,
+    struct tam_action_diag_list *diags);
+int tam_actions_load_default(const char *prefix, tam_actions_t **out,
+    struct tam_action_diag_list *diags);
+void tam_actions_free(tam_actions_t *set);
+
+void tam_actions_sha256_hex(const tam_actions_t *set, char hex_out[65]);
+size_t tam_actions_count(const tam_actions_t *set);
+const struct tam_action_entry *tam_actions_get(const tam_actions_t *set,
+    size_t index);
+const struct tam_action_entry *tam_actions_find_id(const tam_actions_t *set,
+    const char *id);
+
+const struct tam_action_entry *tam_actions_lookup_chord(
+    const tam_actions_t *set, const char *context,
+    const struct tam_action_key *chord);
+enum tam_action_seq_match tam_actions_lookup_sequence(
+    const tam_actions_t *set, const char *context,
+    const struct tam_action_key *steps, size_t step_count,
+    const struct tam_action_entry **exact_out,
+    struct tam_action_seq_next *next_out, size_t next_cap,
+    size_t *next_count_out);
+size_t tam_actions_search(const tam_actions_t *set, const char *context,
+    const char *query, const struct tam_action_entry **results_out,
+    size_t results_cap);
+
+int tam_actions_write_entry_buf(const char *src, size_t src_len,
+    const struct tam_action_write_spec *spec,
+    char **out_buf, size_t *out_len);
+int tam_actions_remove_entry_buf(const char *src, size_t src_len,
+    const char *id, char **out_buf, size_t *out_len);
+int tam_actions_write_entry_file(const char *path,
+    const struct tam_action_write_spec *spec,
+    struct tam_action_diag_list *diags);
+int tam_actions_remove_entry_file(const char *path, const char *id,
+    struct tam_action_diag_list *diags);
+.fi
+.PP
+Link with
+.BR "\-ltam\-actions \-ltam\-keymap \-ltam" .
+.SH DESCRIPTION
+.B libtam-actions.a
+is an
+.B EXPERIMENTAL
+optional archive (not frozen at 1.0) that parses, validates, layers,
+looks up, and preservation-writes Tamlinux keyboard action files as
+specified in
+.I tam-idol
+.BR arch/keyboard-actions.md .
+It depends only on
+.BR libtam-keymap.a ,
+.BR libtam.a ,
+and
+.B libc
+(no Wayland, UI, Lua, or libxkbcommon).
+.PP
+.B tam_actions_load_sources
+and
+.B tam_actions_load_dirs
+apply drop-in basename shadowing (local data drop-ins hide same-named
+system drop-ins), sort drop-ins lexicographically, apply the user file
+last, enforce all structural, conflict, prefix, reserved-key, and
+modifier-ownership rules, and compute a SHA-256 content digest over the
+effective loaded files.
+On any error,
+.I *out
+is left unchanged so callers keep their last good action set active,
+and
+.I diags
+receives the file path and 1-based line numbers (both sites for
+conflicts).
+.PP
+.B tam_actions_parse_key
+and
+.B tam_actions_key_identity
+normalize modifiers and key names through
+.BR tam_keysym_from_name (3),
+accepting ASCII punctuation, common aliases
+.RI ( Enter ,
+.IR Esc ,
+.IR PageUp ,
+.IR PageDown ,
+.IR SysRq ),
+and physical keycodes
+.RI ( code:9
+through
+.IR code:255 )
+while rejecting bare modifiers.
+.PP
+.B tam_actions_write_entry_buf
+and
+.B tam_actions_write_entry_file
+edit or append one
+.B action
+block while leaving all other bytes in the file (comments, blank lines,
+entry order, and other entries) unchanged and preserving unknown
+.I x-*
+or newer-minor-version extension lines inside the edited block.
+File writers validate the edited buffer before replacing the file
+atomically via
+.BR tam_fs_write_atomic (3).
+.SH RETURN VALUE
+Functions returning
+.B int
+return 0 on success (or the formatted byte count for format/identity
+helpers) and \-1 on failure with
+.I errno
+set.
+Lookup functions return a pointer to the matched entry or NULL when no
+enabled entry matches.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_keymap (3),
+.BR tam_compose (3)

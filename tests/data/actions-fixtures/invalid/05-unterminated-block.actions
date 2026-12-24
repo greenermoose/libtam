@@ -1,0 +1,9 @@
+# Unterminated heredoc text block before end of file.
+version 1
+
+action signature
+  title Signature
+  context editor
+  text <<END
+Best wishes,
+Sam

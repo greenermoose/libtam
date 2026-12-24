@@ -1,0 +1,5 @@
+# Local data drop-in with the same basename hides the system file completely.
+# Binding F5 here without replace succeeds only because the system file is hidden.
+version 1
+
+bind tam-clif.messages F5 sync-all

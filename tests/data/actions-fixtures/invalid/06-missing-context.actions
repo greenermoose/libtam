@@ -1,0 +1,8 @@
+# Action block missing its required context field.
+version 1
+
+action signature
+  title Signature
+  chord Meta+Alt+m
+  text Best wishes, Sam
+end

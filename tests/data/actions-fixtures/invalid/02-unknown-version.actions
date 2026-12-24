@@ -1,0 +1,8 @@
+# Unknown major format version.
+version 99
+
+action signature
+  title Signature
+  context editor
+  text Best wishes, Sam
+end

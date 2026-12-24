@@ -1,0 +1,16 @@
+# Ambiguous prefix: sequence m is a prefix of sequence m s.
+version 1
+
+action mail-menu
+  title Mail
+  context editor
+  sequence m
+  text Mail
+end
+
+action signature
+  title Signature
+  context editor
+  sequence m s
+  text Best wishes, Sam
+end

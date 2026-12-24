@@ -1,0 +1,8 @@
+# Action block with no text, template, command, or forward payload.
+version 1
+
+action empty-entry
+  title Empty entry
+  context editor
+  chord Meta+Alt+e
+end

@@ -1,0 +1,12 @@
+# System drop-in base file for layered override test.
+version 1
+
+action greeting
+  title Greeting
+  context editor
+  chord Meta+Alt+g
+  token :hi
+  text Hello,
+end
+
+bind tam-clif.messages q quit

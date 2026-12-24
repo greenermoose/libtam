@@ -1,0 +1,5 @@
+# Implicit override: subcontext collides with app default without replace.
+version 1
+
+bind tam-clif.default Ctrl+u update
+bind tam-clif.messages Ctrl+u sync-folder

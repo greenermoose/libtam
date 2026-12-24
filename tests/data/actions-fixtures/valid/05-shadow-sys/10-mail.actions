@@ -1,0 +1,4 @@
+# System drop-in file hidden by a same-named file in XDG_DATA_HOME.
+version 1
+
+bind tam-clif.messages F5 update

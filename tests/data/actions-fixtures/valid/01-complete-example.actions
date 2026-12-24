@@ -1,0 +1,74 @@
+# Tamlinux keyboard actions example
+# Every line below is plain text and explains itself.
+version 1
+
+# A text macro reached by held chord, one-handed sequence, or typed token.
+action signature
+  title Signature
+  context editor
+  chord Meta+Alt+m
+  sequence m s
+  token :sig
+  text <<END
+Best wishes,
+Sam
+# Lines inside a text block are literal UTF-8.
+END
+end
+
+# A search-only template entry (no triggers; found by title or ID).
+action issue-note
+  title Issue #42 status note
+  context editor
+  template <<END
+Issue #${1:42} (${date}): ${2|open,blocked,done|}
+Owner: ${1:42} follow-up ${0}
+END
+end
+
+# A typed token beginning with literal # (only full-line # is a comment).
+action todo-tag
+  title Todo tag
+  context editor
+  token #todo
+  text TODO
+end
+
+# Compose rules producing whole UTF-8 strings.
+action compose-arrow
+  title Right arrow
+  context compose
+  compose minus minus greater
+  text ->
+end
+
+action compose-smile
+  title Smiling face
+  context compose
+  compose : s m i l e :
+  text :-)
+end
+
+action compose-double-hash
+  title Section sign
+  context compose
+  compose # #
+  text §
+end
+
+# A desktop chord forwarding a key to the focused application.
+action desktop-paste-plain
+  title Forward plain paste
+  context desktop
+  chord Meta+Shift+v
+  forward Ctrl+Shift+v
+end
+
+# An imported command stays disabled until the user reviews and enables it.
+action imported-terminal
+  title Open terminal (imported)
+  context desktop
+  chord Meta+Return
+  command exec tam-last --title "Work Shell"
+  disabled
+end

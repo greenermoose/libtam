@@ -1,0 +1,14 @@
+# Duplicate action ID in the same file.
+version 1
+
+action signature
+  title Signature one
+  context editor
+  text Best wishes, Sam
+end
+
+action signature
+  title Signature two
+  context editor
+  text Kind regards, Sam
+end

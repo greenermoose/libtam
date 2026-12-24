@@ -141,6 +141,11 @@ KEYMAP_GEN = build/keymap_tables_gen.c
 KEYMAP_OBJS = $(patsubst src/%.c,build/keymap/%.o,$(KEYMAP_SRCS)) build/keymap/keymap_tables_gen.o
 KEYMAP_SAN_OBJS = $(patsubst src/%.c,build/keymap-asan/%.o,$(KEYMAP_SRCS)) build/keymap-asan/keymap_tables_gen.o
 KEYMAP_LIB = build/libtam-keymap.a
+ACTIONS_SRCS = src/tam_actions_key.c src/tam_actions_parse.c \
+               src/tam_actions_check.c src/tam_actions_write.c
+ACTIONS_OBJS = $(patsubst src/%.c,build/actions/%.o,$(ACTIONS_SRCS))
+ACTIONS_SAN_OBJS = $(patsubst src/%.c,build/actions-asan/%.o,$(ACTIONS_SRCS))
+ACTIONS_LIB = build/libtam-actions.a
 TAM_SESSION_SRCS = src/tam_session_dbus.c src/tam_session_logind.c \
                    src/tam_session_gpu.c
 TAM_SESSION_OBJS = $(patsubst src/%.c,build/tam-session/%.o,$(TAM_SESSION_SRCS))
@@ -171,7 +176,7 @@ DISPLAY_SAN_OBJS = $(patsubst src/%.c,build/display-asan/%.o,$(DISPLAY_SRCS))
 SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus _dbus install-dbus uninstall-dbus
-.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-man FORCE
+.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all:
 	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
@@ -223,6 +228,12 @@ keymap:
 
 _keymap:
 	@$(RUN_STAGE) "Build libtam-keymap.a" $(MAKE) --no-print-directory $(KEYMAP_LIB)
+
+actions:
+	+@$(RUN_SESSION) "libtam: actions" $(MAKE) --no-print-directory _actions
+
+_actions:
+	@$(RUN_STAGE) "Build libtam-actions.a" $(MAKE) --no-print-directory $(ACTIONS_LIB)
 
 tam-session:
 	+@$(RUN_SESSION) "libtam: tam-session" $(MAKE) --no-print-directory _tam-session
@@ -333,6 +344,26 @@ test-keymap: build/test_keymap
 	$(LUA) tests/run-native.lua bins $^
 	$(LUA) tests/tam_test/run.lua tests/test_gen_compose.lua
 
+build/actions build/actions-asan:
+	mkdir -p $@
+
+build/actions/%.o: src/%.c include/tam_actions.h include/tam_keymap.h include/tam.h src/tam_actions_internal.h build/.flags | build/actions
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+build/actions-asan/%.o: src/%.c include/tam_actions.h include/tam_keymap.h include/tam.h src/tam_actions_internal.h build/.san-flags | build/actions-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
+
+$(ACTIONS_LIB): $(ACTIONS_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_actions: tests/test_actions.c $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) include/tam_actions.h include/tam_keymap.h include/tam.h build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -o $@
+
+test-actions: build/test_actions
+	$(LUA) tests/run-native.lua bins build/test_actions
+	$(LUA) tests/check-source.lua deps build/test_actions
+
 build/tam-session build/tam-session-asan:
 	mkdir -p $@
 
@@ -396,7 +427,7 @@ test-wire-interop:
 		echo "test-wire-interop: skipped (wayland-client/wayland-server not found via pkg-config)"; \
 	fi
 
--include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d) $(TAM_SESSION_OBJS:.o=.d) $(TAM_SESSION_SAN_OBJS:.o=.d) $(WIRE_OBJS:.o=.d) $(WIRE_SAN_OBJS:.o=.d)
+-include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d) $(ACTIONS_OBJS:.o=.d) $(ACTIONS_SAN_OBJS:.o=.d) $(TAM_SESSION_OBJS:.o=.d) $(TAM_SESSION_SAN_OBJS:.o=.d) $(WIRE_OBJS:.o=.d) $(WIRE_SAN_OBJS:.o=.d)
 
 build:
 	mkdir -p build
@@ -732,7 +763,7 @@ _clean:
 # A sub-make cannot see what this make is already building, so under -j two
 # of them rebuild the same archives at once. Use one only when "install" is
 # the sole goal; otherwise keep every goal in this make.
-INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-man install-lua
+INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-man install-lua
 
 ifeq ($(MAKECMDGOALS),install)
 install:
@@ -742,7 +773,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
@@ -834,6 +865,17 @@ install-keymap: install-core $(KEYMAP_LIB)
 		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 
+install-actions: install-core install-keymap $(ACTIONS_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_actions.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(ACTIONS_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-actions' \
+		'Description: Tamlinux keyboard action file parser, validator, lookup and writer' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION), libtam-keymap = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-actions' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-actions.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-actions.pc
+
 install-tam-session: install-core $(TAM_SESSION_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_session.h $(DESTDIR)$(PREFIX)/include/
@@ -860,7 +902,7 @@ uninstall:
 	+@$(RUN_SESSION) "libtam: uninstall" $(MAKE) --no-print-directory _uninstall
 
 _uninstall:
-	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-tam-session uninstall-wire uninstall-session uninstall-man
+	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-session uninstall-man
 
 uninstall-wire:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
@@ -878,6 +920,10 @@ uninstall-tam-session:
 uninstall-keymap:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
+
+uninstall-actions:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_actions.h $(DESTDIR)$(PREFIX)/lib/libtam-actions.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-actions.pc
 
 uninstall-man:
 	rm -f $(foreach page,$(MAN3_PAGES),$(DESTDIR)$(MAN3DIR)/$(notdir $(page)))

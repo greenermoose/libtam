@@ -1,0 +1,11 @@
+# Desktop chords conflict with app chords even without Meta.
+version 1
+
+action desktop-help
+  title Desktop help
+  context desktop
+  chord F12
+  command open-help
+end
+
+bind tam-clif.messages F12 guidance

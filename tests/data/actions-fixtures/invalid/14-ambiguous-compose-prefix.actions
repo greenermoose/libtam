@@ -1,0 +1,16 @@
+# Ambiguous Compose prefix without replace.
+version 1
+
+action compose-e-acute
+  title Latin e acute
+  context compose
+  compose ' e
+  text é
+end
+
+action compose-e-acute-long
+  title Longer e acute
+  context compose
+  compose ' e '
+  text é!
+end

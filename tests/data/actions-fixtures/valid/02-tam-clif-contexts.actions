@@ -1,0 +1,38 @@
+# tam-clif contexts: default, messages, view, compose, and prompt.
+version 1
+
+# Global bindings active across all tam-clif panes.
+bind tam-clif.default Tab focus-next
+bind tam-clif.default Shift+Tab focus-prev
+bind tam-clif.default Escape cancel-mode
+
+# Message list: multiple bind lines for one command merge into one entry.
+bind tam-clif.messages Up line-up
+bind tam-clif.messages k line-up
+bind tam-clif.messages Down line-down
+bind tam-clif.messages j line-down
+bind tam-clif.messages F5 update
+bind tam-clif.messages a archive-message
+bind tam-clif.messages d delete-message
+bind tam-clif.messages q quit
+
+# Disjoint subcontext (view) may bind the same keys without conflict.
+bind tam-clif.view a attach-file
+bind tam-clif.view d detach-file
+bind tam-clif.view q close
+bind tam-clif.view Alt+j next-part
+bind tam-clif.view Alt+k prev-part
+
+# Intra-file replace: compose overrides Tab and Shift+Tab from default.
+bind tam-clif.compose Tab field-next replace
+bind tam-clif.compose Shift+Tab field-prev replace
+bind tam-clif.compose Alt+e open-in-editor
+bind tam-clif.compose y send-message
+
+# Prompt context uses universal editing keys cleanly.
+bind tam-clif.prompt Enter accept-line
+bind tam-clif.prompt Ctrl+Left word-left
+bind tam-clif.prompt Ctrl+Right word-right
+
+# Explicit unbind removes a default binding inside a subcontext.
+unbind tam-clif.prompt chord Escape

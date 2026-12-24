@@ -1,0 +1,13 @@
+# User file overriding system drop-in entries with explicit replace/unbind.
+version 1
+
+action greeting replace
+  title Personal greeting
+  context editor
+  chord Meta+Alt+g replace
+  token :hi replace
+  text Good morning,
+end
+
+unbind tam-clif.messages chord q
+bind tam-clif.messages Ctrl+q quit

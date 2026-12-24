@@ -1,8 +1,8 @@
 # P10: Keyboard actions, keymap reading and text expansion
 
-- **Status:** in progress, 0.33.0 to 0.36.0. KB16 is done (`0.34.0`).
-  Next: KB08 waits for tam-idol KB07.
-- **Versions:** 0.33.0 to 0.36.0. If 1.0.0 comes first, the same slices
+- **Status:** in progress, 0.34.0 to 0.37.0. KB16 (`0.34.0`) and KB08
+  (`0.35.0`) are done. Next: KB17 (`0.36.0`).
+- **Versions:** 0.34.0 to 0.37.0. If 1.0.0 comes first, the same slices
   become additive 1.x releases.
 
 ## Goal
@@ -28,9 +28,9 @@ order](https://github.com/greenermoose/tamlinux/blob/dev/plans/P40-keyboard-acti
 covers the other repositories. If other work has taken a version, use the
 next free one and keep the KB number.
 
-### KB08 — Parse, check and write action files (0.33.0)
+### KB08 — Parse, check and write action files (0.35.0)
 
-- **Status:** todo
+- **Status:** done 2026-12-24, 0.35.0
 - **Who:** agent
 - **Needs:** KB07
 - **Claim:** include/tam_actions.h, src/tam_actions*.c, tests/, man/man3/,
@@ -62,7 +62,7 @@ next free one and keep the KB number.
 - **Done when:** Every built-in layout, pair and option survives the round
   trip. Anything else is refused with no change to the caller's map.
 
-### KB17 — Let Compose produce whole strings (0.35.0)
+### KB17 — Let Compose produce whole strings (0.36.0)
 
 - **Status:** todo
 - **Who:** agent
@@ -78,7 +78,7 @@ next free one and keep the KB number.
 - **Done when:** Both calls agree on every recorded sequence and prefix. A
   family emoji comes out whole. Two contexts typed in turn do not mix.
 
-### KB21 — Match typed tokens and expand templates (0.36.0)
+### KB21 — Match typed tokens and expand templates (0.37.0)
 
 - **Status:** todo
 - **Who:** agent

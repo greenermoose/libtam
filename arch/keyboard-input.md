@@ -54,3 +54,39 @@ the Hausa ɓ and the Ewe ɛ, have no rule yet.
 and tam-last 0.3.14 matchers, which agreed on every line. It covers every
 rule and every proper prefix, with an invalid key, repeated Compose, a
 missing symbol and reset. `make test-keymap` replays it.
+
+# Keyboard action files in libtam-actions
+
+In libtam 0.35.0 (`libtam-actions.a`, P10 KB08), outside the 1.0 freeze.
+
+Every Tamlinux program that reads or writes keyboard actions (`tam-pane`,
+`tam-macro`, `tam-input`, `tam-keys`, `tam-clam`, `tam-clif`) shares one
+line-oriented file format specified in `tam-idol` `arch/keyboard-actions.md`
+(KB07, 1.9.0). `libtam-actions.a` owns parsing, key normalization,
+drop-in shadowing, conflict and prefix validation, lookup, and
+preservation-first editing without Wayland, UI, Lua, or `libxkbcommon`.
+
+## Boundary
+
+- `include/tam_actions.h` declares the public API; `libtam-actions.a`
+  links against `libtam-keymap.a` and `libtam.a` (libc-only).
+- `src/tam_actions_key.c` normalizes modifiers (`Meta+Ctrl+Alt+Shift`),
+  punctuation, common aliases (`Enter`, `Esc`, `PageUp`, `PageDown`,
+  `SysRq`), physical `code:9..255` specs, and keysyms through
+  `tam_keysym_from_name()`, providing `tam-macro` key identity parity
+  without `libxkbcommon`.
+- `src/tam_actions_parse.c` parses bounded files (`<= 1 MiB`, no NUL,
+  CRLF normalized), `version`, `action ... end`, literal heredoc blocks,
+  `bind`/`unbind` shorthands, template variable checks (`${date}`,
+  `${time}`), and forward-compatible `x-<ns>.<key>` / `version 1.<minor>`
+  fields.
+- `src/tam_actions_check.c` implements `local:`-over-`sys:` basename
+  shadowing, lexicographical drop-in ordering, context overlap and
+  `replace`/`unbind` checks (reporting `file:line` for both sides of
+  conflicts), SHA-256 content digests, and chord, sequence-prefix, and
+  substring search lookups.
+- `src/tam_actions_write.c` edits or removes one `action <id> ... end`
+  block at a time, preserving all untouched bytes and unknown extension
+  lines verbatim, and validates before atomic file replacement.
+- `tests/data/actions-fixtures/` carries the 25 normative KB07 fixtures
+  from `tam-idol` 1.9.0, replayed by `make test-actions` under ASan+UBSan.

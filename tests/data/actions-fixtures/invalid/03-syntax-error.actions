@@ -1,0 +1,4 @@
+# Stray end outside an action block.
+version 1
+
+end

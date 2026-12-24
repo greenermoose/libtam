@@ -1,0 +1,8 @@
+# Action ID exceeds the 64-byte bound.
+version 1
+
+action this-action-identifier-is-deliberately-longer-than-sixty-four-bytes-12345
+  title Overlong ID
+  context editor
+  text Overlong
+end

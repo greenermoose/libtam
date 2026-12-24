@@ -1,0 +1,9 @@
+# Compose triggers may only produce literal text, never commands.
+version 1
+
+action compose-command
+  title Compose command
+  context compose
+  compose ' e
+  command update
+end

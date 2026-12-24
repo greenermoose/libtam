@@ -1,0 +1,4 @@
+# Meta chords belong to desktop (or Meta+Alt macros in editor), not apps.
+version 1
+
+bind tam-clif.messages Meta+q quit

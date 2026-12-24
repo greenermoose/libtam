@@ -1,0 +1,4 @@
+# Reserved key: Alt+F1 is captured by the Linux kernel for VT switching.
+version 1
+
+bind tam-clif.messages Alt+F1 guidance

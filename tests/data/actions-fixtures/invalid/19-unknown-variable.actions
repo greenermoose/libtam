@@ -1,0 +1,8 @@
+# Template variable outside the closed list (${date}, ${time}).
+version 1
+
+action paste-template
+  title Paste template
+  context editor
+  template Clipboard: ${clipboard}
+end

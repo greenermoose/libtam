@@ -1,0 +1,65 @@
+W69 KEYBOARD ACTION FILES (P10 KB08, 0.35.0)
+
+Date: 2026-12-24
+AI harness: Antigravity CLI
+AI model: Gemini Neon (Medium)
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of libtam" (with plan approval).
+  KB08 in plans/P10-keyboard-actions.md, unblocked by tam-idol KB07
+  (1.9.0). Took next free minor version 0.35.0 because KB16 used 0.34.0;
+  shifted planned KB17 to 0.36.0 and KB21 to 0.37.0 in P10, ROADMAP.md,
+  and tamlinux/plans/P40-keyboard-actions.md.
+
+DONE
+
+  Added optional, libc-only static archive libtam-actions.a (outside the
+  1.0 freeze) in include/tam_actions.h and src/tam_actions_{key,parse,
+  check,write}.c:
+  - Key normalization (src/tam_actions_key.c): normalizes modifiers in
+    canonical Meta+Ctrl+Alt+Shift order and keys through
+    tam_keysym_from_name(), matching tam-macro's accepted/rejected key
+    identity rules (ASCII punctuation, Enter/Esc/PageUp/PageDown/SysRq
+    aliases, code:9..255, rejecting bare modifiers and metacharacters)
+    with zero libxkbcommon dependency. Enforces reserved keys,
+    meta-in-app, and too-many-modifiers warning.
+  - Line-oriented parser (src/tam_actions_parse.c): enforces 1 MiB file
+    bound, rejects NUL bytes, normalizes CRLF, requires leading version,
+    parses action ... end blocks, heredoc text/template blocks, bind and
+    unbind shorthands, command argv quoting, template variable allowlist
+    (${date}, ${time}), and forward-compatible x-<ns>.<key> / version
+    1.<minor> fields.
+  - Layering, validation and lookup (src/tam_actions_check.c): drop-in
+    local-over-system basename shadowing, lexicographical drop-in sort,
+    user layer last, SHA-256 content hash, context overlap rules,
+    explicit replace/unbind, duplicate-id, trigger-conflict, and
+    ambiguous-prefix diagnostics reporting file:line for both sides.
+    Provides chord lookup (with <app>.default fallback and scoped
+    unbind), sequence prefix/exact/next-key lookup, and case-insensitive
+    search across title, ID, and formatted triggers.
+  - Preservation-first writer (src/tam_actions_write.c): edits or
+    removes one action <id> ... end block while leaving all other bytes
+    untouched and preserving x-* / unknown extension lines verbatim,
+    validating before atomic write via tam_fs_write_atomic().
+  - Copied the 25 normative KB07 fixtures into
+    tests/data/actions-fixtures/ and wrote tests/test_actions.c (268
+    checks under ASan+UBSan).
+  - Wired actions, test-actions, install-actions (in INSTALL_GOALS), and
+    uninstall-actions into Makefile; added man/man3/tam_actions.3,
+    updated man/man3/libtam.3 and arch/keyboard-input.md, bumped VERSION
+    and man3 headers to 0.35.0.
+  - Verified make actions, make test-actions (with libc-only deps check),
+    make test-keymap, make test (full C/render/portal/dbus/OOM/fuzz/Lua,
+    check-man, C17+C23 standalone headers, libc-only deps), and make
+    install to ~/.local.
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  KB08 is done (0.35.0). Unblocks KB17 (0.36.0) and KB21 (0.37.0) in
+  libtam, plus downstream consumers (tam-pane KB09, tam-twig KB10,
+  tam-keys KB11, tam-clam KB15, tam-clif KB26).

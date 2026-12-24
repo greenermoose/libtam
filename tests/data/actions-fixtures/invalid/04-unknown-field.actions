@@ -1,0 +1,9 @@
+# Unrecognized field keyword under version 1.
+version 1
+
+action signature
+  title Signature
+  context editor
+  chrod Meta+Alt+m
+  text Best wishes, Sam
+end

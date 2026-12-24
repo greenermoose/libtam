@@ -1,0 +1,9 @@
+# Action block declaring more than one payload.
+version 1
+
+action double-payload
+  title Double payload
+  context editor
+  text Hello
+  command copy
+end

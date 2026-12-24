@@ -1,0 +1,9 @@
+# More than two modifiers is a warning, not an error.
+version 1
+
+action four-key-desktop
+  title Reset layout
+  context desktop
+  chord Meta+Ctrl+Shift+r
+  command reset-layout
+end

@@ -1,4 +1,4 @@
-.TH TAM_KMS 3 "libtam 0.36.0" "libtam" "LIBTAM"
+.TH TAM_KMS 3 "libtam 0.37.0" "libtam" "LIBTAM"
 .SH NAME
 tam_kms \- compositor-mode atomic KMS snapshot, routing solver, request builder, and apply primitives
 .SH SYNOPSIS
@@ -34,6 +34,10 @@ enum tam_kms_result tam_kms_fb_import_dmabuf(int fd,
     const struct tam_kms_dmabuf *buf, struct tam_kms_fb *out,
     struct tam_kms_error *err);
 enum tam_kms_result tam_kms_fb_destroy(int fd, struct tam_kms_fb *fb,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_dumb_create(int fd, uint32_t width,
+    uint32_t height, struct tam_kms_dumb *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_dumb_destroy(int fd, struct tam_kms_dumb *buf,
     struct tam_kms_error *err);
 enum tam_kms_result tam_kms_dispatch_events(int fd, tam_kms_flip_cb cb,
     void *ctx, size_t *out_dispatched, struct tam_kms_error *err);
@@ -85,6 +89,11 @@ and destroys them via
 (with
 .B DRM_IOCTL_MODE_RMFB
 fallback).
+.B tam_kms_dumb_create
+makes, maps and registers a CPU-drawn XRGB8888 framebuffer. Its memory is slow
+to read back, so write whole rows.
+.B tam_kms_dumb_destroy
+releases it.
 .B tam_kms_dispatch_events
 dispatches non-blocking DRM page-flip events, and
 .B tam_kms_uevent_open

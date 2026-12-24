@@ -23,6 +23,13 @@ void tam_vte_render_rows(const struct tam_vte_term *t, struct tam_vte_font *f,
 	int pad, bool focused, const struct tam_vte_sel *sel,
 	const struct tam_vte_search *search, const bool *rows, bool full);
 
+/* Draw grid row y alone into a width x cell_h strip, margins included. For
+ * callers that copy finished rows to memory that is slow to read back. */
+void tam_vte_render_row(const struct tam_vte_term *t, struct tam_vte_font *f,
+	const struct tam_vte_palette *pal, uint32_t *strip, int width, int pad,
+	int y, bool focused, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search);
+
 /* Draw URL mode underlines and hint badges overlaid on the grid. */
 void tam_vte_render_urls(const struct tam_vte_term *t, struct tam_vte_font *f,
 	const struct tam_vte_palette *pal, uint32_t *pixels, int width, int height,

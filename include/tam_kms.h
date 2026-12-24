@@ -345,6 +345,34 @@ enum tam_kms_result tam_kms_fb_destroy(int fd, struct tam_kms_fb *fb,
 enum tam_kms_result tam_kms_fb_destroy_with(int fd, struct tam_kms_fb *fb,
     struct tam_kms_error *err, tam_kms_ioctl_fn ioctl_fn, void *ctx);
 
+/* CPU-drawn XRGB8888 framebuffer ("dumb buffer"), for programs that draw
+ * without a GPU library. map holds height rows of pitch bytes. The memory is
+ * often write-combined: write whole rows and avoid reading it back. */
+struct tam_kms_dumb {
+    uint32_t width;
+    uint32_t height;
+    uint32_t pitch; /* bytes per row, at least width * 4 */
+    uint32_t handle;
+    size_t size;
+    void *map;
+    struct tam_kms_fb fb;
+};
+
+/* Create, map and register a buffer. The kernel hands it over zeroed (black).
+ * On failure *out is zeroed and nothing is left allocated. */
+enum tam_kms_result tam_kms_dumb_create(int fd, uint32_t width,
+    uint32_t height, struct tam_kms_dumb *out, struct tam_kms_error *err);
+enum tam_kms_result tam_kms_dumb_create_with(int fd, uint32_t width,
+    uint32_t height, struct tam_kms_dumb *out, struct tam_kms_error *err,
+    tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
+/* Unmap and release everything, and zero *buf. Safe on a zeroed buffer.
+ * Every part is released even when one fails; the first failure is returned. */
+enum tam_kms_result tam_kms_dumb_destroy(int fd, struct tam_kms_dumb *buf,
+    struct tam_kms_error *err);
+enum tam_kms_result tam_kms_dumb_destroy_with(int fd, struct tam_kms_dumb *buf,
+    struct tam_kms_error *err, tam_kms_ioctl_fn ioctl_fn, void *ctx);
+
 /* ---- Page-flip event dispatch (K2) ---- */
 
 struct tam_kms_flip_event {

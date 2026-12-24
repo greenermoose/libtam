@@ -103,10 +103,11 @@ static void draw_glyph(struct tam_vte_font *f, uint32_t cp, int span, uint8_t st
 	}
 }
 
-void tam_vte_render_rows(const struct tam_vte_term *t, struct tam_vte_font *f,
+/* Draw grid row y with its top at pixel row py0. */
+static void draw_row(const struct tam_vte_term *t, struct tam_vte_font *f,
 	const struct tam_vte_palette *pal, uint32_t *pixels, int width, int height,
-	int pad, bool focused, const struct tam_vte_sel *sel,
-	const struct tam_vte_search *search, const bool *rows, bool full)
+	int pad, int py0, int y, bool focused, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search)
 {
 	int cw = f->cell_w, ch = f->cell_h;
 	int line_h = ch / 14 > 0 ? ch / 14 : 1;
@@ -114,6 +115,95 @@ void tam_vte_render_rows(const struct tam_vte_term *t, struct tam_vte_font *f,
 	int view_off = t->alt_screen ? 0 : t->view_offset;
 	bool show_cursor = t->cursor_visible && view_off == 0;
 
+	int row_cols = 0;
+	const struct tam_vte_cell *row = tam_vte_term_view_row(t, y, &row_cols);
+	int abs_y = sb - view_off + y;
+	for (int x = 0; x < t->cols; x++) {
+		static const struct tam_vte_cell blank_cell = {
+			' ', { 0, 0 }, TAM_VTE_COLOR_DEFAULT, TAM_VTE_COLOR_DEFAULT, 0, 0, 0
+		};
+		const struct tam_vte_cell *c = (row != NULL && x < row_cols) ?
+			&row[x] : &blank_cell;
+		if (c->cp == TAM_VTE_CELL_WIDE_TAIL)
+			continue;
+		int span = (row != NULL && x + 1 < t->cols && x + 1 < row_cols &&
+			row[x + 1].cp == TAM_VTE_CELL_WIDE_TAIL) ? 2 : 1;
+		uint32_t fg = tam_vte_color_resolve(pal, c->fg, true);
+		uint32_t bg = tam_vte_color_resolve(pal, c->bg, false);
+		bool cursor_here = show_cursor && focused &&
+			x == t->cx && y == t->cy;
+		bool selected = sel != NULL && tam_vte_sel_contains(sel, x, abs_y);
+		if (((c->attrs & TAM_VTE_ATTR_INVERSE) != 0) ^ selected) {
+			uint32_t tmp = fg; fg = bg; bg = tmp;
+		}
+		int match_st = search != NULL ?
+			tam_vte_search_cell_state(search, x, abs_y) : 0;
+		if (match_st == 2) {
+			fg = pal->index[0];
+			bg = pal->index[11];
+		} else if (match_st == 1) {
+			fg = pal->index[0];
+			bg = pal->index[3];
+		}
+		if (cursor_here && t->cursor_style == TAM_VTE_CURSOR_BLOCK) {
+			fg = pal->cursor_text;
+			bg = pal->cursor;
+		}
+		if (c->attrs & TAM_VTE_ATTR_DIM)
+			fg = dim(fg);
+		int px0 = pad + x * cw;
+		rect(pixels, width, height, px0, py0, cw * span, ch, bg);
+		if (c->cp != ' ' && !(c->attrs & TAM_VTE_ATTR_HIDDEN)) {
+			uint8_t style = 0;
+			if (c->attrs & TAM_VTE_ATTR_BOLD)
+				style |= TAM_VTE_STYLE_BOLD;
+			if (c->attrs & TAM_VTE_ATTR_ITALIC)
+				style |= TAM_VTE_STYLE_ITALIC;
+			draw_glyph(f, c->cp, span, style, fg, pixels,
+				width, height, px0, py0);
+			const uint32_t *more = NULL;
+			size_t nmore = tam_vte_cell_comb(t, c, &more);
+			for (size_t i = 0; i < nmore; i++)
+				draw_glyph(f, more[i], span, style,
+					fg, pixels, width, height, px0,
+					py0);
+		}
+		bool link_hover = c->link_id != 0 &&
+			t->hover_link_id != 0 &&
+			c->link_id == t->hover_link_id;
+		if ((c->attrs & TAM_VTE_ATTR_UNDERLINE) || link_hover)
+			rect(pixels, width, height, px0, py0 + f->baseline + line_h,
+				cw * span, line_h, fg);
+		else if (c->link_id != 0)
+			dotted_line(pixels, width, height, px0,
+				py0 + f->baseline + line_h, cw * span,
+				line_h, fg);
+		if (c->attrs & TAM_VTE_ATTR_STRIKE)
+			rect(pixels, width, height, px0, py0 + ch / 2, cw * span,
+				line_h, fg);
+		if (cursor_here && t->cursor_style == TAM_VTE_CURSOR_UNDERLINE)
+			rect(pixels, width, height, px0, py0 + ch - line_h,
+				cw * span, line_h, pal->cursor);
+		else if (cursor_here && t->cursor_style == TAM_VTE_CURSOR_BAR)
+			rect(pixels, width, height, px0, py0, line_h,
+				ch, pal->cursor);
+	}
+	/* Unfocused (or over a wide tail): an outline box. */
+	if (show_cursor && !focused && y == t->cy &&
+	    t->cx < t->cols && t->cy < t->rows) {
+		int x0 = pad + t->cx * cw, y0 = py0;
+		rect(pixels, width, height, x0, y0, cw, 1, pal->cursor);
+		rect(pixels, width, height, x0, y0 + ch - 1, cw, 1, pal->cursor);
+		rect(pixels, width, height, x0, y0, 1, ch, pal->cursor);
+		rect(pixels, width, height, x0 + cw - 1, y0, 1, ch, pal->cursor);
+	}
+}
+
+void tam_vte_render_rows(const struct tam_vte_term *t, struct tam_vte_font *f,
+	const struct tam_vte_palette *pal, uint32_t *pixels, int width, int height,
+	int pad, bool focused, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search, const bool *rows, bool full)
+{
 	/* Margins and the leftover strip right and below the grid. */
 	if (full)
 		rect(pixels, width, height, 0, 0, width, height, pal->bg);
@@ -121,89 +211,20 @@ void tam_vte_render_rows(const struct tam_vte_term *t, struct tam_vte_font *f,
 	for (int y = 0; y < t->rows; y++) {
 		if (!full && rows != NULL && !rows[y])
 			continue;
-		int row_cols = 0;
-		const struct tam_vte_cell *row = tam_vte_term_view_row(t, y, &row_cols);
-		int abs_y = sb - view_off + y;
-		for (int x = 0; x < t->cols; x++) {
-			static const struct tam_vte_cell blank_cell = {
-				' ', { 0, 0 }, TAM_VTE_COLOR_DEFAULT, TAM_VTE_COLOR_DEFAULT, 0, 0, 0
-			};
-			const struct tam_vte_cell *c = (row != NULL && x < row_cols) ?
-				&row[x] : &blank_cell;
-			if (c->cp == TAM_VTE_CELL_WIDE_TAIL)
-				continue;
-			int span = (row != NULL && x + 1 < t->cols && x + 1 < row_cols &&
-				row[x + 1].cp == TAM_VTE_CELL_WIDE_TAIL) ? 2 : 1;
-			uint32_t fg = tam_vte_color_resolve(pal, c->fg, true);
-			uint32_t bg = tam_vte_color_resolve(pal, c->bg, false);
-			bool cursor_here = show_cursor && focused &&
-				x == t->cx && y == t->cy;
-			bool selected = sel != NULL && tam_vte_sel_contains(sel, x, abs_y);
-			if (((c->attrs & TAM_VTE_ATTR_INVERSE) != 0) ^ selected) {
-				uint32_t tmp = fg; fg = bg; bg = tmp;
-			}
-			int match_st = search != NULL ?
-				tam_vte_search_cell_state(search, x, abs_y) : 0;
-			if (match_st == 2) {
-				fg = pal->index[0];
-				bg = pal->index[11];
-			} else if (match_st == 1) {
-				fg = pal->index[0];
-				bg = pal->index[3];
-			}
-			if (cursor_here && t->cursor_style == TAM_VTE_CURSOR_BLOCK) {
-				fg = pal->cursor_text;
-				bg = pal->cursor;
-			}
-			if (c->attrs & TAM_VTE_ATTR_DIM)
-				fg = dim(fg);
-			int px0 = pad + x * cw, py0 = pad + y * ch;
-			rect(pixels, width, height, px0, py0, cw * span, ch, bg);
-			if (c->cp != ' ' && !(c->attrs & TAM_VTE_ATTR_HIDDEN)) {
-				uint8_t style = 0;
-				if (c->attrs & TAM_VTE_ATTR_BOLD)
-					style |= TAM_VTE_STYLE_BOLD;
-				if (c->attrs & TAM_VTE_ATTR_ITALIC)
-					style |= TAM_VTE_STYLE_ITALIC;
-				draw_glyph(f, c->cp, span, style, fg, pixels,
-					width, height, px0, py0);
-				const uint32_t *more = NULL;
-				size_t nmore = tam_vte_cell_comb(t, c, &more);
-				for (size_t i = 0; i < nmore; i++)
-					draw_glyph(f, more[i], span, style,
-						fg, pixels, width, height, px0,
-						py0);
-			}
-			bool link_hover = c->link_id != 0 &&
-				t->hover_link_id != 0 &&
-				c->link_id == t->hover_link_id;
-			if ((c->attrs & TAM_VTE_ATTR_UNDERLINE) || link_hover)
-				rect(pixels, width, height, px0, py0 + f->baseline + line_h,
-					cw * span, line_h, fg);
-			else if (c->link_id != 0)
-				dotted_line(pixels, width, height, px0,
-					py0 + f->baseline + line_h, cw * span,
-					line_h, fg);
-			if (c->attrs & TAM_VTE_ATTR_STRIKE)
-				rect(pixels, width, height, px0, py0 + ch / 2, cw * span,
-					line_h, fg);
-			if (cursor_here && t->cursor_style == TAM_VTE_CURSOR_UNDERLINE)
-				rect(pixels, width, height, px0, py0 + ch - line_h,
-					cw * span, line_h, pal->cursor);
-			else if (cursor_here && t->cursor_style == TAM_VTE_CURSOR_BAR)
-				rect(pixels, width, height, px0, py0, line_h,
-					ch, pal->cursor);
-		}
-		/* Unfocused (or over a wide tail): an outline box. */
-		if (show_cursor && !focused && y == t->cy &&
-		    t->cx < t->cols && t->cy < t->rows) {
-			int x0 = pad + t->cx * cw, y0 = pad + t->cy * ch;
-			rect(pixels, width, height, x0, y0, cw, 1, pal->cursor);
-			rect(pixels, width, height, x0, y0 + ch - 1, cw, 1, pal->cursor);
-			rect(pixels, width, height, x0, y0, 1, ch, pal->cursor);
-			rect(pixels, width, height, x0 + cw - 1, y0, 1, ch, pal->cursor);
-		}
+		draw_row(t, f, pal, pixels, width, height, pad,
+			pad + y * f->cell_h, y, focused, sel, search);
 	}
+}
+
+void tam_vte_render_row(const struct tam_vte_term *t, struct tam_vte_font *f,
+	const struct tam_vte_palette *pal, uint32_t *strip, int width, int pad,
+	int y, bool focused, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search)
+{
+	rect(strip, width, f->cell_h, 0, 0, width, f->cell_h, pal->bg);
+	if (y >= 0 && y < t->rows)
+		draw_row(t, f, pal, strip, width, f->cell_h, pad, 0, y,
+			focused, sel, search);
 }
 
 void tam_vte_render(const struct tam_vte_term *t, struct tam_vte_font *f,

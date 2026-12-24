@@ -552,5 +552,38 @@ int main(int argc, char **argv)
 		tam_vte_font_close(&hfont);
 	}
 
+	/* A row drawn alone matches the same row of the whole image. */
+	{
+		struct tam_vte_font rf;
+		CHECK(tam_vte_font_init(&rf, fx.b, len, 9, 96, err,
+			sizeof(err)) == 0);
+		struct tam_vte_term rt;
+		CHECK(tam_vte_term_init(&rt, 10, 4) == 0);
+		static const char text[] =
+			"AA\r\n\033[7mA\033[0m A\r\n\033[4mAAA";
+		tam_vte_term_feed(&rt, text, sizeof(text) - 1);
+		int rpad = 3;
+		int rw = 10 * rf.cell_w + 2 * rpad + 5;
+		int rh = 4 * rf.cell_h + 2 * rpad;
+		uint32_t *whole = calloc((size_t)rw * (size_t)rh, 4);
+		uint32_t *strip = calloc((size_t)rw * (size_t)rf.cell_h, 4);
+		CHECK(whole != NULL && strip != NULL);
+		for (int focus = 0; focus < 2; focus++) {
+			tam_vte_render(&rt, &rf, &rt.pal, whole, rw, rh, rpad,
+				focus != 0);
+			for (int y = 0; y < 4; y++) {
+				tam_vte_render_row(&rt, &rf, &rt.pal, strip, rw,
+					rpad, y, focus != 0, NULL, NULL);
+				CHECK(memcmp(strip, whole + (size_t)(rpad +
+					y * rf.cell_h) * (size_t)rw,
+					(size_t)rw * (size_t)rf.cell_h * 4) == 0);
+			}
+		}
+		free(whole);
+		free(strip);
+		tam_vte_term_free(&rt);
+		tam_vte_font_close(&rf);
+	}
+
 	CHECK_DONE("test_render");
 }

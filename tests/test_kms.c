@@ -777,6 +777,97 @@ static void test_apply_blobs_and_fb_import(void)
     assert(rc == TAM_KMS_OK && actx.rmfb_calls == 1);
 }
 
+struct fake_dumb {
+    int created, destroyed, fbs, fbs_closed;
+    uint32_t pitch;
+    unsigned long fail_req;
+};
+
+static int fake_dumb_ioctl(void *ctx, int fd, unsigned long req, void *arg)
+{
+    struct fake_dumb *d = (struct fake_dumb *)ctx;
+    (void)fd;
+    if (req == d->fail_req) {
+        errno = ENOSPC;
+        return -1;
+    }
+    if (req == DRM_IOCTL_MODE_CREATE_DUMB) {
+        struct drm_mode_create_dumb *c = (struct drm_mode_create_dumb *)arg;
+        assert(c->bpp == 32);
+        c->pitch = d->pitch;
+        c->size = (uint64_t)d->pitch * c->height;
+        c->handle = 7;
+        d->created++;
+        return 0;
+    }
+    if (req == DRM_IOCTL_MODE_ADDFB2) {
+        struct drm_mode_fb_cmd2 *cmd = (struct drm_mode_fb_cmd2 *)arg;
+        assert(cmd->pixel_format == 0x34325258u && cmd->handles[0] == 7 &&
+            cmd->pitches[0] == d->pitch);
+        cmd->fb_id = 555;
+        d->fbs++;
+        return 0;
+    }
+    if (req == DRM_IOCTL_MODE_MAP_DUMB) {
+        ((struct drm_mode_map_dumb *)arg)->offset = 0;
+        return 0;
+    }
+    if (req == DRM_IOCTL_MODE_DESTROY_DUMB) {
+        assert(((struct drm_mode_destroy_dumb *)arg)->handle == 7);
+        d->destroyed++;
+        return 0;
+    }
+    /* CLOSEFB, or RMFB where the headers lack it. */
+    d->fbs_closed++;
+    return 0;
+}
+
+static void test_dumb_buffers(void)
+{
+    /* A plain file stands in for the card, so the mapping is real. */
+    FILE *file = tmpfile();
+    assert(file != NULL && ftruncate(fileno(file), 64 * 4) == 0);
+    int fd = fileno(file);
+    struct tam_kms_error err;
+    struct tam_kms_dumb buf;
+
+    struct fake_dumb d = {.pitch = 64};
+    enum tam_kms_result rc = tam_kms_dumb_create_with(fd, 10, 4, &buf, &err,
+        fake_dumb_ioctl, &d);
+    assert(rc == TAM_KMS_OK && buf.pitch == 64 && buf.size == 256);
+    assert(buf.fb.fb_id == 555 && buf.fb.owned && buf.map != NULL);
+    memset(buf.map, 0x5a, buf.size);
+    rc = tam_kms_dumb_destroy_with(fd, &buf, &err, fake_dumb_ioctl, &d);
+    assert(rc == TAM_KMS_OK && buf.map == NULL && buf.handle == 0);
+    assert(d.created == 1 && d.destroyed == 1 && d.fbs == 1 &&
+        d.fbs_closed == 1);
+    /* A second destroy does nothing. */
+    rc = tam_kms_dumb_destroy_with(fd, &buf, &err, fake_dumb_ioctl, &d);
+    assert(rc == TAM_KMS_OK && d.destroyed == 1 && d.fbs_closed == 1);
+
+    /* Each failure leaves nothing behind. */
+    const unsigned long steps[] = {DRM_IOCTL_MODE_CREATE_DUMB,
+        DRM_IOCTL_MODE_ADDFB2, DRM_IOCTL_MODE_MAP_DUMB};
+    for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+        struct fake_dumb f = {.pitch = 64, .fail_req = steps[i]};
+        rc = tam_kms_dumb_create_with(fd, 10, 4, &buf, &err,
+            fake_dumb_ioctl, &f);
+        assert(rc == TAM_KMS_IO && err.system_errno == ENOSPC);
+        assert(buf.handle == 0 && buf.map == NULL && !buf.fb.owned);
+        assert(f.created == f.destroyed && f.fbs == f.fbs_closed);
+    }
+
+    /* A pitch too small for the width is refused, not written past. */
+    struct fake_dumb small = {.pitch = 16};
+    rc = tam_kms_dumb_create_with(fd, 10, 4, &buf, &err, fake_dumb_ioctl,
+        &small);
+    assert(rc == TAM_KMS_INVALID && small.destroyed == 1 && small.fbs == 0);
+    rc = tam_kms_dumb_create_with(fd, 0, 4, &buf, &err, fake_dumb_ioctl,
+        &small);
+    assert(rc == TAM_KMS_INVALID && small.created == 1);
+    fclose(file);
+}
+
 struct flip_log {
     size_t count;
     struct tam_kms_flip_event events[4];
@@ -850,7 +941,8 @@ int main(void)
     test_parse_in_formats();
     test_snapshot_read_end_to_end();
     test_apply_blobs_and_fb_import();
+    test_dumb_buffers();
     test_flip_event_dispatch_and_uevent_parse();
-    printf("test_kms: all 7 suites passed\n");
+    printf("test_kms: all 8 suites passed\n");
     return 0;
 }

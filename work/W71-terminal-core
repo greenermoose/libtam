@@ -1,4 +1,4 @@
-W71 TERMINAL CORE SHARED BY TAM-LAST AND TAM-BALM (0.36.0)
+W71 TERMINAL CORE SHARED BY TAM-LAST AND TAM-BALM (0.36.0, 0.37.0)
 
 Date: 2026-12-24
 AI harness: Claude Code 2.1.358
@@ -23,7 +23,10 @@ DONE
   - TERM stays tam-last, the terminfo entry for this terminal, and
     TAM_LAST_FOOTER and TAM_LAST_FONT keep their names.
   - make install and make test include the archive.
-  - Moved planned KB17 to 0.37.0 and KB21 to 0.38.0.
+  - 0.37.0: tam_kms_dumb_create/destroy make CPU-drawn framebuffers, and
+    tam_vte_render_row draws one grid row into a small strip, so a
+    program need not read display memory back or keep a whole copy.
+  - Moved planned KB17 to 0.38.0 and KB21 to 0.39.0.
 
 CHECKS
 

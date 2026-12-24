@@ -1,0 +1,48 @@
+W70 ARM64 STAT AND OPEN FLAGS IN TAM.POSIX (tam-zest BD03, 0.35.1)
+
+Date: 2026-12-24
+AI harness: Muse Code
+AI model: muse-ember-1.1
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-zest" (with plan approval to go).
+  Slice BD03 in tam-zest plans/P05-browser-demo.md, detailed in
+  tam-zest plans/P06-bd03-arm64-lua.md. The review there found the main
+  ARM64 fix belongs here, not only in tam-stem: tam.posix carried the
+  x86-64 struct stat, so on ARM64 a file owned by 1234:567 read back as
+  567:0 and not as a file, O_NOFOLLOW (x86-64 value) opened a symbolic
+  link, and O_DIRECTORY (x86-64 value, O_DIRECT on ARM64) failed with
+  EINVAL so folder sync was silently skipped.
+
+DONE
+
+  lua/tam/posix.lua now chooses by ffi.arch:
+  - x64: the declarations are exactly as before (nlink_t unsigned long,
+    blksize_t long, 144-byte struct stat, O_DIRECTORY 65536,
+    O_NOFOLLOW 131072).
+  - arm64: nlink_t unsigned int, blksize_t int, 128-byte struct stat in
+    the musl/glibc ARM64 order (mode at 16, uid 24, gid 28, rdev 32,
+    size 48, blksize 56, blocks 64, timespecs at 72), O_DIRECTORY
+    0x4000, O_NOFOLLOW 0x8000. Both widths matter: with the new order
+    and old widths the guest read the owner as root.
+  - any other architecture: a plain error at import.
+  tests/test_lua_lib.lua gained posix_stat_matches_stat_c_and_open_flags:
+  it compares size, raw mode, owner, group and mtime with `stat -c`,
+  chowning the file to 1234:567 first when running as root, and checks
+  that O_NOFOLLOW refuses a link and O_DIRECTORY opens a folder and
+  refuses a file. VERSION, include/tam.h, every man/man3 stamp and
+  ROADMAP.md moved to 0.35.1.
+
+CHECKS
+
+  make test passed before the change and after it on x86-64 (the new
+  test included), and make check-man passed at 0.35.1. In tam-zest's
+  ARM64 guest (guest-run.mjs, new test run as root): the test passed
+  with this posix.lua and failed with the old one ("expected 33184,
+  got 1234"), which shows it tests the right layout.
+
+  Every Lua tool that uses tam.posix gets this change; the x86-64
+  declarations are unchanged, so existing x86-64 installs see no
+  difference. tam-zest BD04 must pin this libtam (its components.lock
+  is older) and run install-lua into the image.

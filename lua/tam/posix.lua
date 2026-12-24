@@ -15,32 +15,12 @@ typedef unsigned int uid_t;
 typedef unsigned int gid_t;
 typedef unsigned long dev_t;
 typedef unsigned long ino_t;
-typedef unsigned long nlink_t;
 typedef long off_t;
-typedef long blksize_t;
 typedef long blkcnt_t;
 
 struct timespec {
     time_t tv_sec;
     long tv_nsec;
-};
-
-struct stat {
-    dev_t st_dev;
-    ino_t st_ino;
-    nlink_t st_nlink;
-    mode_t st_mode;
-    uid_t st_uid;
-    gid_t st_gid;
-    int __pad0;
-    dev_t st_rdev;
-    off_t st_size;
-    blksize_t st_blksize;
-    blkcnt_t st_blocks;
-    struct timespec st_atim;
-    struct timespec st_mtim;
-    struct timespec st_ctim;
-    long __glibc_reserved[3];
 };
 
 struct dirent {
@@ -156,10 +136,67 @@ char *strerror(int errnum);
 void free(void *ptr);
 ]]
 
+-- struct stat differs by architecture (musl and glibc agree on both):
+-- x86-64 is 144 bytes, ARM64 is 128, and nlink_t/blksize_t are 4 bytes
+-- on ARM64 where they are 8 on x86-64. Keep the x86-64 declarations
+-- exactly as they were before ARM64 support.
+if ffi.arch == "x64" then
+    ffi.cdef[[
+typedef unsigned long nlink_t;
+typedef long blksize_t;
+
+struct stat {
+    dev_t st_dev;
+    ino_t st_ino;
+    nlink_t st_nlink;
+    mode_t st_mode;
+    uid_t st_uid;
+    gid_t st_gid;
+    int __pad0;
+    dev_t st_rdev;
+    off_t st_size;
+    blksize_t st_blksize;
+    blkcnt_t st_blocks;
+    struct timespec st_atim;
+    struct timespec st_mtim;
+    struct timespec st_ctim;
+    long __glibc_reserved[3];
+};
+]]
+elseif ffi.arch == "arm64" then
+    ffi.cdef[[
+typedef unsigned int nlink_t;
+typedef int blksize_t;
+
+struct stat {
+    dev_t st_dev;
+    ino_t st_ino;
+    mode_t st_mode;
+    nlink_t st_nlink;
+    uid_t st_uid;
+    gid_t st_gid;
+    dev_t st_rdev;
+    unsigned long long __pad;
+    off_t st_size;
+    blksize_t st_blksize;
+    int __pad2;
+    blkcnt_t st_blocks;
+    struct timespec st_atim;
+    struct timespec st_mtim;
+    struct timespec st_ctim;
+    unsigned int __unused[2];
+};
+]]
+else
+    error("tam.posix: unsupported architecture '" .. tostring(ffi.arch) ..
+        "': need x64 or arm64")
+end
+
 local C = ffi.C
 local M = { C = C }
 
--- Constants (verified on x86_64 Linux)
+-- Constants (verified on x86_64 Linux; O_DIRECTORY and O_NOFOLLOW
+-- differ on ARM64, where the x86-64 values mean O_DIRECT and a no-op)
 M.O_RDONLY    = 0
 M.O_WRONLY    = 1
 M.O_RDWR      = 2
@@ -169,8 +206,13 @@ M.O_NOCTTY    = 256
 M.O_TRUNC     = 512
 M.O_APPEND    = 1024
 M.O_NONBLOCK  = 2048
-M.O_DIRECTORY = 65536
-M.O_NOFOLLOW  = 131072
+if ffi.arch == "arm64" then
+    M.O_DIRECTORY = 0x4000
+    M.O_NOFOLLOW  = 0x8000
+else
+    M.O_DIRECTORY = 65536
+    M.O_NOFOLLOW  = 131072
+end
 M.O_CLOEXEC   = 524288
 
 M.F_GETFL = 3

@@ -3,10 +3,18 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-24, with W69
+Updated: 2026-12-24, with W70
 
 
 STATE
+
+  0.35.1 on dev (W70, tam-zest BD03): tam.posix chooses struct stat,
+  nlink_t/blksize_t widths and the O_DIRECTORY/O_NOFOLLOW values by
+  ffi.arch (x64 unchanged, arm64 added, other architectures stop with
+  a plain error). New test compares stat against `stat -c` and checks
+  both open flags; it passes on x86-64 and in tam-zest's ARM64 guest,
+  and fails there with the old posix.lua. Not yet in a candidate;
+  tam-zest BD04 must pin this version.
 
   0.35.0 on dev (W69, P10 KB08): added optional libc-only archive
   libtam-actions.a (include/tam_actions.h, src/tam_actions_{key,parse,

@@ -60,6 +60,45 @@ S.test("posix_fs_and_atomic_write", function()
     end, "tam-lua-posix")
 end)
 
+S.test("posix_stat_matches_stat_c_and_open_flags", function()
+    local bit = require("bit")
+    T.with_tempdir(function(dir)
+        local f = posix.join(dir, "sample.txt")
+        T.ok(posix.write_file(f, "hello stat\n"))
+        T.ok(posix.chmod(f, tonumber("640", 8)))
+        -- As root, own the file as uid 1234 / gid 567 so a wrong struct
+        -- layout cannot hide behind uid == gid == the caller's ids.
+        if posix.geteuid() == 0 then
+            T.eq(posix.C.chown(f, 1234, 567), 0)
+        end
+        local r = posix.run({ "stat", "-c", "%s %f %u %g %Y", f })
+        T.eq(r.code, 0, "stat -c failed: " .. tostring(r.stderr))
+        local size, mode_hex, uid, gid, mtime =
+            r.stdout:match("^(%d+) (%x+) (%d+) (%d+) (%d+)")
+        T.ok(size ~= nil, "unparseable stat -c output: " .. r.stdout)
+        local st = posix.stat(f)
+        T.ok(st ~= nil)
+        T.eq(st.size, tonumber(size))
+        T.eq(st.mode, tonumber(mode_hex, 16))
+        T.eq(st.uid, tonumber(uid))
+        T.eq(st.gid, tonumber(gid))
+        T.eq(st.mtime_sec, tonumber(mtime))
+        T.ok(st.is_file)
+
+        local link = posix.join(dir, "link")
+        T.ok(posix.symlink("sample.txt", link))
+        T.ok(posix.lstat(link).is_link)
+        local fd = posix.C.open(link, bit.bor(posix.O_RDONLY, posix.O_NOFOLLOW))
+        T.ok(fd < 0, "O_NOFOLLOW must refuse a symbolic link")
+
+        local dfd = posix.C.open(dir, bit.bor(posix.O_RDONLY, posix.O_DIRECTORY))
+        T.ok(dfd >= 0, "O_DIRECTORY must open a folder")
+        posix.C.close(dfd)
+        local ffd = posix.C.open(f, bit.bor(posix.O_RDONLY, posix.O_DIRECTORY))
+        T.ok(ffd < 0, "O_DIRECTORY must refuse a file")
+    end, "tam-lua-posix-stat")
+end)
+
 S.test("proc_run_shlex_and_pty", function()
     local r = proc.run({ "/bin/echo", "hello" }, { capture = true })
     T.eq(r.code, 0)

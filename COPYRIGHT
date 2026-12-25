@@ -31,6 +31,11 @@ JSONTestSuite (https://github.com/nst/JSONTestSuite)
   License: MIT License.
   Covers tests/data/json-test-suite/ (318 test files). See UPSTREAM.md.
 
+Wayland protocol files (protocols/*.xml)
+  Copyright by the authors named in each file.
+  License: the permissive notice in each file, which tools/gen-wire-protocol
+  copies into the matching src/tam_wire_*_gen.c. See UPSTREAM.md.
+
 WHATWG named character references (https://html.spec.whatwg.org/entities.json)
   Copyright WHATWG (Apple, Google, Mozilla, Microsoft).
   License: BSD 3-Clause. Covers src/render/html_entities.inc.

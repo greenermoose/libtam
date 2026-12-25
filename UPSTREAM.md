@@ -98,6 +98,22 @@ An idea taken without its code goes in `ideas/`, not here.
   so the second set and its generator are gone.
 - **Taken:** 2026-12-25
 
+## Wayland extension protocol files
+
+- **Project:** wayland-protocols
+  (https://gitlab.freedesktop.org/wayland/wayland-protocols) and
+  wlr-protocols (https://gitlab.freedesktop.org/wlroots/wlr-protocols)
+- **License:** the permissive notice kept in each file
+- **Source:** tam-pane `protocols/`, unchanged. Its UPSTREAM.md names where
+  each file came from.
+- **Here:** `protocols/{cursor-shape-v1,tablet-v2}.xml`,
+  `protocols/{primary-selection-unstable-v1,text-input-unstable-v3}.xml`,
+  `protocols/keyboard-shortcuts-inhibit-unstable-v1.xml` and
+  `protocols/wlr-layer-shell-unstable-v1.xml`
+- **Changes:** Files copied unchanged. `tools/gen-wire-protocol` turns them
+  into the `tam_wire_*_protocol` tables.
+- **Taken:** 2026-12-25
+
 ## How to record a piece
 
 One section per piece, newest last:

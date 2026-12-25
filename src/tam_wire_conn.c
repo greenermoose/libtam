@@ -556,6 +556,38 @@ static void pop_in_fds(struct tam_wire *w, size_t count, bool close_them)
 	w->in_nfds -= count;
 }
 
+/* The server created objects in an event we are dropping. Nobody here will
+ * use them, but their ids are taken: mark each as seen and free, or the next
+ * new id would look like a gap. */
+static void skip_new_ids(struct tam_wire *w,
+                         const struct tam_wire_interface *iface,
+                         const char *sig, const uint8_t *p, size_t len)
+{
+	for (; *sig != '\0'; sig++) {
+		uint32_t word;
+		if (strchr("iufsona", *sig) == NULL)
+			continue; /* a version, '?', or a descriptor */
+		if (len < 4u)
+			return;
+		memcpy(&word, p, 4u);
+		size_t used = 4u;
+		if (*sig == 's' || *sig == 'a') {
+			if (word > len - 4u)
+				return;
+			used += ((size_t)word + 3u) & ~(size_t)3u;
+			if (used > len)
+				return;
+		} else if (*sig == 'n' && word >= TAM_WIRE_SERVER_ID_MIN) {
+			struct tam_wire_error ignored;
+			if (tam_wire_map_insert_at(&w->map, word, iface, 1u, NULL,
+			                           &ignored) == 0)
+				(void)tam_wire_map_remove(&w->map, word);
+		}
+		p += used;
+		len -= used;
+	}
+}
+
 static size_t count_sig_fds(const char *sig)
 {
 	size_t n = 0u;
@@ -719,9 +751,11 @@ int tam_wire_next(struct tam_wire *w, struct tam_wire_closure *out,
 			if (slot != NULL && slot->obj.iface != NULL &&
 			    opcode < slot->obj.iface->event_count &&
 			    slot->obj.iface->events != NULL) {
-				size_t nf = count_sig_fds(
-				    slot->obj.iface->events[opcode].signature);
-				pop_in_fds(w, nf, true);
+				/* Inserting an id may move the slots. */
+				const struct tam_wire_interface *iface = slot->obj.iface;
+				const char *sig = iface->events[opcode].signature;
+				pop_in_fds(w, count_sig_fds(sig), true);
+				skip_new_ids(w, iface, sig, payload, payload_len);
 			}
 			w->in_off += size;
 			continue;
@@ -729,6 +763,13 @@ int tam_wire_next(struct tam_wire *w, struct tam_wire_closure *out,
 
 		const struct tam_wire_object *obj =
 		    tam_wire_map_get(&w->map, obj_id);
+		/* The server may have created the object through one we had
+		 * already destroyed, so we never learned its id. libwayland
+		 * clients ignore these events too. */
+		if (obj == NULL && w->role == TAM_WIRE_CLIENT) {
+			w->in_off += size;
+			continue;
+		}
 		if (obj == NULL || obj->iface == NULL) {
 			struct tam_wire_error local_err;
 			tam_wire_set_err(&local_err, TAM_WIRE_PROTOCOL, EINVAL,

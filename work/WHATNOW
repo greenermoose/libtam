@@ -3,17 +3,21 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25, with W77
+Updated: 2026-12-25, with W78
 
 
 STATE
+
+  0.43.0 on dev (W78): libtam-wire.a has the tables tam-atom needs, and a
+  client no longer fails when an event crosses an object it destroyed
+  (LG04). Next is LG05, in tam-atom. Not installed.
 
   0.42.0 on dev (W77): tam_kbd in libtam-keymap.a is the one keyboard state
   and key map for the terminals and tam-atom (LG03).
 
   0.41.0 on dev (W76): libtam-font.a holds TrueType, kerning and filling
   for tam-atom and libtam-vte.a (LG01, LG02). Plan P11 moves the low-level
-  graphics code here. Next is LG04, wire tables and client tests.
+  graphics code here.
 
   0.40.0 on dev (W75): tam_tty_mouse also asks for motion while a button
   is held (mode 1002), for drag selection in tam-edit 1.4.0. Installed in
@@ -433,6 +437,9 @@ STATE
 
 
 NEXT
+
+  0. make uninstall-wire does not remove the six protocol headers added in
+     0.43.0. Use $(WIRE_HEADERS) in that rule.
 
   1. test_vte_render fails in the Alpine and both Void containers
      (tests/test_vte_render.c:516, ver_lit > 0), as it did at 0.38.0.

@@ -173,12 +173,22 @@ VTE_OBJS = $(patsubst src/vte/%.c,build/vte/%.o,$(VTE_SRCS))
 VTE_SAN_OBJS = $(patsubst src/vte/%.c,build/vte-asan/%.o,$(VTE_SRCS))
 VTE_LIB = build/libtam-vte.a
 VTE_TEST_BINS = build/test_vte_term build/test_vte_font build/test_vte_keys build/test_vte_render
+# Extension protocols, as <name in our files>:<file in protocols/>.
+WIRE_EXT = xdg:xdg-shell viewporter:viewporter fractional:fractional-scale-v1 \
+           cursor_shape:cursor-shape-v1 tablet:tablet-v2 \
+           primary_selection:primary-selection-unstable-v1 \
+           text_input:text-input-unstable-v3 \
+           layer_shell:wlr-layer-shell-unstable-v1 \
+           shortcuts_inhibit:keyboard-shortcuts-inhibit-unstable-v1
 WIRE_SRCS = src/tam_wire_msg.c src/tam_wire_map.c \
             src/tam_wire_conn.c src/tam_wire_sock.c \
             src/tam_wire_protocol_gen.c \
-            src/tam_wire_xdg_protocol_gen.c \
-            src/tam_wire_viewporter_protocol_gen.c \
-            src/tam_wire_fractional_protocol_gen.c
+            $(foreach p,$(WIRE_EXT),src/tam_wire_$(word 1,$(subst :, ,$(p)))_protocol_gen.c)
+WIRE_HEADERS = include/tam_wire.h include/tam_wire_protocol.h \
+               $(foreach p,$(WIRE_EXT),include/tam_wire_$(word 1,$(subst :, ,$(p)))_protocol.h)
+# Two tables name an interface from another extension.
+WIRE_IMPORTS = -include include/tam_wire_tablet_protocol.h \
+               -include include/tam_wire_xdg_protocol.h
 WIRE_OBJS = $(patsubst src/%.c,build/wire/%.o,$(WIRE_SRCS))
 WIRE_SAN_OBJS = $(patsubst src/%.c,build/wire-asan/%.o,$(WIRE_SRCS))
 WIRE_LIB = build/libtam-wire.a
@@ -200,7 +210,7 @@ SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 .PHONY: dbus _dbus install-dbus uninstall-dbus
 .PHONY: vte _vte test-vte install-vte uninstall-vte
 .PHONY: font _font test-font install-font uninstall-font
-.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man FORCE
+.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol wire-tables test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all:
 	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
@@ -464,26 +474,37 @@ build/wire build/wire-asan:
 	mkdir -p $@
 
 build/wire/%.o: src/%.c include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc $(WIRE_IMPORTS) -MMD -MP -c $< -o $@
 
 build/wire-asan/%.o: src/%.c include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire-asan
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc $(WIRE_IMPORTS) -MMD -MP -c $< -o $@
 
 $(WIRE_LIB): $(WIRE_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-check-wire-protocol: $(WIRE_XML) $(WIRE_GEN_C) $(WIRE_GEN_H) tools/gen-wire-protocol.c
-	sh ./tools/gen-wire-protocol --check -o $(WIRE_GEN_C) --header $(WIRE_GEN_H) $(WIRE_XML)
-	sh ./tools/gen-wire-protocol --check --guard TAM_WIRE_XDG_PROTOCOL_H -o src/tam_wire_xdg_protocol_gen.c --header include/tam_wire_xdg_protocol.h protocols/xdg-shell.xml
-	sh ./tools/gen-wire-protocol --check --guard TAM_WIRE_VIEWPORTER_PROTOCOL_H -o src/tam_wire_viewporter_protocol_gen.c --header include/tam_wire_viewporter_protocol.h protocols/viewporter.xml
-	sh ./tools/gen-wire-protocol --check --guard TAM_WIRE_FRACTIONAL_SCALE_PROTOCOL_H -o src/tam_wire_fractional_protocol_gen.c --header include/tam_wire_fractional_protocol.h protocols/fractional-scale-v1.xml
+# $(1) is --check to compare the checked-in tables, or empty to write them.
+define wire_tables
+	sh ./tools/gen-wire-protocol $(1) -o $(WIRE_GEN_C) --header $(WIRE_GEN_H) $(WIRE_XML)
+	for p in $(WIRE_EXT); do n=$${p%%:*}; \
+		sh ./tools/gen-wire-protocol $(1) \
+			--guard TAM_WIRE_$$(echo $$n | tr a-z A-Z)_PROTOCOL_H \
+			-o src/tam_wire_$${n}_protocol_gen.c \
+			--header include/tam_wire_$${n}_protocol.h \
+			protocols/$${p#*:}.xml || exit 1; done
+endef
+
+check-wire-protocol:
+	$(call wire_tables,--check)
+
+wire-tables:
+	$(call wire_tables,)
 
 build/test_wire: tests/test_wire.c $(WIRE_SAN_OBJS) include/tam_wire.h src/tam_wire_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
 
 build/test_wire_cap: tests/test_wire.c $(WIRE_SRCS) include/tam_wire.h src/tam_wire_internal.h | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -DTAM_WIRE_MAP_MAX_TEST=64 -Isrc tests/test_wire.c $(WIRE_SRCS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -DTAM_WIRE_MAP_MAX_TEST=64 -Isrc $(WIRE_IMPORTS) tests/test_wire.c $(WIRE_SRCS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
 
 build/test_wire_protocol: tests/test_wire_protocol.c $(WIRE_SAN_OBJS) include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) -o $@
@@ -491,8 +512,11 @@ build/test_wire_protocol: tests/test_wire_protocol.c $(WIRE_SAN_OBJS) include/ta
 test-wire-protocol: build/test_wire_protocol check-wire-protocol
 	$(LUA) tests/run-native.lua bins build/test_wire_protocol
 
-test-wire: build/test_wire build/test_wire_cap build/test_wire_protocol check-wire-protocol
-	$(LUA) tests/run-native.lua bins build/test_wire build/test_wire_cap build/test_wire_protocol
+build/test_wire_client: tests/test_wire_client.c tests/check.h $(WIRE_SAN_OBJS) $(WIRE_HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(WIRE_SAN_OBJS) -o $@
+
+test-wire: build/test_wire build/test_wire_cap build/test_wire_protocol build/test_wire_client check-wire-protocol
+	$(LUA) tests/run-native.lua bins build/test_wire build/test_wire_cap build/test_wire_protocol build/test_wire_client
 
 build/test_wire_interop: tests/test_wire_interop.c $(WIRE_SAN_OBJS) include/tam_wire.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(WAYLAND_INTEROP_CFLAGS) $< $(WIRE_SAN_OBJS) $(WAYLAND_INTEROP_LIBS) -o $@
@@ -991,7 +1015,7 @@ install-tam-session: install-core $(TAM_SESSION_LIB)
 
 install-wire: install-core $(WIRE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
-	install -m 644 include/tam_wire.h include/tam_wire_protocol.h include/tam_wire_xdg_protocol.h include/tam_wire_viewporter_protocol.h include/tam_wire_fractional_protocol.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(WIRE_HEADERS) $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(WIRE_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-wire' \

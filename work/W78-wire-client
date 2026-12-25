@@ -1,0 +1,50 @@
+W78 WIRE TABLES AND CLIENT TESTS (0.43.0)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "yes, put the low-level code in libtam and update P09". This is
+  LG04 of P11, after W77.
+
+DONE
+
+  - libtam-wire.a has tables for cursor-shape, tablet, primary-selection,
+    text-input, layer-shell and keyboard-shortcuts-inhibit. The Makefile
+    has one list of extensions; make wire-tables writes the tables and
+    make check-wire-protocol compares them.
+  - test_wire_client.c checks what a toolkit relies on: who closes a
+    descriptor, when an object id can be used again, and which buffer a
+    release is for.
+  - Fixed two faults the tests found. When a clipboard offer crossed the
+    destruction of its device, the next event for the offer ended the
+    connection. With that fixed, the following offer did, because its id
+    seemed to skip one. libwayland clients ignore such events; now we do.
+
+VERIFIED
+
+  make test-wire and test-wire-interop passed. Two faults put into the
+  library on purpose, a descriptor left open on release and one left in
+  the queue, both failed the new tests.
+  A scratch copy of tam-pane, the present user of libtam-wire, passed
+  test-unit, test-wire-server, check-protocols and the GLES2 visuals. Its
+  headless smoke test stops at xcursor-env after 21 checks. It stops at the
+  same place with libtam 0.40.0.
+
+FAILED
+
+  The generated cursor-shape and layer-shell tables name interfaces from
+  other extensions and did not compile alone. Their objects now include
+  those headers, as tam-pane does.
+
+NOT TRIED
+
+  - The musl and Void targets.
+
+HANDOFF
+
+  LG05 is next, in tam-atom. It changes how every tam-atom window talks to
+  the compositor, so Fred should first try 0.6.18 on screen.
+  make uninstall-wire does not yet remove the six new headers.

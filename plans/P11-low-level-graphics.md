@@ -1,8 +1,8 @@
 # P11: Low-level graphics in libtam
 
 - **Status:** in progress. LG01 (`0.41.0`), LG02 (tam-atom `0.6.17`),
-  LG03 (`0.42.0`), LG04 (`0.43.0`) and LG05 (`0.43.1`, tam-atom `0.6.19`)
-  are done. LG05 waits for Fred's trial.
+  LG03 (`0.42.0`), LG04 (`0.43.0`), LG05 (`0.43.1`, tam-atom `0.6.19`)
+  and LG06 (tam-last `0.3.27`) are done. LG06 waits for Fred's trial.
 - **Versions:** 0.41.0 onward. If 1.0.0 comes first, the slices become
   additive 1.x releases.
 
@@ -62,7 +62,8 @@ settles the open point in tam-atom's P09.
 ### LG05: tam-atom uses libtam-wire (0.43.1)
 
 - **Status:** done 2026-12-25 in tam-atom 0.6.19 (its W53) and here in
-  [W79](../work/W79-wire-hangup). Not yet tried by Fred.
+  [W79](../work/W79-wire-hangup). Fred tried it in tam-keys the same day:
+  "works well".
 - **Needs:** LG04
 - **Do:** Replace tam-atom's `conn.c` and `proto.c`. Windows and shared-memory
   buffers stay in tam-atom.
@@ -70,7 +71,8 @@ settles the open point in tam-atom's P09.
 
 ### LG06: tam-last has no copies
 
-- **Status:** todo, in tam-last
+- **Status:** done 2026-12-25 in tam-last 0.3.27 (its W46), with tam-atom
+  0.6.20 and tam-bud 0.107.1. Not yet tried by Fred.
 - **Needs:** LG03, LG05
 - **Do:** Remove tam-last's `conn.c`, `proto.c`, `shm.c` and `window.c`.
 - **Check:** tam-last's tests and a trial by Fred.
@@ -85,5 +87,5 @@ settles the open point in tam-atom's P09.
 
 ## Open points
 
-- Whether tam-last takes its window code from tam-atom or keeps a small one of
-  its own. Decide at LG06, from the size of the result.
+- Settled in LG06: tam-last takes its window code from tam-atom. Nine tenths
+  of its own was the same.

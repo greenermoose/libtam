@@ -10,8 +10,8 @@ STATE
 
   0.43.1 on dev (W79): make install includes libtam-wire.a, which tam-atom
   0.6.19 needs. A client whose write fails can still read the compositor's
-  error. LG05 is done; next is LG06, in tam-last, after Fred has tried
-  tam-atom 0.6.19.
+  error. LG05 is done, and Fred tried it in tam-keys. LG06 is done in
+  tam-last 0.3.27 and waits for his trial.
 
   0.43.0 on dev (W78): libtam-wire.a has the tables tam-atom needs, and a
   client no longer fails when an event crosses an object it destroyed

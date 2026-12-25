@@ -15,6 +15,7 @@ only the archives and object files they use.
 | `libtam-display-session.a` | Experimental (optional) | `libtam-display.a`, `libsystemd` or `libelogind` | `pkg-config`, `libsystemd` or `libelogind` headers |
 | `libtam-kms.a` | Experimental (optional) | `libc` only (glibc or musl) | Linux kernel `<drm/...>` and `<linux/netlink.h>` UAPI headers (no `libdrm`) |
 | `libtam-keymap.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler; build-time `tools/gen-compose.lua` compiles `layouts/compose` |
+| `libtam-font.a` | Experimental (installed by default, not frozen at 1.0) | `libc`, `libm` (part of the C library) | C17 compiler |
 | `libtam-vte.a` | Experimental (installed by default, not frozen at 1.0) | `libtam.a`, `libtam-keymap.a`, `libm` (part of the C library) | C17 compiler; build-time `tools/gen-vte-layouts.c` compiles `layouts/*.layout` |
 | `libtam-session.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler (direct logind D-Bus wire client; no `libdbus-1`/`libsystemd`) |
 | `libtam-wire.a` | Experimental (optional) | `libc` only (glibc or musl) | C17 compiler; build-time `tools/gen-wire-protocol` (libc-only) regenerates checked-in stubs from `protocols/wayland.xml` |

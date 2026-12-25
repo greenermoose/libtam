@@ -152,13 +152,20 @@ TAM_SESSION_SRCS = src/tam_session_dbus.c src/tam_session_logind.c \
 TAM_SESSION_OBJS = $(patsubst src/%.c,build/tam-session/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_SAN_OBJS = $(patsubst src/%.c,build/tam-session-asan/%.o,$(TAM_SESSION_SRCS))
 TAM_SESSION_LIB = build/libtam-session.a
+# libtam-font.a: TrueType parsing, kerning and antialiased filling, shared by
+# tam-atom and the terminal core. Needs libc and libm.
+FONT_SRCS = src/font/ttf.c src/font/kern.c src/font/raster.c
+FONT_OBJS = $(patsubst src/font/%.c,build/font/%.o,$(FONT_SRCS))
+FONT_SAN_OBJS = $(patsubst src/font/%.c,build/font-asan/%.o,$(FONT_SRCS))
+FONT_LIB = build/libtam-font.a
 # libtam-vte.a: the terminal itself (parser, grid, fonts, key encoding, pty
 # and software drawing) shared by tam-last and tam-balm. Needs libc, libm,
-# libtam.a and libtam-keymap.a.
+# libtam.a and libtam-keymap.a. It carries the libtam-font.a objects, so its
+# programs need not link that archive too.
 VTE_SRCS = src/vte/vt.c src/vte/osc.c src/vte/term.c src/vte/select.c \
            src/vte/search.c src/vte/url.c src/vte/render.c src/vte/pty.c \
            src/vte/keys_map.c src/vte/keys_compose.c src/vte/keys_encode.c \
-           src/vte/keys_trace.c src/vte/font.c src/vte/raster.c src/vte/ttf.c \
+           src/vte/keys_trace.c src/vte/font.c \
            src/vte/box.c src/vte/symbols.c
 # us first, so that 'include us' resolves.
 VTE_LAYOUTS = layouts/us.layout layouts/us-intl.layout layouts/dvorak.layout \
@@ -196,6 +203,7 @@ SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus _dbus install-dbus uninstall-dbus
 .PHONY: vte _vte test-vte install-vte uninstall-vte
+.PHONY: font _font test-font install-font uninstall-font
 .PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man FORCE
 
 all:
@@ -248,6 +256,12 @@ keymap:
 
 _keymap:
 	@$(RUN_STAGE) "Build libtam-keymap.a" $(MAKE) --no-print-directory $(KEYMAP_LIB)
+
+font:
+	+@$(RUN_SESSION) "libtam: font" $(MAKE) --no-print-directory _font
+
+_font:
+	@$(RUN_STAGE) "Build libtam-font.a" $(MAKE) --no-print-directory $(FONT_LIB)
 
 vte:
 	+@$(RUN_SESSION) "libtam: vte" $(MAKE) --no-print-directory _vte
@@ -390,6 +404,25 @@ test-actions: build/test_actions
 	$(LUA) tests/run-native.lua bins build/test_actions
 	$(LUA) tests/check-source.lua deps build/test_actions
 
+build/font build/font-asan:
+	mkdir -p $@
+
+build/font/%.o: src/font/%.c include/tam_font.h build/.flags | build/font
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -MMD -MP -c $< -o $@
+
+build/font-asan/%.o: src/font/%.c include/tam_font.h build/.san-flags | build/font-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+
+$(FONT_LIB): $(FONT_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+build/test_font: tests/test_font.c tests/check.h tests/ttf_fixture.h $(FONT_SAN_OBJS) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(FONT_SAN_OBJS) -lm -o $@
+
+test-font: build/test_font
+	$(LUA) tests/run-native.lua bins $^
+
 build/vte build/vte-asan:
 	mkdir -p $@
 
@@ -411,12 +444,12 @@ build/vte-asan/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h build/.san-f
 build/vte-asan/vte_layouts_gen.o: $(VTE_GEN) $(VTE_HEADERS) build/.san-flags | build/vte-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
-$(VTE_LIB): $(VTE_OBJS)
+$(VTE_LIB): $(VTE_OBJS) $(FONT_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-build/test_vte_%: tests/test_vte_%.c tests/check.h tests/ttf_fixture.h $(VTE_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests -Isrc/vte $< $(VTE_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -lm -o $@
+build/test_vte_%: tests/test_vte_%.c tests/check.h tests/ttf_fixture.h $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests -Isrc/vte $< $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -lm -o $@
 
 test-vte: $(VTE_TEST_BINS)
 	$(LUA) tests/run-native.lua bins $^
@@ -652,6 +685,7 @@ _test-c:
 	@$(RUN_STAGE) "Man page checks" $(MAKE) --no-print-directory check-man
 	@$(RUN_STAGE) "Test framework self-tests" $(LUA) tests/tam_test/run.lua tests/test_framework.lua
 	@$(RUN_STAGE) "C unit, render, OOM, and fuzz tests" $(LUA) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
+	@$(RUN_STAGE) "Font tests (libtam-font)" $(MAKE) --no-print-directory test-font
 	@$(RUN_STAGE) "Terminal core tests (libtam-vte)" $(MAKE) --no-print-directory test-vte
 	@$(RUN_STAGE) "Private D-Bus portal and dbus tests" $(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
 	@$(RUN_STAGE) "Header standalone checks" env CC='$(CC)' $(LUA) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
@@ -821,7 +855,7 @@ _clean:
 # A sub-make cannot see what this make is already building, so under -j two
 # of them rebuild the same archives at once. Use one only when "install" is
 # the sole goal; otherwise keep every goal in this make.
-INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-vte install-man install-lua
+INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-font install-vte install-man install-lua
 
 ifeq ($(MAKECMDGOALS),install)
 install:
@@ -831,7 +865,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, vte, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, vte, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
@@ -923,9 +957,21 @@ install-keymap: install-core $(KEYMAP_LIB)
 		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 
-install-vte: install-core install-keymap $(VTE_LIB)
+install-font: install-core $(FONT_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_font.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(FONT_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-font' \
+		'Description: Tamlinux TrueType parsing, kerning and antialiased filling' 'Version: $(VERSION)' \
+		'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-font -lm' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-font.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-font.pc
+
+install-vte: install-core install-font install-keymap $(VTE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 $(VTE_HEADERS) $(DESTDIR)$(PREFIX)/include/
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_vte_ttf.h
 	install -m 644 $(VTE_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-vte' \
@@ -971,7 +1017,7 @@ uninstall:
 	+@$(RUN_SESSION) "libtam: uninstall" $(MAKE) --no-print-directory _uninstall
 
 _uninstall:
-	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man
+	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-font uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man
 
 uninstall-wire:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
@@ -985,6 +1031,10 @@ uninstall-wire:
 uninstall-tam-session:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_session.h $(DESTDIR)$(PREFIX)/lib/libtam-session.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
+
+uninstall-font:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_font.h $(DESTDIR)$(PREFIX)/lib/libtam-font.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-font.pc
 
 uninstall-vte:
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/,$(VTE_HEADERS)) $(DESTDIR)$(PREFIX)/lib/libtam-vte.a

@@ -70,3 +70,7 @@ IN THIS REPOSITORY
 
   Fred accepted this order, from the 2026-11-28 review (W20), on
   2026-11-28 (ROADMAP.md, Decided).
+
+  Supporting: P11-low-level-graphics.md
+      0.41.0 onward: fonts, keymaps and the Wayland wire shared with
+      tam-atom and the terminals, outside the 1.0 freeze

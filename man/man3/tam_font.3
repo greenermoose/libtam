@@ -1,0 +1,74 @@
+.TH TAM_FONT 3 "libtam 0.41.0" "libtam" "LIBTAM"
+.SH NAME
+tam_font \- TrueType parsing, kerning and antialiased filling
+.SH SYNOPSIS
+.nf
+.B #include <tam_font.h>
+
+int tam_ttf_load(struct tam_ttf *f, const uint8_t *data, size_t len,
+    char *err, size_t errlen);
+uint32_t tam_ttf_glyph(const struct tam_ttf *f, uint32_t cp);
+int tam_ttf_advance(const struct tam_ttf *f, uint32_t glyph);
+int tam_ttf_kern(const struct tam_ttf *f, uint32_t left, uint32_t right);
+int tam_ttf_outline(const struct tam_ttf *f, uint32_t glyph,
+    struct tam_outline *o);
+void tam_outline_free(struct tam_outline *o);
+
+int tam_raster(const struct tam_outline *o, float sx, float sy,
+    float ox, float oy, uint8_t *mask, int w, int h);
+int tam_raster_polygon(const float *xy, size_t n, float ox, float oy,
+    uint8_t *mask, int w, int h);
+.fi
+.PP
+Link with
+.BR "\-ltam\-font \-lm" .
+.SH DESCRIPTION
+.BR tam_ttf_load ()
+reads the tables of a TrueType font held in memory. The caller keeps
+.I data
+for as long as it uses
+.IR f .
+The font is untrusted: damaged data gives an error, a missing glyph or an
+empty outline, never a read outside
+.IR len .
+CFF fonts and font collections are not supported.
+.PP
+.BR tam_ttf_glyph ()
+maps a code point to a glyph index, 0 when the font lacks it.
+.BR tam_ttf_advance ()
+and
+.BR tam_ttf_kern ()
+return font units. Kerning reads GPOS pair positioning, then the older kern
+table.
+.PP
+.BR tam_ttf_outline ()
+fills
+.IR o ,
+which starts as { 0 } and can be reused.
+.BR tam_outline_free ()
+releases it.
+.PP
+.BR tam_raster ()
+draws an outline, and
+.BR tam_raster_polygon ()
+a closed polygon given as x, y pairs in pixels, into
+.IR w " x " h
+bytes of coverage from 0 to 255. Both clear the mask first and clip to it.
+A width or height of zero or less leaves the mask untouched.
+.PP
+Finding font files, caching glyphs and laying out text belong to the caller.
+.SH RETURN VALUE
+.BR tam_ttf_load (),
+.BR tam_ttf_outline (),
+.BR tam_raster ()
+and
+.BR tam_raster_polygon ()
+return 0 on success and \-1 on failure.
+.BR tam_ttf_load ()
+writes a message in
+.IR err .
+.SH STABILITY
+Not frozen at 1.0.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_vte (3)

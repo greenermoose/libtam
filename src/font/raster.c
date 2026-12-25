@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Exact-area scan conversion.
  *
  * Each line segment adds, to every pixel it crosses, the signed area it
@@ -8,7 +9,7 @@
  * fresh here. The sum runs over the whole buffer, so a contribution just
  * past the right edge lands in the next row's first cell and cancels
  * there; rows of closed contours always sum to zero. */
-#include "raster.h"
+#include "tam_font.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -111,11 +112,27 @@ static void quad(struct acc *c, float x0, float y0, float cx, float cy,
 	}
 }
 
-int tam_vte_raster(const struct tam_vte_outline *o, float sx, float sy, float ox,
+/* Sum each row into winding-weighted coverage, then free the buffer.
+ * Overlapping contours of either orientation stay covered. */
+static void resolve(struct acc *c, uint8_t *mask)
+{
+	float sum = 0;
+	size_t total = (size_t)c->w * (size_t)c->h;
+	for (size_t i = 0; i < total; i++) {
+		sum += c->a[i];
+		float v = fabsf(sum);
+		mask[i] = (uint8_t)(v >= 1.0f ? 255 : (int)(v * 255.0f + 0.5f));
+	}
+	free(c->a);
+}
+
+int tam_raster(const struct tam_outline *o, float sx, float sy, float ox,
 	float oy, uint8_t *mask, int w, int h)
 {
+	if (w <= 0 || h <= 0)
+		return 0;
 	memset(mask, 0, (size_t)w * (size_t)h);
-	if (o->npoints == 0 || w <= 0 || h <= 0)
+	if (o->npoints == 0)
 		return 0;
 	/* One spare cell per row end, plus slack for the last row. */
 	struct acc c = { calloc((size_t)w * (size_t)h + 4, sizeof(float)), w, h };
@@ -185,13 +202,26 @@ int tam_vte_raster(const struct tam_vte_outline *o, float sx, float sy, float ox
 		start = end + 1;
 	}
 
-	float sum = 0;
-	size_t total = (size_t)w * (size_t)h;
-	for (size_t i = 0; i < total; i++) {
-		sum += c.a[i];
-		float v = fabsf(sum);
-		mask[i] = (uint8_t)(v >= 1.0f ? 255 : (int)(v * 255.0f + 0.5f));
+	resolve(&c, mask);
+	return 0;
+}
+
+int tam_raster_polygon(const float *xy, size_t n, float ox, float oy,
+	uint8_t *mask, int w, int h)
+{
+	if (w <= 0 || h <= 0)
+		return 0;
+	memset(mask, 0, (size_t)w * (size_t)h);
+	if (xy == NULL || n < 3)
+		return 0;
+	struct acc c = { calloc((size_t)w * (size_t)h + 4, sizeof(float)), w, h };
+	if (c.a == NULL)
+		return -1;
+	for (size_t i = 0; i < n; i++) {
+		size_t j = i + 1 < n ? i + 1 : 0;
+		line(&c, xy[2 * i] + ox, xy[2 * i + 1] + oy,
+			xy[2 * j] + ox, xy[2 * j + 1] + oy);
 	}
-	free(c.a);
+	resolve(&c, mask);
 	return 0;
 }

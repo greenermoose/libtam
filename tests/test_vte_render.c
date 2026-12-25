@@ -342,11 +342,11 @@ int main(int argc, char **argv)
 				R_OK) == 0) {
 			static const uint32_t deva[] = { 0x0915, 0x093F, 0x094D };
 			for (size_t dc = 0; dc < 3; dc++) {
-				int found = tam_vte_ttf_glyph(&font.ttf,
+				int found = tam_ttf_glyph(&font.ttf,
 					deva[dc]) != 0;
 				for (size_t fi = 0;
 				     !found && fi < font.nfallbacks; fi++)
-					found = tam_vte_ttf_glyph(
+					found = tam_ttf_glyph(
 						&font.fallbacks[fi].ttf,
 						deva[dc]) != 0;
 				CHECK(found);

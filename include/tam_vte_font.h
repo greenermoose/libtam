@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "tam_vte_ttf.h"
+#include "tam_font.h"
 
 enum {
 	TAM_VTE_STYLE_REGULAR = 0,
@@ -22,7 +22,7 @@ enum {
 struct tam_vte_face {
 	void *map;
 	size_t map_len;
-	struct tam_vte_ttf ttf;
+	struct tam_ttf ttf;
 	float scale_x;
 	float scale_y;
 	float glyph_x;
@@ -39,7 +39,7 @@ struct tam_vte_glyph {
 struct tam_vte_font {
 	void *map;
 	size_t map_len;
-	struct tam_vte_ttf ttf;
+	struct tam_ttf ttf;
 	char path[512];
 	float px;       /* requested pixel size (em) */
 	float scale_x;  /* font units to pixels across */
@@ -51,7 +51,7 @@ struct tam_vte_font {
 	size_t nfallbacks;
 	struct tam_vte_glyph *slots;
 	size_t nslots, used;
-	struct tam_vte_outline scratch;
+	struct tam_outline scratch;
 };
 
 /* The font to use: path if given, else $TAM_LAST_FONT, else the first of

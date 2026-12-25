@@ -20,7 +20,7 @@
 #include <unistd.h>
 
 #include "box.h"
-#include "raster.h"
+#include "tam_font.h"
 
 #define CACHE_MAX 16384
 
@@ -89,7 +89,7 @@ static int map_font_file(const char *path, void **out_map, size_t *out_len)
 
 static void face_metrics(const struct tam_vte_font *f, struct tam_vte_face *face)
 {
-	const struct tam_vte_ttf *t = &face->ttf;
+	const struct tam_ttf *t = &face->ttf;
 	float scale = f->px / (float)t->units_per_em;
 	face->scale_x = scale;
 	if (t->x_height > 0) {
@@ -99,7 +99,7 @@ static void face_metrics(const struct tam_vte_font *f, struct tam_vte_face *face
 			scale *= fitted / xh;
 	}
 	face->scale_y = scale;
-	float adv = (float)tam_vte_ttf_advance(t, tam_vte_ttf_glyph(t, 'M')) *
+	float adv = (float)tam_ttf_advance(t, tam_ttf_glyph(t, 'M')) *
 		face->scale_x;
 	face->glyph_x = ((float)f->cell_w - adv) / 2.0f;
 }
@@ -115,9 +115,9 @@ int tam_vte_font_init(struct tam_vte_font *f, const uint8_t *data, size_t len,
 	float pt, int dpi, char *err, size_t errlen)
 {
 	memset(f, 0, sizeof(*f));
-	if (tam_vte_ttf_load(&f->ttf, data, len, err, errlen) != 0)
+	if (tam_ttf_load(&f->ttf, data, len, err, errlen) != 0)
 		return -1;
-	const struct tam_vte_ttf *t = &f->ttf;
+	const struct tam_ttf *t = &f->ttf;
 	f->px = pt * (float)dpi / 72.0f;
 	if (f->px < 4 || f->px > 512) {
 		snprintf(err, errlen, "font size out of range");
@@ -139,7 +139,7 @@ int tam_vte_font_init(struct tam_vte_font *f, const uint8_t *data, size_t len,
 	f->cell_h = ascent + descent + gap;
 	f->baseline = ascent + gap / 2;
 
-	float adv = (float)tam_vte_ttf_advance(t, tam_vte_ttf_glyph(t, 'M')) * f->scale_x;
+	float adv = (float)tam_ttf_advance(t, tam_ttf_glyph(t, 'M')) * f->scale_x;
 	f->cell_w = (int)roundf(adv);
 	if (f->cell_w < 1)
 		f->cell_w = 1;
@@ -185,7 +185,7 @@ int tam_vte_font_load_face_mem(struct tam_vte_font *f, uint8_t style,
 	struct tam_vte_face tmp;
 	memset(&tmp, 0, sizeof(tmp));
 	char err[128];
-	if (tam_vte_ttf_load(&tmp.ttf, data, len, err, sizeof(err)) != 0)
+	if (tam_ttf_load(&tmp.ttf, data, len, err, sizeof(err)) != 0)
 		return -1;
 	face_metrics(f, &tmp);
 	tmp.loaded = true;
@@ -261,7 +261,7 @@ int tam_vte_font_add_fallback_mem(struct tam_vte_font *f, const uint8_t *data,
 	struct tam_vte_face tmp;
 	memset(&tmp, 0, sizeof(tmp));
 	char err[128];
-	if (tam_vte_ttf_load(&tmp.ttf, data, len, err, sizeof(err)) != 0)
+	if (tam_ttf_load(&tmp.ttf, data, len, err, sizeof(err)) != 0)
 		return -1;
 	face_metrics(f, &tmp);
 	tmp.loaded = true;
@@ -311,7 +311,7 @@ void tam_vte_font_close(struct tam_vte_font *f)
 		cache_clear(f);
 		free(f->slots);
 	}
-	tam_vte_outline_free(&f->scratch);
+	tam_outline_free(&f->scratch);
 	for (int i = 1; i < 4; i++)
 		face_close(&f->faces[i]);
 	for (size_t i = 0; i < f->nfallbacks; i++)
@@ -401,14 +401,14 @@ const struct tam_vte_glyph *tam_vte_font_glyph_styled(struct tam_vte_font *f, ui
 		return NULL;
 
 	if (!tam_vte_box_draw(cp, mask, w, h)) {
-		const struct tam_vte_ttf *ttf = &f->ttf;
+		const struct tam_ttf *ttf = &f->ttf;
 		float sx = f->scale_x, sy = f->scale_y;
 		float gx = f->glyph_x + (float)(f->cell_w * (span - 1)) / 2.0f;
 		uint32_t g = 0;
 
 		const struct tam_vte_face *styled = pick_styled_face(f, style);
 		if (styled != NULL) {
-			g = tam_vte_ttf_glyph(&styled->ttf, cp);
+			g = tam_ttf_glyph(&styled->ttf, cp);
 			if (g != 0) {
 				ttf = &styled->ttf;
 				sx = styled->scale_x;
@@ -418,17 +418,17 @@ const struct tam_vte_glyph *tam_vte_font_glyph_styled(struct tam_vte_font *f, ui
 			}
 		}
 		if (g == 0)
-			g = tam_vte_ttf_glyph(&f->ttf, cp);
+			g = tam_ttf_glyph(&f->ttf, cp);
 		if (g == 0) {
 			for (size_t k = 0; k < f->nfallbacks; k++) {
 				const struct tam_vte_face *fb = &f->fallbacks[k];
-				uint32_t fg = tam_vte_ttf_glyph(&fb->ttf, cp);
+				uint32_t fg = tam_ttf_glyph(&fb->ttf, cp);
 				if (fg != 0) {
 					ttf = &fb->ttf;
 					g = fg;
 					sx = fb->scale_x;
 					sy = fb->scale_y;
-					float adv = (float)tam_vte_ttf_advance(ttf, g) * sx;
+					float adv = (float)tam_ttf_advance(ttf, g) * sx;
 					if (adv > (float)w && adv > 0.0f) {
 						float fit = (float)w / adv;
 						sx *= fit;
@@ -442,12 +442,12 @@ const struct tam_vte_glyph *tam_vte_font_glyph_styled(struct tam_vte_font *f, ui
 			}
 		}
 		/* A malformed glyph draws as nothing rather than failing. */
-		if (tam_vte_ttf_outline(ttf, g, &f->scratch) != 0) {
+		if (tam_ttf_outline(ttf, g, &f->scratch) != 0) {
 			memset(mask, 0, (size_t)w * (size_t)h);
 		} else {
 			/* Zero-advance combining marks often have outlines left
 			 * of x=0 (for post-advance placement); shift into cell. */
-			if (tam_vte_ttf_advance(ttf, g) == 0 &&
+			if (tam_ttf_advance(ttf, g) == 0 &&
 			    f->scratch.npoints > 0) {
 				float xmax = f->scratch.x[0];
 				for (size_t p = 1; p < f->scratch.npoints; p++)
@@ -456,7 +456,7 @@ const struct tam_vte_glyph *tam_vte_font_glyph_styled(struct tam_vte_font *f, ui
 				if (xmax <= 0.0f)
 					gx += (float)w;
 			}
-			if (tam_vte_raster(&f->scratch, sx, sy, gx,
+			if (tam_raster(&f->scratch, sx, sy, gx,
 				    (float)f->baseline, mask, w, h) != 0)
 				memset(mask, 0, (size_t)w * (size_t)h);
 		}

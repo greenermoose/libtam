@@ -1,0 +1,87 @@
+# P11: Low-level graphics in libtam
+
+- **Status:** in progress. LG01 is done (`0.41.0`).
+- **Versions:** 0.41.0 onward. If 1.0.0 comes first, the slices become
+  additive 1.x releases.
+
+## Goal
+
+Keep one copy of the low-level graphics code that `tam-atom`, `tam-last` and
+`tam-balm` need. Today most of it exists two or three times.
+
+## Decision
+
+Fred, 2026-12-25: "yes, put the low-level code in libtam and update P09".
+
+- **libtam** has the Wayland wire, TrueType and filling, and keymaps.
+- **tam-atom** has windows, text layout, themes and widgets.
+- The code goes in optional archives. `libtam.a` does not change, so the 1.0
+  freeze does not wait for this plan.
+
+This replaces the older rule that no pixel or font code belongs here, and
+settles the open point in tam-atom's P09.
+
+## Slices
+
+### LG01: One font archive (0.41.0)
+
+- **Status:** done 2026-12-25, [W76](../work/W76-font-archive)
+- **Do:** Make `libtam-font.a` from the TrueType and filling code in
+  `libtam-vte.a` and `tam-atom`. Keep tam-atom's kerning and polygon filling.
+- **Check:** make test. tam-atom, tam-last and tam-balm build against it.
+
+### LG02: tam-atom uses libtam-font
+
+- **Status:** todo, in tam-atom
+- **Needs:** LG01
+- **Do:** Delete tam-atom's `ttf.c`, `kern.c`, `raster.c` and their headers.
+- **Check:** tam-atom's tests pass with the same pixels.
+
+### LG03: One key map
+
+- **Status:** todo
+- **Do:** Move the key state and layout lookup that `src/vte/keys_map.c` and
+  tam-atom's `src/keys/keymap.c` share into `libtam-keymap.a`. Read the
+  layouts from the keymaps already there. Remove `tools/gen-vte-layouts.c`
+  when every key and level matches. The xterm and kitty encoders stay in
+  `libtam-vte.a`.
+- **Check:** Compare every key, level and layout before and after.
+
+### LG04: Wire tables and client tests
+
+- **Status:** todo
+- **Do:** Generate tables for the protocols tam-atom speaks and libtam-wire
+  lacks: cursor-shape, primary-selection, text-input, layer-shell and
+  keyboard-shortcuts-inhibit. tam-pane has generated copies of these; agree
+  who owns them. Install `libtam-wire.a` by default once a default program
+  needs it.
+- **Check:** Client tests for who closes a received descriptor, for reuse of
+  an object id after `delete_id`, and for buffer release.
+
+### LG05: tam-atom uses libtam-wire
+
+- **Status:** todo, in tam-atom
+- **Needs:** LG04
+- **Do:** Replace tam-atom's `conn.c` and `proto.c`. Windows and shared-memory
+  buffers stay in tam-atom.
+- **Check:** tam-atom's tests, its headless check, and a trial by Fred.
+
+### LG06: tam-last has no copies
+
+- **Status:** todo, in tam-last
+- **Needs:** LG03, LG05
+- **Do:** Remove tam-last's `conn.c`, `proto.c`, `shm.c` and `window.c`.
+- **Check:** tam-last's tests and a trial by Fred.
+
+## Risks
+
+- **The wire port is a rewrite, not a rename.** `libtam-wire.a` sends typed
+  arguments through tables; the copies write words by hand. Port one program
+  at a time and keep its old version installable.
+- **Font structs are public.** Programs are linked statically and rebuilt with
+  libtam, so a field can still be added before 1.0.
+
+## Open points
+
+- Whether tam-last takes its window code from tam-atom or keeps a small one of
+  its own. Decide at LG06, from the size of the result.

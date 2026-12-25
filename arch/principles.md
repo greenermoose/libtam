@@ -58,5 +58,8 @@ C programs, and Fred's recorded decisions.
   public headers: unreadable diagnostics and poor debugger ergonomics.
 - **Recursive, allocate-per-value parsers** (`cJSON`): recursion depth must
   never follow hostile input.
-- **Graphical code in `libtam`:** pixels, fonts, themes, and widgets belong in
-  `tam-atom`.
+- **Windows and widgets in `libtam`:** windows, text layout, themes and widgets
+  belong in `tam-atom`. The low-level code that both `tam-atom` and the terminals
+  need lives here, in optional archives: the Wayland wire, TrueType and
+  antialiased filling, and keymaps (Fred, 2026-12-25; plan P11). The core
+  `libtam.a` stays free of all of it.

@@ -202,6 +202,18 @@ outside the 1.0 freeze.
 | **0.36.0** | Move the parser, grid, fonts, keys, pty and drawing here from tam-last | Done (2026-12-24) |
 | **0.37.0** | CPU-drawn framebuffers (`tam_kms_dumb_*`) and single-row drawing (`tam_vte_render_row`) for tam-balm | Done (2026-12-24) |
 
+## Low-level graphics
+
+The Wayland wire, TrueType, filling and keymaps have one copy, here, for
+`tam-atom` and the terminals. Outside the 1.0 freeze. Slices are in
+[P11](plans/P11-low-level-graphics.md).
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.41.0** | `libtam-font.a`: TrueType, kerning and filling from `tam-atom` and `libtam-vte.a` (LG01) | Done (2026-12-25) |
+| next | One key map for `libtam-vte.a` and `tam-atom` (LG03) | Planned |
+| next | Wire tables for the protocols `tam-atom` speaks, and client tests (LG04) | Planned |
+
 ## How a milestone is done
 
 A milestone is done when its acceptance checks in the phase plan pass

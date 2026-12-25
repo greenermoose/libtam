@@ -67,11 +67,23 @@ An idea taken without its code goes in `ideas/`, not here.
   `src/font/`, `src/keys/`, their headers, `tools/gen-layouts.c`,
   `layouts/README-layouts` and four unit tests, at tam-last 0.3.24
 - **Here:** `src/vte/`, `include/tam_vte_*.h`, `tools/gen-vte-layouts.c`,
-  `tests/test_vte_*.c`
+  `tests/test_vte_*.c`; its TrueType code moved on to `src/font/` (below)
 - **Changes:** Moved, not copied: tam-last links `libtam-vte.a`. Names
   changed from `tl_` to `tam_vte_`. The caller now gives the program name
   and version. The layout files were already identical here.
 - **Taken:** 2026-12-24
+
+## tam-atom TrueType, kerning and filling
+
+- **Project:** tam-atom (https://github.com/greenermoose/tam-atom)
+- **License:** GNU General Public License, version 3 or later
+- **Source:** `src/font/{ttf,kern,raster}.c`, `include/atom/{ttf,raster}.h`
+  and `tests/test_ttf.c`, at tam-atom 0.6.16 (`5358e76`)
+- **Here:** `src/font/`, `include/tam_font.h`, `tests/test_font.c`
+- **Changes:** This is tam-last's code with tam-atom's kerning and polygon
+  filling. It replaces the copy in `src/vte/`. Names changed from `atom_`
+  and `tam_vte_` to `tam_`. Filling checks the mask size before clearing it.
+- **Taken:** 2026-12-25
 
 ## How to record a piece
 

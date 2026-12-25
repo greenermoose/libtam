@@ -1,0 +1,49 @@
+W76 ONE FONT ARCHIVE (0.41.0)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred asked for a code review: "Especially consider whether libtam is
+  well factored and whether we have any shared code across repos that can
+  be moved into libtam".
+  The review asked whether the low-level Wayland, font and key code should
+  live in libtam. Fred: "yes, put the low-level code in libtam and update
+  P09".
+
+DONE
+
+  - Wrote plan P11 with six slices, LG01 to LG06, and changed the rule in
+    arch/principles.md that kept fonts out of libtam.
+  - LG01: libtam-font.a holds TrueType parsing, kerning and antialiased
+    filling (include/tam_font.h, tam_font(3)). The code is tam-atom's,
+    which was tam-last's plus kerning and polygon filling. The copy in
+    src/vte is gone.
+  - libtam-vte.a carries the font objects it needs, so tam-last and
+    tam-balm need no new link flag.
+  - tam_vte_ttf.h is gone; tam_vte_font.h includes tam_font.h. No program
+    outside libtam used the old names. make install removes the old file.
+  - tam_raster cleared the mask before it looked at the size, so a
+    negative size asked memset for a huge length. It now checks first.
+  - The parser and filling tests moved to test_font.c, with new ones for
+    polygons and empty masks.
+
+VERIFIED
+
+  make test passed.
+  In scratch copies, tam-last 0.3.26 and tam-balm 0.1.4 build unchanged,
+  and tam-atom ported to the archive passes its unit tests.
+
+FAILED
+
+  The first make test stopped at an old name left in test_vte_render.c.
+
+NOT TRIED
+
+  - The musl and Void targets.
+
+HANDOFF
+
+  LG02 is next, in tam-atom.

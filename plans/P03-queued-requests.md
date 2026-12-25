@@ -38,6 +38,7 @@ work begins.
       `tam-atom/src/wl/conn.c`.
     - Decision (Fred, 2026-12-08): `libtam` owns the shared Wayland wire
       as experimental `libtam-wire.a`; `tam-atom` migrates later.
+      [P11](P11-low-level-graphics.md) has the slices.
   - **Compositor display mode** (tam-pane 0.7.x): a new layer beside
     `tam_display` with device control, buffer allocation, page flips,
     vblank events, cursor planes, mode setting and hotplug (libtam review

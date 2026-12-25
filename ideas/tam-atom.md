@@ -102,6 +102,7 @@ only `libc`, `libm`, `libtam.a`, and `libatom.a`.** That changes
 
 - **Pulling graphical concerns into `libtam`.** Pixels, damage lists,
   TrueType rasterization, themes, and widgets stay in `tam-atom`.
+  (Changed 2026-12-25: Fred moved TrueType and filling here, plan P11.)
 - **Breaking `tam-atom` or existing CLI callers during promotion.**
   When `tam_loop` lands in `libtam` (P05), `tam-atom` can migrate its
   `src/loop/` onto `tam_loop` cleanly in its own slice without forcing

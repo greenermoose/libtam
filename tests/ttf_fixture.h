@@ -3,8 +3,8 @@
  * files. Glyphs: 0 empty (.notdef), 1 a 500 x 700 square ('A'), 2 a
  * composite of glyph 1 moved right by 100 ('B'), 3 a contour of control
  * points only ('C'). 1000 units per em. */
-#ifndef TAM_LAST_TESTS_TTF_FIXTURE_H
-#define TAM_LAST_TESTS_TTF_FIXTURE_H
+#ifndef TAM_TESTS_TTF_FIXTURE_H
+#define TAM_TESTS_TTF_FIXTURE_H
 
 #include <stdint.h>
 #include <string.h>

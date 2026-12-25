@@ -1,7 +1,8 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* TrueType table parsing, written from Apple's TrueType Reference Manual
  * and Microsoft's OpenType specification. stb_truetype.h was read to
  * check the composite-glyph details; none of its code is used. */
-#include "tam_vte_ttf.h"
+#include "tam_font.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,19 +12,19 @@
 #define TTF_MAX_POINTS 20000
 #define TTF_MAX_DEPTH 8
 
-static uint16_t u16(const struct tam_vte_ttf *f, size_t off)
+static uint16_t u16(const struct tam_ttf *f, size_t off)
 {
 	if (off + 2 > f->len)
 		return 0;
 	return (uint16_t)(f->data[off] << 8 | f->data[off + 1]);
 }
 
-static int16_t s16(const struct tam_vte_ttf *f, size_t off)
+static int16_t s16(const struct tam_ttf *f, size_t off)
 {
 	return (int16_t)u16(f, off);
 }
 
-static uint32_t u32(const struct tam_vte_ttf *f, size_t off)
+static uint32_t u32(const struct tam_ttf *f, size_t off)
 {
 	if (off + 4 > f->len)
 		return 0;
@@ -31,12 +32,12 @@ static uint32_t u32(const struct tam_vte_ttf *f, size_t off)
 		(uint32_t)f->data[off + 2] << 8 | f->data[off + 3];
 }
 
-static int in_file(const struct tam_vte_ttf *f, size_t off, size_t n)
+static int in_file(const struct tam_ttf *f, size_t off, size_t n)
 {
 	return off <= f->len && n <= f->len - off;
 }
 
-static int find_table(const struct tam_vte_ttf *f, const char tag[4],
+static int find_table(const struct tam_ttf *f, const char tag[4],
 	uint32_t *off, uint32_t *len)
 {
 	uint16_t n = u16(f, 4);
@@ -54,7 +55,7 @@ static int find_table(const struct tam_vte_ttf *f, const char tag[4],
 }
 
 /* Prefer a full-Unicode subtable (format 12), then the BMP (format 4). */
-static int pick_cmap(struct tam_vte_ttf *f, uint32_t cmap, uint32_t cmap_len)
+static int pick_cmap(struct tam_ttf *f, uint32_t cmap, uint32_t cmap_len)
 {
 	uint16_t n = u16(f, cmap + 2);
 	uint32_t best = 0;
@@ -84,7 +85,7 @@ static int pick_cmap(struct tam_vte_ttf *f, uint32_t cmap, uint32_t cmap_len)
 	return 0;
 }
 
-int tam_vte_ttf_load(struct tam_vte_ttf *f, const uint8_t *data, size_t len,
+int tam_ttf_load(struct tam_ttf *f, const uint8_t *data, size_t len,
 	char *err, size_t errlen)
 {
 	uint32_t off, tlen, cmap, cmap_len;
@@ -99,6 +100,11 @@ int tam_vte_ttf_load(struct tam_vte_ttf *f, const uint8_t *data, size_t len,
 			"supported yet)" : "");
 		return -1;
 	}
+
+	if (find_table(f, "GPOS", &f->gpos, &f->gpos_len) != 0)
+		f->gpos_len = 0;
+	if (find_table(f, "kern", &f->kern, &f->kern_len) != 0)
+		f->kern_len = 0;
 
 	if (find_table(f, "head", &off, &tlen) != 0 || tlen < 54) {
 		snprintf(err, errlen, "no head table");
@@ -156,7 +162,7 @@ int tam_vte_ttf_load(struct tam_vte_ttf *f, const uint8_t *data, size_t len,
 	return 0;
 }
 
-static uint32_t cmap4(const struct tam_vte_ttf *f, uint32_t cp)
+static uint32_t cmap4(const struct tam_ttf *f, uint32_t cp)
 {
 	size_t t = f->cmap;
 	if (cp > 0xffff)
@@ -190,7 +196,7 @@ static uint32_t cmap4(const struct tam_vte_ttf *f, uint32_t cp)
 	return g == 0 ? 0 : (uint16_t)(g + delta);
 }
 
-static uint32_t cmap12(const struct tam_vte_ttf *f, uint32_t cp)
+static uint32_t cmap12(const struct tam_ttf *f, uint32_t cp)
 {
 	size_t t = f->cmap;
 	uint32_t n = u32(f, t + 12);
@@ -211,13 +217,13 @@ static uint32_t cmap12(const struct tam_vte_ttf *f, uint32_t cp)
 	return 0;
 }
 
-uint32_t tam_vte_ttf_glyph(const struct tam_vte_ttf *f, uint32_t cp)
+uint32_t tam_ttf_glyph(const struct tam_ttf *f, uint32_t cp)
 {
 	uint32_t g = f->cmap_fmt == 12 ? cmap12(f, cp) : cmap4(f, cp);
 	return g < f->num_glyphs ? g : 0;
 }
 
-int tam_vte_ttf_advance(const struct tam_vte_ttf *f, uint32_t glyph)
+int tam_ttf_advance(const struct tam_ttf *f, uint32_t glyph)
 {
 	if (glyph >= f->num_hmetrics)
 		glyph = f->num_hmetrics - 1u;
@@ -225,7 +231,7 @@ int tam_vte_ttf_advance(const struct tam_vte_ttf *f, uint32_t glyph)
 }
 
 /* Byte range of a glyph in glyf; len 0 for an empty glyph. */
-static int glyph_range(const struct tam_vte_ttf *f, uint32_t glyph, size_t *off,
+static int glyph_range(const struct tam_ttf *f, uint32_t glyph, size_t *off,
 	size_t *len)
 {
 	size_t a, b;
@@ -245,7 +251,7 @@ static int glyph_range(const struct tam_vte_ttf *f, uint32_t glyph, size_t *off,
 	return 0;
 }
 
-static int grow(struct tam_vte_outline *o, size_t points, size_t contours)
+static int grow(struct tam_outline *o, size_t points, size_t contours)
 {
 	if (points > TTF_MAX_POINTS)
 		return -1;
@@ -285,8 +291,8 @@ struct xform {
 	float a, b, c, d, dx, dy;
 };
 
-static int simple_glyph(const struct tam_vte_ttf *f, size_t off, size_t len,
-	int ncont, struct tam_vte_outline *o, const struct xform *m)
+static int simple_glyph(const struct tam_ttf *f, size_t off, size_t len,
+	int ncont, struct tam_outline *o, const struct xform *m)
 {
 	size_t end = off + len;
 	size_t p = off + 10;
@@ -356,16 +362,16 @@ static int simple_glyph(const struct tam_vte_ttf *f, size_t off, size_t len,
 	return 0;
 }
 
-static int load_glyph(const struct tam_vte_ttf *f, uint32_t glyph,
-	struct tam_vte_outline *o, const struct xform *m, int depth);
+static int load_glyph(const struct tam_ttf *f, uint32_t glyph,
+	struct tam_outline *o, const struct xform *m, int depth);
 
-static float f2dot14(const struct tam_vte_ttf *f, size_t off)
+static float f2dot14(const struct tam_ttf *f, size_t off)
 {
 	return (float)s16(f, off) / 16384.0f;
 }
 
-static int composite_glyph(const struct tam_vte_ttf *f, size_t off, size_t len,
-	struct tam_vte_outline *o, const struct xform *m, int depth)
+static int composite_glyph(const struct tam_ttf *f, size_t off, size_t len,
+	struct tam_outline *o, const struct xform *m, int depth)
 {
 	size_t end = off + len;
 	size_t p = off + 10;
@@ -427,8 +433,8 @@ static int composite_glyph(const struct tam_vte_ttf *f, size_t off, size_t len,
 	return 0;
 }
 
-static int load_glyph(const struct tam_vte_ttf *f, uint32_t glyph,
-	struct tam_vte_outline *o, const struct xform *m, int depth)
+static int load_glyph(const struct tam_ttf *f, uint32_t glyph,
+	struct tam_outline *o, const struct xform *m, int depth)
 {
 	size_t off, len;
 	if (depth > TTF_MAX_DEPTH || glyph_range(f, glyph, &off, &len) != 0)
@@ -443,8 +449,8 @@ static int load_glyph(const struct tam_vte_ttf *f, uint32_t glyph,
 	return composite_glyph(f, off, len, o, m, depth);
 }
 
-int tam_vte_ttf_outline(const struct tam_vte_ttf *f, uint32_t glyph,
-	struct tam_vte_outline *o)
+int tam_ttf_outline(const struct tam_ttf *f, uint32_t glyph,
+	struct tam_outline *o)
 {
 	static const struct xform id = { 1, 0, 0, 1, 0, 0 };
 	o->npoints = 0;
@@ -457,7 +463,7 @@ int tam_vte_ttf_outline(const struct tam_vte_ttf *f, uint32_t glyph,
 	return 0;
 }
 
-void tam_vte_outline_free(struct tam_vte_outline *o)
+void tam_outline_free(struct tam_outline *o)
 {
 	free(o->x);
 	free(o->y);

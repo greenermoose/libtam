@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The TrueType parser and the rasterizer, on a font built in memory, on
- * damaged copies of it, and on the real terminal font when installed. */
+/* The cell font: grid fitting, the glyph cache and fallbacks, on a font
+ * built in memory and on the real terminal font when installed. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,8 +9,6 @@
 
 #include "check.h"
 #include "tam_vte_font.h"
-#include "raster.h"
-#include "tam_vte_ttf.h"
 #include "ttf_fixture.h"
 
 static long mask_sum(const uint8_t *m, int w, int h)
@@ -39,7 +37,7 @@ static void test_symbols_fallback(void)
 			symbols = paths[i];
 	const char *main_font = tam_vte_font_find(NULL);
 	if (symbols == NULL || main_font == NULL) {
-		printf("test_ttf: Nerd Font symbols: skipped (%s not installed)\n",
+		printf("test_vte_font: Nerd Font symbols: skipped (%s not installed)\n",
 			symbols == NULL ? "symbols font" : "main font");
 		return;
 	}
@@ -51,8 +49,8 @@ static void test_symbols_fallback(void)
 		CHECK(!"the main font opens");
 		return;
 	}
-	if (tam_vte_ttf_glyph(&font.ttf, icon) != 0) {
-		printf("test_ttf: Nerd Font symbols: skipped (%s has them)\n",
+	if (tam_ttf_glyph(&font.ttf, icon) != 0) {
+		printf("test_vte_font: Nerd Font symbols: skipped (%s has them)\n",
 			main_font);
 		tam_vte_font_close(&font);
 		return;
@@ -60,7 +58,7 @@ static void test_symbols_fallback(void)
 	tam_vte_font_load_default_fallbacks(&font);
 	size_t k = 0;
 	while (k < font.nfallbacks &&
-	       tam_vte_ttf_glyph(&font.fallbacks[k].ttf, icon) == 0)
+	       tam_ttf_glyph(&font.fallbacks[k].ttf, icon) == 0)
 		k++;
 	CHECK(k < font.nfallbacks);
 	if (k < font.nfallbacks) {
@@ -88,7 +86,7 @@ static void test_symbols_fallback(void)
 		CHECK(memcmp(drawn, missing,
 			(size_t)font.cell_w * (size_t)font.cell_h) != 0);
 		if (k < font.nfallbacks)
-			printf("test_ttf: Nerd Font symbols: U+F015 from %s"
+			printf("test_vte_font: Nerd Font symbols: U+F015 from %s"
 				" (main font %s, coverage %ld)\n", symbols,
 				main_font, sum);
 	}
@@ -99,70 +97,7 @@ int main(void)
 {
 	struct fx fx;
 	size_t len = fx_build(&fx);
-	struct tam_vte_ttf f;
 	char err[160];
-	struct tam_vte_outline o = { 0 };
-
-	int loaded = tam_vte_ttf_load(&f, fx.b, len, err, sizeof(err));
-	if (loaded != 0)
-		fprintf(stderr, "  fixture: %s\n", err);
-	CHECK(loaded == 0);
-	CHECK(f.units_per_em == 1000 && f.num_glyphs == 4);
-	CHECK(f.x_height == 500 && f.ascender == 800 && f.descender == -200);
-	CHECK(tam_vte_ttf_glyph(&f, 'A') == 1 && tam_vte_ttf_glyph(&f, 'C') == 3);
-	CHECK(tam_vte_ttf_glyph(&f, 'Z') == 0 && tam_vte_ttf_glyph(&f, 0x1F600) == 0);
-	CHECK(tam_vte_ttf_advance(&f, 1) == 600);
-
-	CHECK(tam_vte_ttf_outline(&f, 1, &o) == 0);
-	CHECK(o.npoints == 4 && o.ncontours == 1 && o.ends[0] == 3);
-	CHECK(o.x[2] == 500 && o.y[2] == 700);
-	CHECK(tam_vte_ttf_outline(&f, 2, &o) == 0); /* the composite */
-	CHECK(o.npoints == 4 && o.x[0] == 100 && o.x[1] == 600);
-	CHECK(tam_vte_ttf_outline(&f, 0, &o) == 0 && o.npoints == 0);
-
-	/* Exact area: a 10 x 14 pixel square covers 140 pixels' worth, wherever
-	 * it sits on the grid. */
-	uint8_t mask[32 * 32];
-	CHECK(tam_vte_ttf_outline(&f, 1, &o) == 0);
-	CHECK(tam_vte_raster(&o, 0.02f, 0.02f, 4.0f, 20.0f, mask, 32, 32) == 0);
-	CHECK(labs(mask_sum(mask, 32, 32) - 140 * 255) <= 2);
-	CHECK(mask[10 * 32 + 8] == 255 && mask[2 * 32 + 2] == 0);
-	CHECK(tam_vte_raster(&o, 0.02f, 0.02f, 4.5f, 20.25f, mask, 32, 32) == 0);
-	CHECK(labs(mask_sum(mask, 32, 32) - 140 * 255) <= 140);
-	CHECK(mask[10 * 32 + 4] > 100 && mask[10 * 32 + 4] < 155); /* half */
-	/* Clipped at every edge without writing outside the mask. */
-	CHECK(tam_vte_raster(&o, 0.1f, 0.1f, -10.0f, 40.0f, mask, 32, 32) == 0);
-	CHECK(mask[31 * 32 + 0] == 255 && mask[31 * 32 + 31] == 255);
-	CHECK(mask[0] == 255); /* the square runs off the top too */
-
-	/* Only control points: a rounded shape, smaller than its box. */
-	CHECK(tam_vte_ttf_outline(&f, 3, &o) == 0 && o.npoints == 4);
-	CHECK(tam_vte_raster(&o, 0.02f, 0.02f, 4.0f, 20.0f, mask, 32, 32) == 0);
-	long round_area = mask_sum(mask, 32, 32) / 255;
-	CHECK(round_area > 40 && round_area < 140);
-
-	/* Every truncation of the font, and random damage, fails safely. */
-	uint8_t copy[sizeof(fx.b)];
-	for (size_t cut = 0; cut < len; cut++) {
-		memcpy(copy, fx.b, cut);
-		if (tam_vte_ttf_load(&f, copy, cut, err, sizeof(err)) == 0)
-			for (uint32_t g = 0; g < 4; g++)
-				(void)tam_vte_ttf_outline(&f, g, &o);
-	}
-	srand(2);
-	for (int round = 0; round < 3000; round++) {
-		memcpy(copy, fx.b, len);
-		for (int k = 0; k < 4; k++)
-			copy[(size_t)rand() % len] = (uint8_t)rand();
-		if (tam_vte_ttf_load(&f, copy, len, err, sizeof(err)) != 0)
-			continue;
-		for (uint32_t cp = 'A'; cp <= 'D'; cp++) {
-			uint32_t g = tam_vte_ttf_glyph(&f, cp);
-			if (tam_vte_ttf_outline(&f, g, &o) == 0)
-				(void)tam_vte_raster(&o, 0.02f, 0.02f, 4, 20, mask, 32, 32);
-		}
-	}
-	CHECK(tam_vte_ttf_load(&f, (const uint8_t *)"OTTO", 4, err, sizeof(err)) != 0);
 
 	/* Grid fitting on the fixture: 12 px em, x-height 500 -> 6 px. */
 	struct tam_vte_font font;
@@ -186,14 +121,14 @@ int main(void)
 		if (getenv("TAM_LAST_FONT") == NULL)
 			CHECK(strcmp(tam_vte_font_find(NULL), plain) == 0);
 		CHECK(tam_vte_font_open(&font, plain, 9, 96, err, sizeof(err)) == 0);
-		CHECK(tam_vte_ttf_glyph(&font.ttf, 0xF015) == 0);
+		CHECK(tam_ttf_glyph(&font.ttf, 0xF015) == 0);
 		tam_vte_font_load_default_fallbacks(&font);
 		CHECK(font.nfallbacks >= 1 &&
-			tam_vte_ttf_glyph(&font.fallbacks[0].ttf, 0xF015) != 0);
+			tam_ttf_glyph(&font.fallbacks[0].ttf, 0xF015) != 0);
 		CHECK(font.cell_w == 7); /* the same cell as the Nerd Font */
 		tam_vte_font_close(&font);
 	} else {
-		printf("test_ttf: %s or %s not installed; skipped\n", plain,
+		printf("test_vte_font: %s or %s not installed; skipped\n", plain,
 			symbols);
 	}
 
@@ -201,7 +136,7 @@ int main(void)
 	const char *real = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf";
 	if (access(real, R_OK) == 0) {
 		CHECK(tam_vte_font_open(&font, real, 9, 96, err, sizeof(err)) == 0);
-		printf("test_ttf: JetBrains Mono at 9 pt: cell %dx%d, baseline %d,"
+		printf("test_vte_font: JetBrains Mono at 9 pt: cell %dx%d, baseline %d,"
 			" x-height %.2f px\n", font.cell_w, font.cell_h,
 			font.baseline, font.ttf.x_height * font.scale_y);
 		CHECK(font.cell_w == 7); /* as foot draws it at 9 pt */
@@ -212,11 +147,10 @@ int main(void)
 		CHECK(g != NULL);
 		tam_vte_font_close(&font);
 	} else {
-		printf("test_ttf: %s not installed; skipped\n", real);
+		printf("test_vte_font: %s not installed; skipped\n", real);
 	}
 
 	test_symbols_fallback();
 
-	tam_vte_outline_free(&o);
-	CHECK_DONE("test_ttf");
+	CHECK_DONE("test_vte_font");
 }

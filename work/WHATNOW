@@ -3,10 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-24, with W74
+Updated: 2026-12-25, with W75
 
 
 STATE
+
+  0.40.0 on dev (W75): tam_tty_mouse also asks for motion while a button
+  is held (mode 1002), for drag selection in tam-edit 1.4.0. Installed in
+  ~/.local on bosgame.
 
   0.39.1 on dev (W74): the action writer keeps comments inside the
   block it rewrites. tam-keys 0.3.3 wants it. Not installed.

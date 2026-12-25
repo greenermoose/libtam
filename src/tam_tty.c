@@ -96,7 +96,7 @@ void tam_tty_restore_now(void)
     int saved_errno = errno;
     char seq[64];
     size_t n = 0;
-    if (g_restore.mouse) put(seq, &n, "\x1b[?1006l\x1b[?1000l");
+    if (g_restore.mouse) put(seq, &n, "\x1b[?1006l\x1b[?1002l\x1b[?1000l");
     if (g_restore.paste) put(seq, &n, "\x1b[?2004l");
     if (g_restore.cursor_hidden) put(seq, &n, "\x1b[?25h");
     if (g_restore.alt) put(seq, &n, "\x1b[?1049l");
@@ -302,8 +302,9 @@ int tam_tty_cursor_visible(tam_tty_t *t, bool visible)
 
 int tam_tty_mouse(tam_tty_t *t, bool enable)
 {
-    return set_flag(t, &t->mouse_on, enable, "\x1b[?1000h\x1b[?1006h",
-                    "\x1b[?1006l\x1b[?1000l");
+    return set_flag(t, &t->mouse_on, enable,
+                    "\x1b[?1000h\x1b[?1002h\x1b[?1006h",
+                    "\x1b[?1006l\x1b[?1002l\x1b[?1000l");
 }
 
 int tam_tty_paste(tam_tty_t *t, bool enable)

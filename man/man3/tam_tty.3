@@ -1,4 +1,4 @@
-.TH TAM_TTY 3 "libtam 0.39.1" "libtam" "LIBTAM"
+.TH TAM_TTY 3 "libtam 0.40.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tty \- ANSI terminal control, key input and mode restoration
 .SH SYNOPSIS
@@ -55,6 +55,13 @@ other, and
 restores the saved settings.
 .B tam_tty_size
 refreshes rows and columns, falling back to 24 by 80.
+.PP
+.B tam_tty_mouse
+asks for SGR mouse reports: presses, releases, the wheel, and motion
+while a button is held (modes 1000, 1002 and 1006). They arrive as
+.B TAM_KEY_MOUSE
+events from
+.BR tam_key (3).
 .PP
 .B tam_tty_read
 waits up to

@@ -65,7 +65,10 @@ int tam_tty_cbreak(tam_tty_t *t, bool enable);
 
 int tam_tty_alt_screen(tam_tty_t *t, bool enable);
 int tam_tty_cursor_visible(tam_tty_t *t, bool visible);
-int tam_tty_mouse(tam_tty_t *t, bool enable); /* SGR mouse reporting */
+/* SGR mouse reporting: presses, releases, the wheel, and motion while a
+ * button is held (modes 1000, 1002 and 1006). A terminal without mode 1002
+ * still reports the rest. */
+int tam_tty_mouse(tam_tty_t *t, bool enable);
 int tam_tty_paste(tam_tty_t *t, bool enable); /* bracketed paste */
 
 /* Refresh rows and columns from the terminal, falling back to 24x80. */

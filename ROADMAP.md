@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.39.1` (branch `dev`)
+- **Current version:** `0.40.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -161,6 +161,7 @@ Linux.
 | **0.32.2** | Module header comments name tam-moon, not LuaJIT; no code change | Development (2026-12-22) |
 | **0.32.3** | `tam_keymap_compile` accepts `shift:both_capslock_cancel`: both Shifts turn Caps Lock on, one Shift turns it off | Development (2026-12-22) |
 | **0.32.4** | A parallel `make -j` that names `install` with other install goals builds each library once | Development (2026-12-23) |
+| **0.40.0** | `tam_tty_mouse` also asks for motion while a button is held, for drag selection in tam-edit 1.4.0 | Done (2026-12-25) |
 | **1.0.0** | API of `libtam.a`, `libtam-render.a` and `libtam-portal.a` frozen; aligned with `tam-atom` 1.0 and Tamlinux 1.0 | Planned |
 
 ### Phase PH08: Queued requests (TBD) — [P03-queued-requests.md](plans/P03-queued-requests.md)

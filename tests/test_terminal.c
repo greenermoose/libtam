@@ -723,12 +723,14 @@ static void test_tty_modes(void)
     assert(tam_tty_suspend(&t) == 0 && tam_tty_suspend(&t) == 0);
     drain_master(master, out, sizeof out);
     assert(strstr(out, "\x1b[?1049l") && strstr(out, "\x1b[?1000l") &&
+           strstr(out, "\x1b[?1002l") && strstr(out, "\x1b[?1006l") &&
            strstr(out, "\x1b[?2004l") && strstr(out, "\x1b[?25h"));
     assert(tcgetattr(slave, &now) == 0 && now.c_lflag == before.c_lflag);
     assert(!t.raw && !t.alt_screen && !t.mouse_on && t.suspended);
     assert(tam_tty_resume(&t) == 0 && tam_tty_resume(&t) == 0);
     drain_master(master, out, sizeof out);
     assert(strstr(out, "\x1b[?1049h") && strstr(out, "\x1b[?1000h") &&
+           strstr(out, "\x1b[?1002h") && strstr(out, "\x1b[?1006h") &&
            strstr(out, "\x1b[?2004h") && strstr(out, "\x1b[?25l"));
     assert(t.raw && t.alt_screen && t.mouse_on && t.paste_on && t.cursor_hidden);
     assert(tcgetattr(slave, &now) == 0 && (now.c_lflag & ICANON) == 0);
@@ -853,7 +855,8 @@ static void test_tty_job_stop_and_restore(void)
         assert(now.c_lflag == before.c_lflag && now.c_iflag == before.c_iflag);
         drain_master(master, out, sizeof out);
         const char *alt_off = strstr(out, "\x1b[?1049l");
-        assert(alt_off && strstr(out, "\x1b[?1000l") && strstr(out, "\x1b[?25h"));
+        assert(alt_off && strstr(out, "\x1b[?1000l") && strstr(out, "\x1b[?1002l") &&
+               strstr(out, "\x1b[?25h"));
         close(slave);
         close(master);
     }

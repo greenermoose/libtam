@@ -1,0 +1,33 @@
+W75 ASK TERMINALS FOR DRAG EVENTS (0.40.0)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Plan: make tam-edit accept mouse drag events so you can drag
+  select, then cut or copy and paste text."
+  Fred: "Start the plan"
+
+DONE
+
+  - tam_tty_mouse turned on mode 1000, which reports presses, releases
+    and the wheel but no motion. It now turns on 1002 too, after 1000,
+    so a terminal without 1002 keeps what it had.
+  - Close, suspend and the crash restore turn both off.
+  - tam-edit is the only caller in our clones. The function signature
+    is unchanged. tam_key already decoded motion.
+  - test_terminal checks both modes going on and off.
+
+FAILED
+
+  Nothing.
+
+NOT TRIED
+
+  - The musl and Void targets.
+
+HANDOFF
+
+  tam-edit 1.4.0 needs this version.

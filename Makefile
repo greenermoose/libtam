@@ -210,7 +210,7 @@ SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 .PHONY: dbus _dbus install-dbus uninstall-dbus
 .PHONY: vte _vte test-vte install-vte uninstall-vte
 .PHONY: font _font test-font install-font uninstall-font
-.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol wire-tables test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man FORCE
+.PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol wire-tables test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man uninstall-lua FORCE
 
 all:
 	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
@@ -882,6 +882,9 @@ install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
 	install -m 644 $(LUA_MODULES) $(DESTDIR)$(LUADIR)/tam/
 
+uninstall-lua:
+	rm -f $(addprefix $(DESTDIR)$(LUADIR)/tam/,$(notdir $(LUA_MODULES)))
+
 install-core: $(CORE_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include
 	install -m 644 include/tam.h include/tam_chk.h include/tam_arena.h include/tam_sv.h \
@@ -1028,7 +1031,7 @@ uninstall:
 	+@$(RUN_SESSION) "libtam: uninstall" $(MAKE) --no-print-directory _uninstall
 
 _uninstall:
-	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-font uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man
+	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-font uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man uninstall-lua
 
 uninstall-wire:
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/,$(WIRE_HEADERS) lib/libtam-wire.a)

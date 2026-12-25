@@ -3,13 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25, with W80
+Updated: 2026-12-25, with W81
 
 
 STATE
 
-  0.43.2 on dev (W80): make uninstall removes every header. It still leaves
-  the seven Lua modules. Not installed; the library is unchanged.
+  0.43.3 on dev (W80, W81): make uninstall removes every file make install
+  put there. Not installed; the library is unchanged since 0.43.1.
 
   0.43.1 on dev (W79): make install includes libtam-wire.a, which tam-atom
   0.6.19 needs. A client whose write fails can still read the compositor's

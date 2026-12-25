@@ -215,6 +215,7 @@ The Wayland wire, TrueType, filling and keymaps have one copy, here, for
 | **0.43.0** | Wire tables for the protocols `tam-atom` speaks, and client tests (LG04) | Done (2026-12-25) |
 | **0.43.1** | `make install` includes `libtam-wire.a`; a client can read why the compositor hung up (LG05) | Done (2026-12-25) |
 | **0.43.2** | `make uninstall` removes every header | Done (2026-12-25) |
+| **0.43.3** | `make uninstall` removes the Lua modules | Done (2026-12-25) |
 
 ## How a milestone is done
 

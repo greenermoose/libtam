@@ -1,0 +1,24 @@
+W81 UNINSTALL THE LUA MODULES (0.43.3)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "yes, add the Lua uninstall step and rebuild the dock".
+
+DONE
+
+  - make uninstall-lua removes the modules in LUA_MODULES, the list make
+    install-lua uses. make uninstall runs it.
+
+VERIFIED
+
+  Every archive installed to a scratch folder and uninstalled: no file is
+  left. A file of another program in the same folder stays. make test
+  passed.
+
+FAILED
+
+  Nothing.

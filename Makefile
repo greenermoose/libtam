@@ -1031,12 +1031,7 @@ _uninstall:
 	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-font uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man
 
 uninstall-wire:
-	rm -f $(DESTDIR)$(PREFIX)/include/tam_wire.h \
-		$(DESTDIR)$(PREFIX)/include/tam_wire_protocol.h \
-		$(DESTDIR)$(PREFIX)/include/tam_wire_xdg_protocol.h \
-		$(DESTDIR)$(PREFIX)/include/tam_wire_viewporter_protocol.h \
-		$(DESTDIR)$(PREFIX)/include/tam_wire_fractional_protocol.h \
-		$(DESTDIR)$(PREFIX)/lib/libtam-wire.a
+	rm -f $(addprefix $(DESTDIR)$(PREFIX)/,$(WIRE_HEADERS) lib/libtam-wire.a)
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
 
 uninstall-tam-session:

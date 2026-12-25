@@ -3,15 +3,18 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25, with W79
+Updated: 2026-12-25, with W80
 
 
 STATE
 
+  0.43.2 on dev (W80): make uninstall removes every header. It still leaves
+  the seven Lua modules. Not installed; the library is unchanged.
+
   0.43.1 on dev (W79): make install includes libtam-wire.a, which tam-atom
   0.6.19 needs. A client whose write fails can still read the compositor's
   error. LG05 is done, and Fred tried it in tam-keys. LG06 is done in
-  tam-last 0.3.27 and waits for his trial.
+  tam-last 0.3.27, which he also tried. P11 is done.
 
   0.43.0 on dev (W78): libtam-wire.a has the tables tam-atom needs, and a
   client no longer fails when an event crosses an object it destroyed
@@ -442,9 +445,6 @@ STATE
 
 
 NEXT
-
-  0. make uninstall-wire does not remove the six protocol headers added in
-     0.43.0. Use $(WIRE_HEADERS) in that rule.
 
   1. test_vte_render fails in the Alpine and both Void containers
      (tests/test_vte_render.c:516, ver_lit > 0), as it did at 0.38.0.

@@ -1,8 +1,8 @@
 # P11: Low-level graphics in libtam
 
-- **Status:** in progress. LG01 (`0.41.0`), LG02 (tam-atom `0.6.17`),
+- **Status:** done 2026-12-25. LG01 (`0.41.0`), LG02 (tam-atom `0.6.17`),
   LG03 (`0.42.0`), LG04 (`0.43.0`), LG05 (`0.43.1`, tam-atom `0.6.19`)
-  and LG06 (tam-last `0.3.27`) are done. LG06 waits for Fred's trial.
+  and LG06 (tam-last `0.3.27`) are done, and Fred has tried each on screen.
 - **Versions:** 0.41.0 onward. If 1.0.0 comes first, the slices become
   additive 1.x releases.
 
@@ -72,7 +72,7 @@ settles the open point in tam-atom's P09.
 ### LG06: tam-last has no copies
 
 - **Status:** done 2026-12-25 in tam-last 0.3.27 (its W46), with tam-atom
-  0.6.20 and tam-bud 0.107.1. Not yet tried by Fred.
+  0.6.20 and tam-bud 0.107.1. Fred tried it the same day: "works well".
 - **Needs:** LG03, LG05
 - **Do:** Remove tam-last's `conn.c`, `proto.c`, `shm.c` and `window.c`.
 - **Check:** tam-last's tests and a trial by Fred.

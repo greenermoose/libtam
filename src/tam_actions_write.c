@@ -47,6 +47,73 @@ static int sb_append(struct strbuf *sb, const char *s)
 	return sb_append_mem(sb, s, strlen(s));
 }
 
+/* A comment or blank line of the edited block, kept above the field line it
+ * preceded: the `ord`th line (from 0) starting with `kw`. */
+struct note {
+	char kw[12];
+	unsigned ord;
+	size_t off;	/* in notes.text */
+	size_t len;
+	bool done;
+};
+
+struct notes {
+	struct strbuf text;
+	struct note *items;
+	size_t count;
+};
+
+static void notes_reset(struct notes *n)
+{
+	n->text.len = 0;
+	n->count = 0;
+}
+
+static void notes_free(struct notes *n)
+{
+	free(n->text.data);
+	free(n->items);
+}
+
+static int notes_add(struct notes *n, const char *kw, size_t kwlen,
+	unsigned ord, const char *s, size_t len)
+{
+	struct note *items = realloc(n->items, (n->count + 1) * sizeof(*items));
+	struct note *it;
+	if (items == NULL) {
+		errno = ENOMEM;
+		return -1;
+	}
+	n->items = items;
+	it = &items[n->count];
+	memset(it, 0, sizeof(*it));
+	memcpy(it->kw, kw, kwlen < sizeof(it->kw) ? kwlen : sizeof(it->kw) - 1);
+	it->ord = ord;
+	it->off = n->text.len;
+	it->len = len;
+	if (sb_append_mem(&n->text, s, len) != 0)
+		return -1;
+	n->count++;
+	return 0;
+}
+
+/* Append the notes for one field line, or every remaining note if kw is NULL. */
+static int notes_emit(struct notes *n, struct strbuf *out, const char *kw,
+	unsigned ord)
+{
+	size_t i;
+	for (i = 0; n != NULL && i < n->count; i++) {
+		struct note *it = &n->items[i];
+		if (it->done || (kw != NULL &&
+		    (strcmp(it->kw, kw) != 0 || it->ord != ord)))
+			continue;
+		if (sb_append_mem(out, n->text.data + it->off, it->len) != 0)
+			return -1;
+		it->done = true;
+	}
+	return 0;
+}
+
 static bool is_hspace(char c)
 {
 	return c == ' ' || c == '\t';
@@ -68,9 +135,11 @@ static bool is_known_field(const char *kw, size_t len)
 
 /* Locate the byte range [start_out, end_out) of `action <id> ... end` in src,
  * respecting heredocs so `end` inside a heredoc is never misidentified.
- * Also collects unknown/extension lines inside that block into `preserved`. */
+ * Also collects unknown/extension lines inside that block into `preserved`,
+ * and its comment and blank lines into `notes`. */
 static bool find_action_block(const char *src, size_t src_len, const char *id,
-	size_t *start_out, size_t *end_out, struct strbuf *preserved)
+	size_t *start_out, size_t *end_out, struct strbuf *preserved,
+	struct notes *notes)
 {
 	const char *p = src;
 	const char *end = src + src_len;
@@ -81,6 +150,10 @@ static bool find_action_block(const char *src, size_t src_len, const char *id,
 	char marker[65];
 	size_t marker_len = 0;
 	size_t block_start = 0;
+	const char *pending = NULL;	/* first comment not yet anchored */
+	const char *seen[64];
+	size_t seen_len[64];
+	size_t nseen = 0;
 
 	while (p < end) {
 		const char *lstart = p;
@@ -105,6 +178,8 @@ static bool find_action_block(const char *src, size_t src_len, const char *id,
 			c++;
 
 		if (c >= trim_end || *c == '#') {
+			if (in_action && is_target && pending == NULL)
+				pending = lstart;
 			p = next_p;
 			continue;
 		}
@@ -128,9 +203,37 @@ static bool find_action_block(const char *src, size_t src_len, const char *id,
 					block_start = (size_t)(lstart - src);
 					if (preserved != NULL)
 						preserved->len = 0;
+					if (notes != NULL)
+						notes_reset(notes);
+					pending = NULL;
+					nseen = 0;
 				}
 			}
 		} else {
+			if (is_target && pending != NULL) {
+				size_t plen = (size_t)(lstart - pending);
+				unsigned ord = 0;
+				size_t i;
+				for (i = 0; i < nseen; i++) {
+					if (seen_len[i] == kwlen &&
+					    memcmp(seen[i], kw, kwlen) == 0)
+						ord++;
+				}
+				/* Above an extension line, travel with it. */
+				if (!is_known_field(kw, kwlen)) {
+					if (preserved != NULL &&
+					    sb_append_mem(preserved, pending, plen) != 0)
+						return false;
+				} else if (notes != NULL &&
+				    notes_add(notes, kw, kwlen, ord, pending, plen) != 0) {
+					return false;
+				}
+				pending = NULL;
+			}
+			if (is_target && nseen < sizeof(seen) / sizeof(seen[0])) {
+				seen[nseen] = kw;
+				seen_len[nseen++] = kwlen;
+			}
 			if (kwlen == 3 && memcmp(kw, "end", 3) == 0) {
 				if (is_target) {
 					*start_out = block_start;
@@ -237,9 +340,11 @@ static int append_command_arg(struct strbuf *sb, const char *arg)
 }
 
 static int format_action_block(const struct tam_action_write_spec *spec,
-	const struct strbuf *preserved, struct strbuf *out)
+	const struct strbuf *preserved, struct notes *notes,
+	struct strbuf *out)
 {
 	size_t i;
+	unsigned kinds[4] = {0};
 
 	if (spec == NULL || spec->id == NULL || spec->context == NULL) {
 		errno = EINVAL;
@@ -253,13 +358,15 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 		return -1;
 
 	if (spec->title != NULL && spec->title[0] != '\0') {
-		if (sb_append(out, "  title ") != 0 ||
+		if (notes_emit(notes, out, "title", 0) != 0 ||
+		    sb_append(out, "  title ") != 0 ||
 		    sb_append(out, spec->title) != 0 ||
 		    sb_append(out, "\n") != 0)
 			return -1;
 	}
 
-	if (sb_append(out, "  context ") != 0 ||
+	if (notes_emit(notes, out, "context", 0) != 0 ||
+	    sb_append(out, "  context ") != 0 ||
 	    sb_append(out, spec->context) != 0 ||
 	    sb_append(out, "\n") != 0)
 		return -1;
@@ -280,7 +387,8 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 			errno = EINVAL;
 			return -1;
 		}
-		if (sb_append(out, "  ") != 0 ||
+		if (notes_emit(notes, out, kw, kinds[t->kind]++) != 0 ||
+		    sb_append(out, "  ") != 0 ||
 		    sb_append(out, kw) != 0 ||
 		    sb_append(out, " ") != 0 ||
 		    sb_append(out, t->spec) != 0 ||
@@ -304,6 +412,8 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 			errno = EINVAL;
 			return -1;
 		}
+		if (notes_emit(notes, out, kw, 0) != 0)
+			return -1;
 		if (memchr(body, '\n', blen) != NULL ||
 		    memchr(body, '\r', blen) != NULL ||
 		    is_hspace(body[0]) || is_hspace(body[blen - 1]) ||
@@ -336,7 +446,8 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 			errno = EINVAL;
 			return -1;
 		}
-		if (sb_append(out, "  command") != 0)
+		if (notes_emit(notes, out, "command", 0) != 0 ||
+		    sb_append(out, "  command") != 0)
 			return -1;
 		for (i = 0; i < spec->argc; i++) {
 			if (spec->argv[i] == NULL ||
@@ -351,7 +462,8 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 			errno = EINVAL;
 			return -1;
 		}
-		if (sb_append(out, "  forward ") != 0 ||
+		if (notes_emit(notes, out, "forward", 0) != 0 ||
+		    sb_append(out, "  forward ") != 0 ||
 		    sb_append(out, spec->forward) != 0 ||
 		    sb_append(out, "\n") != 0)
 			return -1;
@@ -361,7 +473,8 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 	}
 
 	if (spec->disabled) {
-		if (sb_append(out, "  disabled\n") != 0)
+		if (notes_emit(notes, out, "disabled", 0) != 0 ||
+		    sb_append(out, "  disabled\n") != 0)
 			return -1;
 	}
 
@@ -369,6 +482,10 @@ static int format_action_block(const struct tam_action_write_spec *spec,
 		if (sb_append_mem(out, preserved->data, preserved->len) != 0)
 			return -1;
 	}
+
+	/* Above `end`, or above a field the new block no longer has. */
+	if (notes_emit(notes, out, NULL, 0) != 0)
+		return -1;
 
 	return sb_append(out, "end\n");
 }
@@ -378,6 +495,7 @@ int tam_actions_write_entry_buf(const char *src, size_t src_len,
 	char **out_buf, size_t *out_len)
 {
 	struct strbuf preserved;
+	struct notes notes;
 	struct strbuf block;
 	struct strbuf result;
 	size_t bstart = 0;
@@ -385,6 +503,7 @@ int tam_actions_write_entry_buf(const char *src, size_t src_len,
 	bool found = false;
 
 	memset(&preserved, 0, sizeof(preserved));
+	memset(&notes, 0, sizeof(notes));
 	memset(&block, 0, sizeof(block));
 	memset(&result, 0, sizeof(result));
 
@@ -395,9 +514,9 @@ int tam_actions_write_entry_buf(const char *src, size_t src_len,
 
 	if (src != NULL && src_len > 0)
 		found = find_action_block(src, src_len, spec->id,
-			&bstart, &bend, &preserved);
+			&bstart, &bend, &preserved, &notes);
 
-	if (format_action_block(spec, &preserved, &block) != 0)
+	if (format_action_block(spec, &preserved, &notes, &block) != 0)
 		goto fail;
 
 	if (src == NULL || src_len == 0) {
@@ -425,6 +544,7 @@ int tam_actions_write_entry_buf(const char *src, size_t src_len,
 	}
 
 	free(preserved.data);
+	notes_free(&notes);
 	free(block.data);
 	*out_buf = result.data;
 	if (out_len != NULL)
@@ -433,6 +553,7 @@ int tam_actions_write_entry_buf(const char *src, size_t src_len,
 
 fail:
 	free(preserved.data);
+	notes_free(&notes);
 	free(block.data);
 	free(result.data);
 	return -1;
@@ -453,7 +574,7 @@ int tam_actions_remove_entry_buf(const char *src, size_t src_len,
 	}
 
 	if (src == NULL || src_len == 0 ||
-	    !find_action_block(src, src_len, id, &bstart, &bend, NULL)) {
+	    !find_action_block(src, src_len, id, &bstart, &bend, NULL, NULL)) {
 		if (src != NULL && src_len > 0) {
 			if (sb_append_mem(&result, src, src_len) != 0)
 				goto fail;

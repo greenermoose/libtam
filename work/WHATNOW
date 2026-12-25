@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-24, with W73
+Updated: 2026-12-24, with W74
 
 
 STATE
+
+  0.39.1 on dev (W74): the action writer keeps comments inside the
+  block it rewrites. tam-keys 0.3.3 wants it. Not installed.
 
   0.39.0 on dev (W73, P10 KB21): typed-token matching and template
   expansion in libtam-actions.a. Loading now refuses malformed template

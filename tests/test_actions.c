@@ -557,6 +557,73 @@ static void test_writer(void)
 	}
 }
 
+/* Comments and blank lines inside the edited block stay above their lines. */
+static void test_writer_comments(void)
+{
+	static const char orig[] =
+		"version 1\n\n"
+		"action sig\n"
+		"  # about the name\n"
+		"  title Signature\n"
+		"  context editor\n"
+		"\n"
+		"  # held\n"
+		"  chord Meta+Alt+m\n"
+		"  # steps\n"
+		"  sequence m s\n"
+		"  # pinned\n"
+		"  x-keys.pin yes\n"
+		"  text <<END\n"
+		"# body, not a comment\n"
+		"END\n"
+		"  # trailing\n"
+		"end\n";
+	static const char want[] =
+		"version 1\n\n"
+		"action sig\n"
+		"  # about the name\n"
+		"  title Signature\n"
+		"  context editor\n"
+		"\n"
+		"  # held\n"
+		"  chord Meta+Alt+n\n"
+		"  # steps\n"
+		"  sequence m s\n"
+		"  text # body, not a comment\n"
+		"  # pinned\n"
+		"  x-keys.pin yes\n"
+		"  # trailing\n"
+		"end\n";
+	struct tam_action_write_trigger trigs[2] = {
+		{ .kind = TAM_ACTION_TRIGGER_CHORD, .spec = "Meta+Alt+n" },
+		{ .kind = TAM_ACTION_TRIGGER_SEQUENCE, .spec = "m s" },
+	};
+	struct tam_action_write_spec spec = {
+		.id = "sig", .title = "Signature", .context = "editor",
+		.triggers = trigs, .trigger_count = 2,
+		.kind = TAM_ACTION_TEXT, .text = "# body, not a comment",
+	};
+	char *out = NULL;
+	size_t len = 0;
+
+	CHECK(tam_actions_write_entry_buf(orig, sizeof(orig) - 1, &spec,
+	      &out, &len) == 0, "write entry with comments");
+	CHECK(out != NULL && strcmp(out, want) == 0,
+	      "comments inside the edited block are kept");
+	if (out != NULL && strcmp(out, want) != 0)
+		fprintf(stderr, "got:\n%s", out);
+	free(out);
+
+	/* A comment above a removed field moves above `end`. */
+	out = NULL;
+	spec.trigger_count = 1;
+	CHECK(tam_actions_write_entry_buf(orig, sizeof(orig) - 1, &spec,
+	      &out, &len) == 0, "write entry without a sequence");
+	CHECK(out != NULL && strstr(out, "# steps\n") != NULL,
+	      "comment of a removed field survives");
+	free(out);
+}
+
 /* --- 5. Hostile / boundary / forward-compat / SHA-256 --- */
 static void test_hostile_and_bounds(void)
 {
@@ -875,6 +942,7 @@ int main(void)
 	test_tam_macro_key_parity();
 	test_lookups();
 	test_writer();
+	test_writer_comments();
 	test_hostile_and_bounds();
 	test_compose_adapter();
 	test_tokens();

@@ -1,0 +1,31 @@
+W74 KEEP COMMENTS IN EDITED ACTIONS (0.39.1)
+
+Date: 2026-12-24
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice for tam-keys"
+  Fred: "Start the plan"
+
+DONE
+
+  - tam-keys KB25 needs comments to survive a save. The writer kept
+    them everywhere except inside the action block it rewrote.
+  - Comment and blank lines in that block now stay above the field line
+    they preceded. Above a removed field they move above `end`.
+  - make test passes. test_actions also passes under ASan and UBSan.
+  - man page version headers moved to 0.39.1.
+
+FAILED
+
+  Nothing.
+
+NOT TRIED
+
+  - The musl and Void targets. Not installed.
+
+HANDOFF
+
+  tam-keys 0.3.3 needs this version to keep comments.

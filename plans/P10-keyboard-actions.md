@@ -5,6 +5,9 @@
 - **Versions:** 0.34.0 to 0.39.0. If 1.0.0 comes first, the same slices
   become additive 1.x releases.
 
+`0.39.1` fixes the KB08 writer: comments inside an edited action block are
+kept ([W74](../work/W74-writer-comments)).
+
 ## Goal
 
 Give every program one parser, checker and writer for keyboard actions,

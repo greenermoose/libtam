@@ -15,6 +15,10 @@
 #include "tam_vte_term.h"
 #include "ttf_fixture.h"
 
+/* The fixture font draws only 'A', so a label of other letters would be blank
+ * on a host without the fallback fonts. */
+#define HDR_LABEL "AAA-AAAA AA.A.A"
+
 static int write_ppm(const char *path, const uint32_t *px, int w, int h)
 {
 	FILE *f = fopen(path, "wb");
@@ -481,7 +485,6 @@ int main(int argc, char **argv)
 	{
 		struct tam_vte_font hfont;
 		CHECK(tam_vte_font_init(&hfont, fx.b, len, 9, 96, err, sizeof(err)) == 0);
-		tam_vte_font_load_default_fallbacks(&hfont);
 		int hh = tam_vte_header_height(&hfont, pad);
 		CHECK(hh > hfont.cell_h && hh < hfont.cell_h * 3);
 		CHECK(tam_vte_header_height(NULL, pad) == 0);
@@ -496,14 +499,14 @@ int main(int argc, char **argv)
 		CHECK(hpx != NULL);
 
 		/* Focused vs unfocused header background and 1px bottom divider. */
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", "tam-test v1.2.3", 0, true,
+		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
 			false, false);
 		uint32_t bg_focused = hpx[0];
 		CHECK(bg_focused != pal.bg);
 		CHECK(hpx[(hh - 1) * hw + 0] == pal.index[8]);
 
 		/* Right-aligned program and version label draws immediately before the X button. */
-		int ver_cols = (int)strlen("tam-test v1.2.3");
+		int ver_cols = (int)strlen(HDR_LABEL);
 		int ver_x = bx - hfont.cell_w - ver_cols * hfont.cell_w;
 		CHECK(ver_x > pad + 2 * hfont.cell_w);
 		int ver_lit = 0;
@@ -515,19 +518,19 @@ int main(int argc, char **argv)
 		}
 		CHECK(ver_lit > 0);
 
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", "tam-test v1.2.3", 0, false,
+		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, false,
 			false, false);
 		uint32_t bg_unfocused = hpx[0];
 		CHECK(bg_unfocused != pal.bg && bg_unfocused != bg_focused);
 
 		/* Hovering the X button fills its background with pal.index[1] and draws X in pal.bg. */
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", "tam-test v1.2.3", 0, true,
+		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
 			true, false);
 		CHECK(hpx[by * hw + bx] == pal.index[1]);
 		CHECK(hpx[(by + bh / 2) * hw + (bx + bw / 2)] == pal.bg);
 
 		/* Pressing the X button uses a distinct pressed fill color. */
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", "tam-test v1.2.3", 0, true,
+		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
 			true, true);
 		CHECK(hpx[by * hw + bx] != pal.index[1] &&
 			hpx[by * hw + bx] != bg_focused);
@@ -535,10 +538,10 @@ int main(int argc, char **argv)
 		/* Scrollback indicator draws a badge to the left of the version label. */
 		int badge_sample_x = ver_x - hfont.cell_w * 2;
 		CHECK(badge_sample_x > pad + 2 * hfont.cell_w);
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", "tam-test v1.2.3", 0, true,
+		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
 			false, false);
 		uint32_t before_scroll = hpx[(hh / 2) * hw + badge_sample_x];
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", "tam-test v1.2.3", 42, true,
+		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 42, true,
 			false, false);
 		uint32_t with_scroll = hpx[(hh / 2) * hw + badge_sample_x];
 		CHECK(with_scroll != before_scroll);
@@ -546,7 +549,7 @@ int main(int argc, char **argv)
 		/* Narrow width and long title clip safely without OOB writes. */
 		tam_vte_render_header(&hfont, &pal, hpx, 12, hh, pad,
 			"very long window title that must clip cleanly",
-			"tam-test v1.2.3", 999,
+			HDR_LABEL, 999,
 			true, true, false);
 		free(hpx);
 		tam_vte_font_close(&hfont);

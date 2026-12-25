@@ -212,6 +212,16 @@ SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 .PHONY: font _font test-font install-font uninstall-font
 .PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol wire-tables test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man uninstall-lua FORCE
 
+# These goals each start a sub-make, which cannot see what the others are
+# building. Named together under -j, they would write the same archives at
+# once, so run them one after another. Each still builds in parallel.
+SUBMAKE_GOALS = all core portal dbus render display kms keymap actions tam-session wire font vte test test-%
+ifneq ($(word 2,$(MAKECMDGOALS)),)
+ifneq ($(filter $(SUBMAKE_GOALS),$(MAKECMDGOALS)),)
+.NOTPARALLEL:
+endif
+endif
+
 all:
 	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
 

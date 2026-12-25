@@ -1,0 +1,33 @@
+W82 THE TESTS PASS ON ALPINE AND VOID (0.43.4)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Yes, do that slice now", for the slice before Tamlinux 0.8.11:
+  fix the libtam test that fails in the containers, push it to dev, and
+  build the full set on Alpine and Void.
+
+DONE
+
+  - test_vte_render drew a header label in letters the fixture font does
+    not have. They came from a fallback font on the host, and the
+    containers have none. The label now uses the fixture's own letter and
+    loads no host font. The drawing code was right.
+  - make -j all test-c started two sub-makes that both wrote libtam.a and
+    libtam-portal.a. Goals that start a sub-make now run one after another
+    when named together. Each still builds in parallel. Install goals are
+    as before.
+
+VERIFIED
+
+  make test on Arch, and the suite in the Alpine, Void musl and Void glibc
+  containers without network. With a slowed ar, "make -j8 all test-c" wrote
+  libtam.a and libtam-portal.a twice before the change and once after it.
+
+FAILED
+
+  The Void musl suite failed once in five runs before the second fix:
+  "ar: unable to copy file 'build/libtam-portal.a'".

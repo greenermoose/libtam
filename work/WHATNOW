@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25, with W81
+Updated: 2026-12-25, with W82
 
 
 STATE
+
+  0.43.4 on dev (W82): the suite passes in the Alpine and both Void
+  containers. The library is unchanged since 0.43.1. Not installed.
 
   0.43.3 on dev (W80, W81): make uninstall removes every file make install
   put there. Not installed; the library is unchanged since 0.43.1.
@@ -446,12 +449,7 @@ STATE
 
 NEXT
 
-  1. test_vte_render fails in the Alpine and both Void containers
-     (tests/test_vte_render.c:516, ver_lit > 0), as it did at 0.38.0.
-     Done when make test-distros passes. Fix before a program pins
-     libtam on musl or Void.
-
-  2. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
+  1. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
      libtam-portal.a — awaits Fred's decision once tam-atom and fred.*
      apps have proven the 0.17-0.32 APIs in real use.
 

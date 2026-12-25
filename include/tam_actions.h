@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 #include <tam_keymap.h>
 
@@ -24,6 +25,8 @@ extern "C" {
 #define TAM_ACTIONS_MAX_STEPS          8u
 #define TAM_ACTIONS_MIN_COMPOSE_STEPS  2u
 #define TAM_ACTIONS_MAX_BODY           40000u
+#define TAM_ACTIONS_MAX_FIELDS         64u
+#define TAM_ACTIONS_MAX_CHOICES        32u
 #define TAM_ACTIONS_KNOWN_MAJOR        1u
 #define TAM_ACTIONS_KNOWN_MINOR        0u
 
@@ -91,6 +94,7 @@ struct tam_action_entry {
 	size_t trigger_count;
 	const char *text;
 	size_t text_len;
+	uint32_t text_line; /* line in `file` where the text starts */
 	const char *const *argv;
 	size_t argc;
 	struct tam_action_key forward;
@@ -283,6 +287,50 @@ enum tam_action_seq_match tam_actions_lookup_sequence(
 size_t tam_actions_search(const tam_actions_t *set, const char *context,
 	const char *query, const struct tam_action_entry **results_out,
 	size_t results_cap);
+
+/* --- Typed tokens and templates --- */
+
+struct tam_action_token_match {
+	const struct tam_action_entry *entry;
+	const struct tam_action_trigger *trigger;
+	size_t start; /* byte offset in `before` */
+	size_t len;   /* bytes to replace, ending at the cursor */
+};
+
+/* Find the longest enabled `editor` token that ends `before` (the `len`
+ * bytes of text before the cursor) and starts a word: it follows a space or
+ * ASCII punctuation. Pass `at_start` true only when `before` begins where the
+ * document does; otherwise a token at offset 0 does not match. `out` borrows
+ * from `set` and is unchanged when the result is false. */
+bool tam_actions_lookup_token(const tam_actions_t *set, const char *before,
+	size_t len, bool at_start, struct tam_action_token_match *out);
+
+/* One occurrence of a tabstop. Occurrences with one number mirror each
+ * other and share `choices`. */
+struct tam_action_field {
+	unsigned number; /* 1..99; visit in ascending order */
+	size_t start;    /* byte offset in the expansion's text */
+	size_t len;
+	const char *const *choices; /* NULL unless a choice field */
+	size_t choice_count;
+};
+
+struct tam_action_expansion {
+	char *text; /* NUL-terminated */
+	size_t len;
+	struct tam_action_field *fields; /* in text order */
+	size_t field_count;
+	size_t cursor; /* byte offset of ${0}, else `len` */
+};
+
+/* Expand a `template` entry, or copy a `text` entry literally. `now` is the
+ * local time used for ${date} (YYYY-MM-DD) and ${time} (HH:MM). Nothing is
+ * run. Returns 0, or -1 with errno set, `out` unchanged and, for a bad
+ * template, one diagnostic in `diags` naming the file and line. */
+int tam_actions_expand(const struct tam_action_entry *entry,
+	const struct tm *now, struct tam_action_expansion *out,
+	struct tam_action_diag_list *diags);
+void tam_actions_expansion_free(struct tam_action_expansion *x);
 
 /* --- Compose rules (libtam-keymap) --- */
 

@@ -151,52 +151,25 @@ static bool is_extension_field(const char *kw, size_t len)
 	return true;
 }
 
-/* Validate template variables: only ${date}, ${time}, tabstops ${0}, ${1},
- * ${1:default}, and choices ${2|a,b|} are allowed. */
-static bool validate_template_vars(const char *body, size_t len,
-	char *bad_var, size_t bad_cap)
+/* Report a bad template at the line of the offending field. `line` is where
+ * the body starts. Returns -1 only when out of memory. */
+static int check_template(const char *body, size_t len, const char *path,
+	uint32_t line, struct tam_action_diag_list *diags)
 {
-	size_t i = 0;
-	while (i + 2 < len) {
-		if (body[i] == '$' && body[i + 1] == '{') {
-			size_t start = i + 2;
-			size_t j = start;
-			size_t vlen;
-			while (j < len && body[j] != '}')
-				j++;
-			if (j < len && body[j] == '}') {
-				vlen = j - start;
-				if (vlen > 0) {
-					/* Tabstop / choice / mirror: starts with digits */
-					size_t d = 0;
-					while (d < vlen &&
-					       body[start + d] >= '0' &&
-					       body[start + d] <= '9')
-						d++;
-					if (d > 0 && (d == vlen ||
-					    body[start + d] == ':' ||
-					    body[start + d] == '|')) {
-						i = j + 1;
-						continue;
-					}
-					if ((vlen == 4 && memcmp(body + start, "date", 4) == 0) ||
-					    (vlen == 4 && memcmp(body + start, "time", 4) == 0)) {
-						i = j + 1;
-						continue;
-					}
-					/* Unknown variable name */
-					if (bad_var != NULL && bad_cap > 0) {
-						size_t copy = vlen < bad_cap - 1 ? vlen : bad_cap - 1;
-						memcpy(bad_var, body + start, copy);
-						bad_var[copy] = '\0';
-					}
-					return false;
-				}
-			}
-		}
-		i++;
+	struct tam_act_template_error err;
+	size_t i;
+
+	if (tam_act_template_check(body, len, &err) == 0)
+		return 0;
+	if (err.code == TAM_ACTION_ERR_NOMEM)
+		return -1;
+	for (i = 0; i < err.offset; i++) {
+		if (body[i] == '\n')
+			line++;
 	}
-	return true;
+	tam_act_diag_add(diags, TAM_ACTION_DIAG_ERROR, err.code, path, line,
+		NULL, 0, "%s", err.message);
+	return 0;
 }
 
 static int parse_command_argv(const char *p, const char *end,
@@ -1045,19 +1018,12 @@ int tam_act_parse_file(const char *path, uint32_t file_idx,
 						TAM_ACTIONS_MAX_BODY);
 				} else {
 					heredoc_buf[heredoc_len] = '\0';
-					if (heredoc_is_template) {
-						char bad[64];
-						if (!validate_template_vars(heredoc_buf,
-						    heredoc_len, bad, sizeof(bad))) {
-							tam_act_diag_add(diags,
-								TAM_ACTION_DIAG_ERROR,
-								TAM_ACTION_ERR_UNKNOWN_VARIABLE,
-								out->path, heredoc_start_line,
-								NULL, 0,
-								"unknown template variable '${%s}'",
-								bad);
-						}
-					}
+					if (heredoc_is_template &&
+					    check_template(heredoc_buf, heredoc_len,
+						out->path, heredoc_start_line + 1u,
+						diags) != 0)
+						goto oom;
+					cur.text_line = heredoc_start_line + 1u;
 					cur.kind = heredoc_is_template
 						? TAM_ACTION_TEMPLATE : TAM_ACTION_TEXT;
 					cur.text = heredoc_buf;
@@ -1305,15 +1271,10 @@ int tam_act_parse_file(const char *path, uint32_t file_idx,
 						TAM_ACTIONS_MAX_BODY);
 					continue;
 				}
-				if (is_tpl) {
-					char bad[64];
-					if (!validate_template_vars(c, tlen, bad, sizeof(bad))) {
-						tam_act_diag_add(diags, TAM_ACTION_DIAG_ERROR,
-							TAM_ACTION_ERR_UNKNOWN_VARIABLE,
-							out->path, line_no, NULL, 0,
-							"unknown template variable '${%s}'", bad);
-					}
-				}
+				if (is_tpl && check_template(c, tlen, out->path,
+				    line_no, diags) != 0)
+					goto oom;
+				cur.text_line = line_no;
 				cur.kind = is_tpl ? TAM_ACTION_TEMPLATE : TAM_ACTION_TEXT;
 				cur.text = xstrndup(c, tlen);
 				if (cur.text == NULL)

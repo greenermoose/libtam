@@ -680,6 +680,195 @@ static void test_compose_adapter(void)
 	tam_actions_free(set);
 }
 
+static const struct tm g_now = {
+	.tm_year = 126, .tm_mon = 0, .tm_mday = 5, .tm_hour = 7, .tm_min = 3,
+};
+
+/* Load one editor template and expand it; returns the diagnostic line of a
+ * refused load, or 0 when it expanded into `x`. */
+static uint32_t template_case(const char *body, struct tam_action_expansion *x,
+	enum tam_action_diag_code *code)
+{
+	static char src[100000];
+	int n = snprintf(src, sizeof(src), "version 1\naction t\n"
+		" context editor\n token ;t\n template <<END\n%s\nEND\nend\n", body);
+	struct tam_action_source s = { .layer = TAM_ACTION_LAYER_USER,
+		.path = "t.actions", .data = src, .len = (size_t)n };
+	struct tam_action_diag_list diags = { 0 };
+	tam_actions_t *set = NULL;
+	uint32_t line = 0;
+
+	if (tam_actions_load_sources(&s, 1, &set, &diags) != 0) {
+		CHECK(diags.count > 0 &&
+			strcmp(diags.items[0].file, "t.actions") == 0,
+			"template diagnostic names the file");
+		line = diags.count > 0 ? diags.items[0].line : 1;
+		if (code != NULL && diags.count > 0)
+			*code = diags.items[0].code;
+	} else {
+		CHECK(tam_actions_expand(tam_actions_get(set, 0), &g_now, x,
+			NULL) == 0, "expand %s", body);
+	}
+	tam_action_diag_list_free(&diags);
+	tam_actions_free(set);
+	return line;
+}
+
+static void test_tokens(void)
+{
+	static const char src[] = "version 1\n"
+		"action sig\n context editor\n token :sig\n text S\nend\n"
+		"action long\n context editor\n token x:sig\n text L\nend\n"
+		"action uni\n context editor\n token \xc3\xa9t\xc3\xa9\n text U\nend\n"
+		"action off\n context editor\n token ;off\n text O\n disabled\nend\n";
+	static const struct {
+		const char *before;
+		bool at_start;
+		const char *id; /* NULL: no match */
+	} cases[] = {
+		{ ":sig", true, "sig" },
+		{ ":sig", false, NULL },
+		{ "hi :sig", false, "sig" },
+		{ "a\n:sig", false, "sig" },
+		{ "(:sig", false, "sig" },
+		{ "a\xc2\xa0:sig", false, "sig" },
+		{ "a\xe3\x80\x80:sig", false, "sig" },
+		{ "a:sig", false, NULL },
+		{ "7:sig", false, NULL },
+		{ "\xc3\xa9:sig", false, NULL },
+		{ "e\xcc\x81:sig", false, NULL },
+		{ "\xe2\x80\x9c:sig", false, NULL },
+		{ "\xa0:sig", false, NULL },
+		{ "\xc0\xa0:sig", false, NULL },
+		{ "\x80\x80\x80\x80\x80:sig", false, NULL },
+		{ " x:sig", false, "long" },
+		{ " \xc3\xa9t\xc3\xa9", false, "uni" },
+		{ " \xa9t\xc3\xa9", false, NULL },
+		{ " :sig ", false, NULL },
+		{ " :SIG", false, NULL },
+		{ " ;off", false, NULL },
+		{ "", true, NULL },
+	};
+	tam_actions_t *set = NULL;
+	CHECK(load_text(src, &set) == 0, "token set loads");
+	for (size_t i = 0; set != NULL && i < sizeof(cases) / sizeof(*cases); i++) {
+		struct tam_action_token_match m = { 0 };
+		size_t len = strlen(cases[i].before);
+		/* An exact-size copy lets ASan catch reads outside it. */
+		char *copy = malloc(len > 0 ? len : 1);
+		memcpy(copy, cases[i].before, len);
+		bool hit = tam_actions_lookup_token(set, copy, len,
+			cases[i].at_start, &m);
+		CHECK(hit == (cases[i].id != NULL), "token case %zu", i);
+		if (hit && cases[i].id != NULL)
+			CHECK(strcmp(m.entry->id, cases[i].id) == 0 &&
+				m.start + m.len == len &&
+				m.len == strlen(m.trigger->token), "token span %zu", i);
+		free(copy);
+	}
+	tam_actions_free(set);
+}
+
+static void test_templates(void)
+{
+	struct tam_action_expansion x = { 0 };
+	CHECK(template_case("${1} ${date} ${time}\n${1:name} ${2|a,bb|} ${2}"
+		" ${3}$4 $ {x} ${0}.$", &x, NULL) == 0, "template loads");
+	static const char want[] =
+		"name 2026-01-05 07:03\nname a a $4 $ {x} .$";
+	CHECK(x.text != NULL && x.len == strlen(want) &&
+		strcmp(x.text, want) == 0, "expanded: %s", x.text);
+	CHECK(x.field_count == 5 && x.cursor == x.len - 2, "fields and cursor");
+	if (x.field_count == 5) {
+		CHECK(x.fields[0].number == 1 && x.fields[0].start == 0 &&
+			x.fields[0].len == 4 && x.fields[1].number == 1 &&
+			x.fields[1].start == 22, "mirror takes the default");
+		CHECK(x.fields[2].choice_count == 2 &&
+			x.fields[2].choices == x.fields[3].choices &&
+			strcmp(x.fields[3].choices[1], "bb") == 0, "mirrored choices");
+		CHECK(x.fields[4].number == 3 && x.fields[4].len == 0, "empty field");
+	}
+	tam_actions_expansion_free(&x);
+
+	CHECK(template_case("plain", &x, NULL) == 0 && x.cursor == 5,
+		"no fields puts the cursor at the end");
+	tam_actions_expansion_free(&x);
+
+	static const char *const bad[] = {
+		"${", "x ${1", "${1:", "${1:a", "${}", "${1x}", "${1|}", "${1|a,}",
+		"${1|,a}", "${1|a|x", "${1|a", "${0:x}", "${0|a|}", "${0}${0}",
+		"${1:${2}}", "${1|${2}|}", "${1:a}${1:b}", "${1|a|}${1:a}",
+		"${100}",
+		"${99999999999999999999}", "${clipboard}", "${selection}",
+		"${env}", "${date:x}", "${ date}",
+	};
+	for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
+		char body[128];
+		snprintf(body, sizeof(body), "ok\n%s", bad[i]);
+		/* The body starts on line 6; the fault is on its second line. */
+		uint32_t line = template_case(body, &x, NULL);
+		CHECK(line == 7, "bad template %s: line %u", bad[i], line);
+		tam_actions_expansion_free(&x);
+	}
+
+	CHECK(template_case("${1:42} ${1:42} ${1}", &x, NULL) == 0 &&
+		strcmp(x.text, "42 42 42") == 0, "identical definitions mirror");
+	tam_actions_expansion_free(&x);
+
+	/* A short source that would expand past the body bound. */
+	static char big[50000];
+	enum tam_action_diag_code code = TAM_ACTION_OK;
+	size_t n = (size_t)snprintf(big, sizeof(big), "${1|a,");
+	memset(big + n, 'b', 2000);
+	n += 2000;
+	n += (size_t)snprintf(big + n, sizeof(big) - n, "|}");
+	for (int i = 0; i < 20; i++)
+		n += (size_t)snprintf(big + n, sizeof(big) - n, "${1}");
+	CHECK(template_case(big, &x, &code) != 0 &&
+		code == TAM_ACTION_ERR_LIMIT_EXCEEDED, "overlong result refused");
+	tam_actions_expansion_free(&x);
+
+	n = 0;
+	for (int i = 0; i < 65; i++)
+		n += (size_t)snprintf(big + n, sizeof(big) - n, "${1}");
+	code = TAM_ACTION_OK;
+	CHECK(template_case(big, &x, &code) != 0 &&
+		code == TAM_ACTION_ERR_LIMIT_EXCEEDED, "too many fields");
+	tam_actions_expansion_free(&x);
+
+	/* Random field soup: refused or expanded, never a bad access. */
+	static const char alphabet[] = "$${{}}|,:0123datime x\n";
+	uint32_t seed = 1;
+	for (int round = 0; round < 3000; round++) {
+		char body[48];
+		size_t len = 1 + (size_t)(round % 40);
+		for (size_t i = 0; i < len; i++) {
+			seed = seed * 1103515245u + 12345u;
+			body[i] = alphabet[(seed >> 16) % (sizeof(alphabet) - 1u)];
+		}
+		body[len] = '\0';
+		body[0] = 'a';
+		(void)template_case(body, &x, NULL);
+		tam_actions_expansion_free(&x);
+	}
+
+	tam_actions_t *set = NULL;
+	CHECK(load_text("version 1\naction a\n context editor\n token ;a\n"
+		" text ${x} literal\nend\n", &set) == 0, "text loads");
+	if (set != NULL) {
+		const struct tam_action_entry *e = tam_actions_get(set, 0);
+		CHECK(tam_actions_expand(e, &g_now, &x, NULL) == 0 &&
+			strcmp(x.text, "${x} literal") == 0, "text stays literal");
+		tam_actions_expansion_free(&x);
+		struct tm wrong = g_now;
+		wrong.tm_mon = 12;
+		CHECK(tam_actions_expand(e, &wrong, &x, NULL) == -1 &&
+			errno == EINVAL && x.text == NULL, "bad clock refused");
+		CHECK(tam_actions_expand(e, NULL, &x, NULL) == -1, "no clock");
+	}
+	tam_actions_free(set);
+}
+
 int main(void)
 {
 	test_kb07_fixtures();
@@ -688,6 +877,8 @@ int main(void)
 	test_writer();
 	test_hostile_and_bounds();
 	test_compose_adapter();
+	test_tokens();
+	test_templates();
 
 	printf("test_actions: %d passed, %d failed\n", g_pass, g_fail);
 	return g_fail == 0 ? 0 : 1;

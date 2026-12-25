@@ -1,7 +1,7 @@
 # P10: Keyboard actions, keymap reading and text expansion
 
-- **Status:** in progress, 0.34.0 to 0.39.0. KB16 (`0.34.0`), KB08
-  (`0.35.0`) and KB17 (`0.38.0`) are done. Next: KB21 (`0.39.0`).
+- **Status:** done 2026-12-24. KB16 (`0.34.0`), KB08 (`0.35.0`), KB17
+  (`0.38.0`) and KB21 (`0.39.0`) are done.
 - **Versions:** 0.34.0 to 0.39.0. If 1.0.0 comes first, the same slices
   become additive 1.x releases.
 
@@ -80,7 +80,7 @@ next free one and keep the KB number.
 
 ### KB21 — Match typed tokens and expand templates (0.39.0)
 
-- **Status:** todo
+- **Status:** done 2026-12-24, 0.39.0
 - **Who:** agent
 - **Needs:** KB08
 - **Claim:** include/tam_actions.h, src/tam_actions*.c, tests/, man/man3/
@@ -93,6 +93,11 @@ next free one and keep the KB number.
 - **Done when:** Tokens match only at word boundaries. Unknown variables,
   bad fields and overlong results fail with file and line. The clock is
   passed in, so tests repeat exactly.
+- **Settled here:** a token follows a space or ASCII punctuation; `${`
+  has no escape; identical repeated definitions mirror (the KB07 example
+  has one) and differing ones are refused; limits are field numbers 1 to
+  99, 64 occurrences and 32 choices. Bad fields use the `syntax-error`
+  code. See `man/man3/tam_actions.3`.
 
 ## Acceptance
 

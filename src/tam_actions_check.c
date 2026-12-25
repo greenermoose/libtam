@@ -830,6 +830,7 @@ int tam_actions_load_sources(const struct tam_action_source *sources,
 			if (dst->text == NULL)
 				goto oom;
 			dst->text_len = m->text_len;
+			dst->text_line = m->text_line;
 		} else if (m->kind == TAM_ACTION_COMMAND && m->argc > 0) {
 			char **av = calloc(m->argc + 1, sizeof(char *));
 			if (av == NULL)

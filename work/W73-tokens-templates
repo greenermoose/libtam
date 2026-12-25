@@ -1,0 +1,33 @@
+W73 TYPED TOKENS AND TEMPLATES (0.39.0)
+
+Date: 2026-12-24
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice of libtam"
+  Fred: "Start the plan"
+
+DONE
+
+  - KB21. tam_actions_lookup_token() and tam_actions_expand() in
+    libtam-actions.a. Entries gained text_line.
+  - Loading a file now checks each template fully, so a malformed field
+    that 0.38.0 accepted is refused. Diagnostics name the field's line.
+  - The plan refused any second definition of a field. The KB07 complete
+    example repeats one, so only differing definitions are refused.
+  - make test and make test-actions pass on Arch. test-actions passes in
+    the Alpine and both Void containers. Installed in ~/.local.
+
+FAILED
+
+  - make test-musl, test-void-glibc and test-void-musl fail in
+    test_vte_render (tests/test_vte_render.c:516). The previous commit
+    fails there too, in all three. Later stages of those targets do not
+    run.
+
+HANDOFF
+
+  - P10 is done. Fix the container test_vte_render failure before a
+    program pins libtam on musl or Void.

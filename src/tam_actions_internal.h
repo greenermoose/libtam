@@ -41,6 +41,7 @@ struct tam_act_entry_buf {
 	size_t trigger_cap;
 	char *text;
 	size_t text_len;
+	uint32_t text_line;
 	char **argv;
 	size_t argc;
 	struct tam_action_key forward;
@@ -119,6 +120,16 @@ int tam_act_parse_file(const char *path, uint32_t file_idx,
 void tam_act_parsed_file_free(struct tam_act_parsed_file *pf);
 void tam_act_entry_buf_free(struct tam_act_entry_buf *e);
 void tam_act_unbind_free(struct tam_act_unbind *u);
+
+/* --- Templates (tam_actions_expand.c) --- */
+struct tam_act_template_error {
+	enum tam_action_diag_code code;
+	size_t offset; /* byte in the body where the bad field starts */
+	char message[128];
+};
+/* 0 if `body` parses and cannot expand past the body bound. */
+int tam_act_template_check(const char *body, size_t len,
+	struct tam_act_template_error *err);
 
 /* --- Context helpers (tam_actions_check.c) --- */
 bool tam_act_valid_id(const char *s, size_t len);

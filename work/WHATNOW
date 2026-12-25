@@ -3,18 +3,22 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-24, with W72
+Updated: 2026-12-24, with W73
 
 
 STATE
+
+  0.39.0 on dev (W73, P10 KB21): typed-token matching and template
+  expansion in libtam-actions.a. Loading now refuses malformed template
+  fields. P10 is done. Installed in ~/.local. Unblocks tam-twig KB22.
+  test-actions passes on Arch, Alpine and Void; see NEXT 1 for the
+  container targets.
 
   0.38.0 on dev (W72, P10 KB17): Compose can produce whole strings.
   tam_compose_text_* and tam_compose_rules_init() in libtam-keymap.a, and
   tam_actions_compose_load() in libtam-actions.a. A higher action file
   that replaces a shorter or longer compose trigger now drops the lower
-  one. Installed in ~/.local. Unblocks tam-twig KB20. Next here: KB21.
-  Not run: the musl and Void container builds; run make test-distros
-  before a program pins it.
+  one. Installed in ~/.local. Unblocks tam-twig KB20.
 
   Seen, not changed: a sequence trigger replaced by a shorter or longer
   one from a higher file is still kept beside it (tam_actions_check.c).
@@ -416,7 +420,12 @@ STATE
 
 NEXT
 
-  1. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
+  1. test_vte_render fails in the Alpine and both Void containers
+     (tests/test_vte_render.c:516, ver_lit > 0), as it did at 0.38.0.
+     Done when make test-distros passes. Fix before a program pins
+     libtam on musl or Void.
+
+  2. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
      libtam-portal.a — awaits Fred's decision once tam-atom and fred.*
      apps have proven the 0.17-0.32 APIs in real use.
 

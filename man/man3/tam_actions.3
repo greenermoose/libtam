@@ -1,4 +1,4 @@
-.TH TAM_ACTIONS 3 "libtam 0.38.0" "libtam" "LIBTAM"
+.TH TAM_ACTIONS 3 "libtam 0.39.0" "libtam" "LIBTAM"
 .SH NAME
 tam_actions \- experimental keyboard action file parser, validator, lookup and writer
 .SH SYNOPSIS
@@ -42,6 +42,14 @@ enum tam_action_seq_match tam_actions_lookup_sequence(
 size_t tam_actions_search(const tam_actions_t *set, const char *context,
     const char *query, const struct tam_action_entry **results_out,
     size_t results_cap);
+
+bool tam_actions_lookup_token(const tam_actions_t *set,
+    const char *before, size_t len, bool at_start,
+    struct tam_action_token_match *out);
+int tam_actions_expand(const struct tam_action_entry *entry,
+    const struct tm *now, struct tam_action_expansion *out,
+    struct tam_action_diag_list *diags);
+void tam_actions_expansion_free(struct tam_action_expansion *x);
 
 int tam_actions_write_entry_buf(const char *src, size_t src_len,
     const struct tam_action_write_spec *spec,
@@ -118,6 +126,50 @@ or newer-minor-version extension lines inside the edited block.
 File writers validate the edited buffer before replacing the file
 atomically via
 .BR tam_fs_write_atomic (3).
+.SH TYPED TOKENS
+.B tam_actions_lookup_token
+finds the longest enabled
+.B editor
+token that ends the text before the cursor and starts a word: it follows a
+space or ASCII punctuation. Other characters, including letters of any
+script, combining marks, curly quotes and dashes, block the match. A token
+at offset 0 matches only when
+.I at_start
+says that the text begins where the document does. The match gives the
+bytes to replace.
+.SH TEMPLATES
+.TP
+.BI ${ n }\fR,\ \fB${ n : default }
+Tabstop
+.IR n ,
+1 to 99. Every occurrence of one number mirrors the others. A default
+cannot contain a closing brace.
+.TP
+.BI ${ n | a , b |}
+Choice field, at most 32 choices. A choice cannot contain a comma or a
+vertical bar.
+.TP
+.B ${0}
+Final cursor, at most once. Without it the cursor is at the end.
+.TP
+.BR ${date} ", " ${time}
+YYYY-MM-DD and HH:MM, from the
+.I struct tm
+that the caller passes. No other variable is accepted.
+.PP
+.B ${
+always starts a field and has no escape; use a
+.B text
+action for a literal one. A dollar sign followed by anything else is
+literal. Fields cannot be nested, and two different definitions of one
+number are refused. A template holds at most 64 field occurrences and
+cannot expand past 40000 bytes, counting each choice field at its longest.
+Loading a file checks every template, so a bad one fails the load with its
+file and line.
+.B tam_actions_expand
+also copies a
+.B text
+entry unchanged. Nothing is run.
 .SH COMPOSE RULES
 .nf
 int tam_actions_compose_load(const tam_actions_t *set,

@@ -290,12 +290,12 @@ static size_t fmt_tilde(char out[TAM_VTE_KEY_SEQ_MAX], int num, unsigned kmods,
 static size_t encode_legacy(uint32_t code, unsigned mods,
 	const struct tam_vte_key_modes *m, char out[TAM_VTE_KEY_SEQ_MAX])
 {
-	bool shift = (mods & TAM_VTE_MOD_SHIFT) != 0;
-	bool alt = (mods & TAM_VTE_MOD_ALT) != 0;
-	bool ctrl = (mods & TAM_VTE_MOD_CTRL) != 0;
+	bool shift = (mods & TAM_KBD_SHIFT) != 0;
+	bool alt = (mods & TAM_KBD_ALT) != 0;
+	bool ctrl = (mods & TAM_KBD_CTRL) != 0;
 	unsigned kmods = mods & 15u;
 
-	if (tam_vte_key_is_modifier(code))
+	if (tam_kbd_is_modifier(code))
 		return 0;
 
 	struct special sp = special(code, m->num_lock);
@@ -331,8 +331,8 @@ static size_t encode_legacy(uint32_t code, unsigned mods,
 
 	uint32_t ch = m->num_lock ? keypad_digit(code) : 0;
 	if (ch == 0)
-		ch = tam_vte_layout_lookup(m->layout, code, mods, m->caps_lock);
-	if (ch == 0 || (ch & TAM_VTE_KEY_DEAD_BIT) != 0)
+		ch = tam_kbd_layout_lookup(m->layout, code, mods, m->caps_lock);
+	if (ch == 0 || (ch & TAM_KBD_DEAD_BIT) != 0)
 		return 0;
 	if (ctrl) {
 		ch = ctrl_char(ch);
@@ -372,7 +372,7 @@ size_t tam_vte_key_encode_event(uint32_t code, unsigned mods, enum tam_vte_key_e
 		| (m->caps_lock ? 64u : 0u)
 		| (m->num_lock ? 128u : 0u);
 	bool any_mod = (mods & 15u) != 0;
-	bool non_shift_mod = (mods & (TAM_VTE_MOD_ALT | TAM_VTE_MOD_CTRL | TAM_VTE_MOD_META)) != 0;
+	bool non_shift_mod = (mods & (TAM_KBD_ALT | TAM_KBD_CTRL | TAM_KBD_META)) != 0;
 
 	/* Modifier, lock, and system functional keys. */
 	bool is_mod = false;
@@ -432,11 +432,11 @@ size_t tam_vte_key_encode_event(uint32_t code, unsigned mods, enum tam_vte_key_e
 	}
 
 	/* Printable text keys. */
-	uint32_t unshifted = tam_vte_layout_lookup(m->layout, code, 0, false);
-	uint32_t cur_sym = tam_vte_layout_lookup(m->layout, code, mods, m->caps_lock);
-	if ((cur_sym & TAM_VTE_KEY_DEAD_BIT) != 0)
+	uint32_t unshifted = tam_kbd_layout_lookup(m->layout, code, 0, false);
+	uint32_t cur_sym = tam_kbd_layout_lookup(m->layout, code, mods, m->caps_lock);
+	if ((cur_sym & TAM_KBD_DEAD_BIT) != 0)
 		return 0;
-	if (unshifted == 0 || (unshifted & TAM_VTE_KEY_DEAD_BIT) != 0) {
+	if (unshifted == 0 || (unshifted & TAM_KBD_DEAD_BIT) != 0) {
 		if (cur_sym == 0) {
 			if (ev == TAM_VTE_KEY_RELEASE)
 				return 0;
@@ -452,10 +452,10 @@ size_t tam_vte_key_encode_event(uint32_t code, unsigned mods, enum tam_vte_key_e
 		return encode_legacy(code, mods, m, out);
 	}
 
-	uint32_t shifted = tam_vte_layout_lookup(m->layout, code, TAM_VTE_MOD_SHIFT, false);
-	if ((shifted & TAM_VTE_KEY_DEAD_BIT) != 0)
+	uint32_t shifted = tam_kbd_layout_lookup(m->layout, code, TAM_KBD_SHIFT, false);
+	if ((shifted & TAM_KBD_DEAD_BIT) != 0)
 		shifted = 0;
-	uint32_t alt_shifted = (report_alt && (mods & TAM_VTE_MOD_SHIFT) &&
+	uint32_t alt_shifted = (report_alt && (mods & TAM_KBD_SHIFT) &&
 		shifted != 0 && shifted != unshifted) ? shifted : 0;
 	uint32_t text_cp = cur_sym;
 	uint32_t assoc = (report_text && ev != TAM_VTE_KEY_RELEASE &&

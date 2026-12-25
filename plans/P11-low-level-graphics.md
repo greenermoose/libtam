@@ -1,6 +1,7 @@
 # P11: Low-level graphics in libtam
 
-- **Status:** in progress. LG01 is done (`0.41.0`).
+- **Status:** in progress. LG01 (`0.41.0`), LG02 (tam-atom `0.6.17`) and
+  LG03 (`0.42.0`) are done.
 - **Versions:** 0.41.0 onward. If 1.0.0 comes first, the slices become
   additive 1.x releases.
 
@@ -32,20 +33,20 @@ settles the open point in tam-atom's P09.
 
 ### LG02: tam-atom uses libtam-font
 
-- **Status:** todo, in tam-atom
+- **Status:** done 2026-12-25, in tam-atom 0.6.17
 - **Needs:** LG01
 - **Do:** Delete tam-atom's `ttf.c`, `kern.c`, `raster.c` and their headers.
 - **Check:** tam-atom's tests pass with the same pixels.
 
-### LG03: One key map
+### LG03: One key map (0.42.0)
 
-- **Status:** todo
-- **Do:** Move the key state and layout lookup that `src/vte/keys_map.c` and
-  tam-atom's `src/keys/keymap.c` share into `libtam-keymap.a`. Read the
-  layouts from the keymaps already there. Remove `tools/gen-vte-layouts.c`
-  when every key and level matches. The xterm and kitty encoders stay in
-  `libtam-vte.a`.
-- **Check:** Compare every key, level and layout before and after.
+- **Status:** done 2026-12-25, [W77](../work/W77-keyboard-state)
+- **Do:** Move the key state and layout lookup that `libtam-vte.a` and
+  tam-atom share into `libtam-keymap.a` as `tam_kbd`. Read the layouts from
+  the tables already there. The xterm and kitty encoders stay in
+  `libtam-vte.a`. The old `tam_vte_` and `atom_` names stay as aliases until
+  their programs change over.
+- **Check:** Compare every key, layout and modifier state before and after.
 
 ### LG04: Wire tables and client tests
 

@@ -345,7 +345,7 @@ static void emit_char_key(struct xkb_buf *b, const struct tam_keymap *km,
 	xb_printf(b, "\tkey <%s> {\n", tag);
 	for (uint32_t g = 0; g < km->group_count; g++) {
 		uint32_t li = km->group_layout_idx[g];
-		const struct tam_km_layout *l = &tam_km_layouts[li];
+		const struct tam_kbd_layout *l = &tam_km_layouts[li];
 		tam_keysym_t s0 = tam_km_entry_to_sym(l->map[evdev][0]);
 		tam_keysym_t s1 = tam_km_entry_to_sym(l->map[evdev][1]);
 		tam_keysym_t s2 = tam_km_entry_to_sym(l->map[evdev][2]);

@@ -1,0 +1,45 @@
+W77 ONE KEYBOARD STATE (0.42.0)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "yes, put the low-level code in libtam and update P09". This is
+  LG03 of P11, after W76.
+
+DONE
+
+  - tam_kbd (include/tam_kbd.h, tam_kbd(3)) is in libtam-keymap.a: keys
+    held, modifiers, locks, the session keymap and its groups, and what a
+    key types. The code is tam-atom's, which was tam-last's plus the
+    session keymap.
+  - It reads the tables libtam-keymap.a already had. libtam-vte.a had a
+    second set, made from the same files by a second generator. Both are
+    gone.
+  - tam_vte_keys.h keeps its old names as aliases, so tam-last and
+    tam-balm build unchanged. tam_vte_keymap_us is gone; only a test used
+    it.
+  - The order of tam_vte_layout_at() is now us, uk, de, fr, us-intl,
+    dvorak, colemak. The terminals print their layout list in that order.
+
+VERIFIED
+
+  make test, test-keymap and test-actions passed. In 465,920 keyboard
+  states, with 130 key codes in each, the new code gave the same modifiers
+  and symbols as libtam-vte.a 0.41.0 and as tam-atom 0.6.17.
+  tam-last 0.3.26 and tam-balm 0.1.4 build in scratch copies.
+
+FAILED
+
+  Nothing.
+
+NOT TRIED
+
+  - The musl and Void targets, and typing on screen.
+
+HANDOFF
+
+  LG04 is next. The aliases in tam_vte_keys.h can go when tam-last and
+  tam-balm use the tam_kbd names.

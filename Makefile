@@ -135,7 +135,7 @@ KEYMAP_LAYOUTS = layouts/us.layout layouts/uk.layout layouts/de.layout \
                  layouts/dvorak.layout layouts/colemak.layout
 KEYMAP_SRCS = src/tam_keymap_syms.c src/tam_keymap_map.c \
               src/tam_keymap_state.c src/tam_keymap_xkb.c \
-              src/tam_keymap_compose.c
+              src/tam_keymap_compose.c src/tam_kbd.c src/tam_kbd_compose.c
 COMPOSE_GEN = build/compose_rules_gen.h
 KEYMAP_GEN = build/keymap_tables_gen.c
 KEYMAP_OBJS = $(patsubst src/%.c,build/keymap/%.o,$(KEYMAP_SRCS)) build/keymap/keymap_tables_gen.o
@@ -164,17 +164,13 @@ FONT_LIB = build/libtam-font.a
 # programs need not link that archive too.
 VTE_SRCS = src/vte/vt.c src/vte/osc.c src/vte/term.c src/vte/select.c \
            src/vte/search.c src/vte/url.c src/vte/render.c src/vte/pty.c \
-           src/vte/keys_map.c src/vte/keys_compose.c src/vte/keys_encode.c \
+           src/vte/keys_encode.c \
            src/vte/keys_trace.c src/vte/font.c \
            src/vte/box.c src/vte/symbols.c
 # us first, so that 'include us' resolves.
-VTE_LAYOUTS = layouts/us.layout layouts/us-intl.layout layouts/dvorak.layout \
-              layouts/colemak.layout layouts/uk.layout layouts/de.layout \
-              layouts/fr.layout
 VTE_HEADERS = $(wildcard include/tam_vte_*.h)
-VTE_GEN = build/vte_layouts_gen.c
-VTE_OBJS = $(patsubst src/vte/%.c,build/vte/%.o,$(VTE_SRCS)) build/vte/vte_layouts_gen.o
-VTE_SAN_OBJS = $(patsubst src/vte/%.c,build/vte-asan/%.o,$(VTE_SRCS)) build/vte-asan/vte_layouts_gen.o
+VTE_OBJS = $(patsubst src/vte/%.c,build/vte/%.o,$(VTE_SRCS))
+VTE_SAN_OBJS = $(patsubst src/vte/%.c,build/vte-asan/%.o,$(VTE_SRCS))
 VTE_LIB = build/libtam-vte.a
 VTE_TEST_BINS = build/test_vte_term build/test_vte_font build/test_vte_keys build/test_vte_render
 WIRE_SRCS = src/tam_wire_msg.c src/tam_wire_map.c \
@@ -349,7 +345,7 @@ test-kms: build/test_kms
 build/keymap build/keymap-asan:
 	mkdir -p $@
 
-build/gen-keymap: tools/gen-keymap.c include/tam_keymap.h src/tam_keymap_internal.h | build
+build/gen-keymap: tools/gen-keymap.c include/tam_keymap.h include/tam_kbd.h src/tam_keymap_internal.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc $< -o $@
 
 $(KEYMAP_GEN): build/gen-keymap $(KEYMAP_LAYOUTS)
@@ -361,16 +357,16 @@ $(COMPOSE_GEN): tools/gen-compose.lua layouts/compose | build
 build/keymap/tam_keymap_compose.o build/keymap-asan/tam_keymap_compose.o: $(COMPOSE_GEN)
 build/keymap/tam_keymap_compose.o build/keymap-asan/tam_keymap_compose.o: CPPFLAGS += -Ibuild
 
-build/keymap/%.o: src/%.c include/tam_keymap.h src/tam_keymap_internal.h | build/keymap
+build/keymap/%.o: src/%.c include/tam_keymap.h include/tam_kbd.h src/tam_keymap_internal.h | build/keymap
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
-build/keymap/keymap_tables_gen.o: $(KEYMAP_GEN) include/tam_keymap.h src/tam_keymap_internal.h | build/keymap
+build/keymap/keymap_tables_gen.o: $(KEYMAP_GEN) include/tam_keymap.h include/tam_kbd.h src/tam_keymap_internal.h | build/keymap
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
-build/keymap-asan/%.o: src/%.c include/tam_keymap.h src/tam_keymap_internal.h | build/keymap-asan
+build/keymap-asan/%.o: src/%.c include/tam_keymap.h include/tam_kbd.h src/tam_keymap_internal.h | build/keymap-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
-build/keymap-asan/keymap_tables_gen.o: $(KEYMAP_GEN) include/tam_keymap.h src/tam_keymap_internal.h | build/keymap-asan
+build/keymap-asan/keymap_tables_gen.o: $(KEYMAP_GEN) include/tam_keymap.h include/tam_kbd.h src/tam_keymap_internal.h | build/keymap-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc -MMD -MP -c $< -o $@
 
 $(KEYMAP_LIB): $(KEYMAP_OBJS)
@@ -380,7 +376,10 @@ $(KEYMAP_LIB): $(KEYMAP_OBJS)
 build/test_keymap: tests/test_keymap.c $(KEYMAP_SAN_OBJS) include/tam_keymap.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(KEYMAP_SAN_OBJS) -o $@
 
-test-keymap: build/test_keymap
+build/test_kbd: tests/test_kbd.c tests/check.h $(KEYMAP_SAN_OBJS) include/tam_kbd.h include/tam_keymap.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(KEYMAP_SAN_OBJS) -o $@
+
+test-keymap: build/test_keymap build/test_kbd
 	$(LUA) tests/run-native.lua bins $^
 	$(LUA) tests/tam_test/run.lua tests/test_gen_compose.lua
 
@@ -426,23 +425,11 @@ test-font: build/test_font
 build/vte build/vte-asan:
 	mkdir -p $@
 
-build/gen-vte-layouts: tools/gen-vte-layouts.c include/tam_vte_evdev.h include/tam_vte_keys.h | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< -o $@
-
-$(VTE_GEN): build/gen-vte-layouts $(VTE_LAYOUTS)
-	./build/gen-vte-layouts -o $@ $(VTE_LAYOUTS)
-
-build/vte/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h build/.flags | build/vte
+build/vte/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h include/tam_kbd.h build/.flags | build/vte
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc/vte -MMD -MP -c $< -o $@
 
-build/vte/vte_layouts_gen.o: $(VTE_GEN) $(VTE_HEADERS) build/.flags | build/vte
-	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
-
-build/vte-asan/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h build/.san-flags | build/vte-asan
+build/vte-asan/%.o: src/vte/%.c $(VTE_HEADERS) include/tam_keymap.h include/tam_kbd.h build/.san-flags | build/vte-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc/vte -MMD -MP -c $< -o $@
-
-build/vte-asan/vte_layouts_gen.o: $(VTE_GEN) $(VTE_HEADERS) build/.san-flags | build/vte-asan
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
 $(VTE_LIB): $(VTE_OBJS) $(FONT_OBJS)
 	rm -f $@
@@ -948,7 +935,7 @@ install-kms: install-core $(KMS_LIB)
 
 install-keymap: install-core $(KEYMAP_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
-	install -m 644 include/tam_keymap.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 include/tam_keymap.h include/tam_kbd.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(KEYMAP_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-keymap' \
@@ -1041,7 +1028,7 @@ uninstall-vte:
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 
 uninstall-keymap:
-	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/include/tam_kbd.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
 
 uninstall-actions:

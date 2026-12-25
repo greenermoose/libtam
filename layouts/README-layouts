@@ -1,8 +1,7 @@
 LAYOUTS
 
 Compact keyboard layout definitions, compiled at build time into C
-tables by tools/gen-keymap.c (libtam-keymap) and tools/gen-vte-layouts.c
-(libtam-vte).
+tables in libtam-keymap by tools/gen-keymap.c.
 
 FORMAT (.layout)
 

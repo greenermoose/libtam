@@ -93,7 +93,7 @@ uint32_t tam_vte_key_char(uint32_t code, unsigned mods,
 		default: break;
 		}
 	}
-	return tam_vte_layout_lookup(m != NULL ? m->layout : NULL, code, mods,
+	return tam_kbd_layout_lookup(m != NULL ? m->layout : NULL, code, mods,
 		m != NULL && m->caps_lock);
 }
 
@@ -205,11 +205,11 @@ size_t tam_vte_key_trace_format(char *buf, size_t cap, uint32_t code,
 	/* Held modifiers. */
 	sb_puts(&s, " mods=");
 	static const struct { unsigned bit; const char *name; } mod_list[] = {
-		{ TAM_VTE_MOD_SHIFT, "Shift" },
-		{ TAM_VTE_MOD_ALT,   "Alt" },
-		{ TAM_VTE_MOD_CTRL,  "Ctrl" },
-		{ TAM_VTE_MOD_META,  "Meta" },
-		{ TAM_VTE_MOD_ALTGR, "AltGr" },
+		{ TAM_KBD_SHIFT, "Shift" },
+		{ TAM_KBD_ALT,   "Alt" },
+		{ TAM_KBD_CTRL,  "Ctrl" },
+		{ TAM_KBD_META,  "Meta" },
+		{ TAM_KBD_ALTGR, "AltGr" },
 	};
 	bool any = false;
 	for (size_t i = 0; i < sizeof(mod_list) / sizeof(mod_list[0]); i++) {
@@ -239,7 +239,7 @@ size_t tam_vte_key_trace_format(char *buf, size_t cap, uint32_t code,
 	/* Layout character or dead key. */
 	sb_puts(&s, " char=");
 	uint32_t ch = tam_vte_key_char(code, mods, m);
-	const char *dname = tam_vte_dead_key_name(ch);
+	const char *dname = tam_kbd_dead_name(ch);
 	if (ch == 0) {
 		sb_putc(&s, '-');
 	} else if (dname != NULL) {

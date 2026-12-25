@@ -243,10 +243,10 @@ tam_keysym_t tam_keymap_state_key_sym(const struct tam_keymap_state *st,
 	/* Character layout key */
 	uint32_t g = st->group < km->group_count ? st->group : 0u;
 	uint32_t li = km->group_layout_idx[g];
-	if (li >= tam_km_layout_count || evdev_code >= TAM_KM_LAYOUT_KEYS)
+	if (li >= tam_km_layout_count || evdev_code >= TAM_KBD_KEYS)
 		return TAM_KEYSYM_NO_SYMBOL;
 
-	const struct tam_km_layout *l = &tam_km_layouts[li];
+	const struct tam_kbd_layout *l = &tam_km_layouts[li];
 	uint32_t base = (altgr && l->has_altgr) ? 2u : 0u;
 	tam_keysym_t lo = tam_km_entry_to_sym(l->map[evdev_code][base]);
 	tam_keysym_t hi = tam_km_entry_to_sym(l->map[evdev_code][base + 1u]);

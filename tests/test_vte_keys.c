@@ -17,6 +17,12 @@
 #endif
 #endif
 
+/* The character a US layout gives a key. */
+static uint32_t us_char(uint32_t code, bool shift, bool caps)
+{
+	return tam_kbd_layout_lookup(NULL, code, shift ? TAM_KBD_SHIFT : 0u, caps);
+}
+
 static const struct tam_vte_key_modes plain = { false, false, false, false, 0, NULL };
 
 static int sends_ev(uint32_t code, unsigned mods, enum tam_vte_key_event ev,
@@ -191,14 +197,14 @@ int main(void)
 	CHECK(tam_vte_kbd_mods(&k) == 0 && !k.have_mods);
 
 	/* The layout. */
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_A, false, false) == 'a');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_A, true, false) == 'A');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_A, false, true) == 'A');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_A, true, true) == 'a');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_1, false, true) == '1');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_1, true, false) == '!');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_SLASH, true, false) == '?');
-	CHECK(tam_vte_keymap_us(TAM_VTE_KEY_F1, false, false) == 0);
+	CHECK(us_char(TAM_VTE_KEY_A, false, false) == 'a');
+	CHECK(us_char(TAM_VTE_KEY_A, true, false) == 'A');
+	CHECK(us_char(TAM_VTE_KEY_A, false, true) == 'A');
+	CHECK(us_char(TAM_VTE_KEY_A, true, true) == 'a');
+	CHECK(us_char(TAM_VTE_KEY_1, false, true) == '1');
+	CHECK(us_char(TAM_VTE_KEY_1, true, false) == '!');
+	CHECK(us_char(TAM_VTE_KEY_SLASH, true, false) == '?');
+	CHECK(us_char(TAM_VTE_KEY_F1, false, false) == 0);
 
 	/* The bytes. */
 	struct tam_vte_key_modes app = { true, false, false, false, 0, NULL };

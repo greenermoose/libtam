@@ -226,7 +226,8 @@ console building blocks without pulling extra dependencies into the core:
 - libtam-kms.a: compositor-mode atomic KMS snapshot, routing solver, request
   builder, apply, flip events, and uevents using kernel <drm/...> headers.
 - libtam-keymap.a: libc-only compiled layouts, XKB state machine, XKB_V1
-  export, and Compose/dead-key matching (tam_compose_*).
+  export, keyboard state (tam_kbd_*), and Compose/dead-key matching
+  (tam_compose_*).
 - libtam-font.a: TrueType parsing, pair kerning and antialiased filling
   (tam_ttf_*, tam_raster*). Needs libc and libm. make install includes it.
 - libtam-vte.a: the terminal itself: escape-sequence parser, grid and

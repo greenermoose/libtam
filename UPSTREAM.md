@@ -66,8 +66,9 @@ An idea taken without its code goes in `ideas/`, not here.
 - **Source:** `src/{vt,osc,term,select,search,url,render,pty}.c`,
   `src/font/`, `src/keys/`, their headers, `tools/gen-layouts.c`,
   `layouts/README-layouts` and four unit tests, at tam-last 0.3.24
-- **Here:** `src/vte/`, `include/tam_vte_*.h`, `tools/gen-vte-layouts.c`,
-  `tests/test_vte_*.c`; its TrueType code moved on to `src/font/` (below)
+- **Here:** `src/vte/`, `include/tam_vte_*.h`, `tests/test_vte_*.c`. Its
+  TrueType code moved on to `src/font/` and its key map to `src/tam_kbd.c`
+  (below)
 - **Changes:** Moved, not copied: tam-last links `libtam-vte.a`. Names
   changed from `tl_` to `tam_vte_`. The caller now gives the program name
   and version. The layout files were already identical here.
@@ -83,6 +84,18 @@ An idea taken without its code goes in `ideas/`, not here.
 - **Changes:** This is tam-last's code with tam-atom's kerning and polygon
   filling. It replaces the copy in `src/vte/`. Names changed from `atom_`
   and `tam_vte_` to `tam_`. Filling checks the mask size before clearing it.
+- **Taken:** 2026-12-25
+
+## tam-atom keyboard state
+
+- **Project:** tam-atom (https://github.com/greenermoose/tam-atom)
+- **License:** GNU General Public License, version 3 or later
+- **Source:** `src/keys/keymap.c`, `src/keys/compose.c` and
+  `include/atom/keys.h`, at tam-atom 0.6.17 (`f85d6df`)
+- **Here:** `src/tam_kbd.c`, `src/tam_kbd_compose.c`, `include/tam_kbd.h`
+- **Changes:** This is tam-last's code with tam-atom's session keymap. It
+  replaces the copy in `src/vte/`. It reads libtam-keymap's own layout tables,
+  so the second set and its generator are gone.
 - **Taken:** 2026-12-25
 
 ## How to record a piece

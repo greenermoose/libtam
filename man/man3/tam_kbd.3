@@ -1,0 +1,78 @@
+.TH TAM_KBD 3 "libtam 0.42.0" "libtam" "LIBTAM"
+.SH NAME
+tam_kbd \- keys held and the symbols they type
+.SH SYNOPSIS
+.nf
+.B #include <tam_kbd.h>
+
+void tam_kbd_init(struct tam_kbd *k);
+void tam_kbd_set_layout(struct tam_kbd *k,
+    const struct tam_kbd_layout *layout);
+void tam_kbd_keymap(struct tam_kbd *k, const struct tam_keymap *km);
+void tam_kbd_group(struct tam_kbd *k, uint32_t group);
+
+void tam_kbd_key(struct tam_kbd *k, uint32_t code, bool pressed);
+void tam_kbd_enter(struct tam_kbd *k, const uint32_t *codes, size_t n);
+void tam_kbd_leave(struct tam_kbd *k);
+void tam_kbd_modifiers(struct tam_kbd *k, uint32_t depressed,
+    uint32_t locked);
+void tam_kbd_locks(struct tam_kbd *k, uint32_t locked);
+
+unsigned tam_kbd_mods(const struct tam_kbd *k);
+uint32_t tam_kbd_char(const struct tam_kbd *k, uint32_t code);
+bool tam_kbd_is_modifier(uint32_t code);
+const char *tam_kbd_dead_name(uint32_t sym);
+
+const struct tam_kbd_layout *tam_kbd_layout_default(void);
+const struct tam_kbd_layout *tam_kbd_layout_find(const char *name);
+size_t tam_kbd_layout_count(void);
+const struct tam_kbd_layout *tam_kbd_layout_at(size_t index);
+uint32_t tam_kbd_layout_lookup(const struct tam_kbd_layout *layout,
+    uint32_t code, unsigned mods, bool caps);
+
+enum tam_compose_status tam_kbd_compose_feed(struct tam_compose *c,
+    uint32_t sym, uint32_t *out_cp);
+.fi
+.PP
+Link with
+.BR "\-ltam\-keymap" .
+.SH DESCRIPTION
+.B struct tam_kbd
+is one keyboard as a client sees it. Pass it the events of
+.BR wl_keyboard :
+.BR tam_kbd_keymap ()
+and
+.BR tam_kbd_group ()
+for the layout,
+.BR tam_kbd_enter ()
+and
+.BR tam_kbd_leave ()
+for focus,
+.BR tam_kbd_key ()
+for keys, and
+.BR tam_kbd_modifiers ()
+for modifiers and locks. A console program without a compositor sends keys
+and
+.BR tam_kbd_locks ()
+only; modifiers then follow the keys held.
+.PP
+Keys are evdev codes.
+.BR tam_kbd_char ()
+gives what a key types now: a Unicode code point, 0 for nothing, or
+.B TAM_KBD_DEAD_BIT
+with an id for a dead key.
+.B TAM_KBD_COMPOSE
+is the Compose key.
+.BR tam_kbd_compose_feed ()
+passes such a symbol to
+.BR tam_compose_feed ().
+.PP
+.I serial
+changes with the layout or group, so a caller can drop a pending accent.
+.PP
+Layouts are constant tables. US is the first and the default.
+.SH STABILITY
+Not frozen at 1.0.
+.SH SEE ALSO
+.BR tam_compose (3),
+.BR tam_keymap (3)

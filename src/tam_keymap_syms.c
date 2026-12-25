@@ -308,15 +308,15 @@ tam_keysym_t tam_km_entry_to_sym(uint32_t entry)
 {
 	if (entry == 0u)
 		return TAM_KEYSYM_NO_SYMBOL;
-	if ((entry & TAM_KM_DEAD_BIT) != 0u) {
-		switch (entry & ~TAM_KM_DEAD_BIT) {
-		case TAM_KM_DEAD_ACUTE:      return TAM_KEYSYM_dead_acute;
-		case TAM_KM_DEAD_GRAVE:      return TAM_KEYSYM_dead_grave;
-		case TAM_KM_DEAD_CIRCUMFLEX: return TAM_KEYSYM_dead_circumflex;
-		case TAM_KM_DEAD_TILDE:      return TAM_KEYSYM_dead_tilde;
-		case TAM_KM_DEAD_DIAERESIS:  return TAM_KEYSYM_dead_diaeresis;
-		case TAM_KM_DEAD_CEDILLA:    return TAM_KEYSYM_dead_cedilla;
-		case TAM_KM_DEAD_RING:       return TAM_KEYSYM_dead_abovering;
+	if ((entry & TAM_KBD_DEAD_BIT) != 0u) {
+		switch (entry & ~TAM_KBD_DEAD_BIT) {
+		case TAM_KBD_DEAD_ACUTE:      return TAM_KEYSYM_dead_acute;
+		case TAM_KBD_DEAD_GRAVE:      return TAM_KEYSYM_dead_grave;
+		case TAM_KBD_DEAD_CIRCUMFLEX: return TAM_KEYSYM_dead_circumflex;
+		case TAM_KBD_DEAD_TILDE:      return TAM_KEYSYM_dead_tilde;
+		case TAM_KBD_DEAD_DIAERESIS:  return TAM_KEYSYM_dead_diaeresis;
+		case TAM_KBD_DEAD_CEDILLA:    return TAM_KEYSYM_dead_cedilla;
+		case TAM_KBD_DEAD_RING:       return TAM_KEYSYM_dead_abovering;
 		default:                     return TAM_KEYSYM_NO_SYMBOL;
 		}
 	}

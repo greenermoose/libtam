@@ -211,7 +211,7 @@ The Wayland wire, TrueType, filling and keymaps have one copy, here, for
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.41.0** | `libtam-font.a`: TrueType, kerning and filling from `tam-atom` and `libtam-vte.a` (LG01) | Done (2026-12-25) |
-| next | One key map for `libtam-vte.a` and `tam-atom` (LG03) | Planned |
+| **0.42.0** | `tam_kbd`: one key map for `libtam-vte.a` and `tam-atom` (LG03) | Done (2026-12-25) |
 | next | Wire tables for the protocols `tam-atom` speaks, and client tests (LG04) | Planned |
 
 ## How a milestone is done

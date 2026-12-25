@@ -1,6 +1,5 @@
-/* From evdev key codes to the bytes a program reads: our own keyboard
- * state, compiled-in layouts (with AltGr, dead keys, and compose), and
- * legacy xterm + kitty keyboard protocol encoding.
+/* From evdev key codes to the bytes a program reads: legacy xterm and
+ * kitty keyboard protocol encoding, over the keyboard in tam_kbd.h.
  * arch/key-path.md describes the whole path. */
 #ifndef TAM_VTE_KEYS_H
 #define TAM_VTE_KEYS_H
@@ -9,43 +8,63 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <tam_keymap.h>
+#include "tam_kbd.h"
 
 #include "tam_vte_evdev.h"
 
-enum {
-	TAM_VTE_MOD_SHIFT = 1,
-	TAM_VTE_MOD_ALT = 2,
-	TAM_VTE_MOD_CTRL = 4,
-	TAM_VTE_MOD_META = 8,
-	TAM_VTE_MOD_ALTGR = 16
-};
-
-/* XKB's fixed real-modifier bits, as wl_keyboard.modifiers reports them. */
-#define TAM_VTE_XKB_SHIFT (1u << 0)
-#define TAM_VTE_XKB_LOCK  (1u << 1)
-#define TAM_VTE_XKB_CTRL  (1u << 2)
-#define TAM_VTE_XKB_MOD1  (1u << 3)
-#define TAM_VTE_XKB_MOD2  (1u << 4)
-#define TAM_VTE_XKB_MOD4  (1u << 6)
-#define TAM_VTE_XKB_MOD5  (1u << 7)
+/* The keyboard itself is in tam_kbd.h. These are the names it had here, for
+ * the terminals; new code uses the tam_kbd names. */
+#define TAM_VTE_MOD_SHIFT TAM_KBD_SHIFT
+#define TAM_VTE_MOD_ALT TAM_KBD_ALT
+#define TAM_VTE_MOD_CTRL TAM_KBD_CTRL
+#define TAM_VTE_MOD_META TAM_KBD_META
+#define TAM_VTE_MOD_ALTGR TAM_KBD_ALTGR
+#define TAM_VTE_XKB_SHIFT TAM_KEYMAP_MOD_SHIFT
+#define TAM_VTE_XKB_LOCK TAM_KEYMAP_MOD_LOCK
+#define TAM_VTE_XKB_CTRL TAM_KEYMAP_MOD_CTRL
+#define TAM_VTE_XKB_MOD1 TAM_KEYMAP_MOD_MOD1
+#define TAM_VTE_XKB_MOD2 TAM_KEYMAP_MOD_MOD2
+#define TAM_VTE_XKB_MOD4 TAM_KEYMAP_MOD_MOD4
+#define TAM_VTE_XKB_MOD5 TAM_KEYMAP_MOD_MOD5
+#define TAM_VTE_KEY_DEAD_BIT TAM_KBD_DEAD_BIT
+#define TAM_VTE_COMPOSE_START TAM_KBD_COMPOSE
+#define TAM_VTE_DEAD_ACUTE TAM_KBD_DEAD_ACUTE
+#define TAM_VTE_DEAD_GRAVE TAM_KBD_DEAD_GRAVE
+#define TAM_VTE_DEAD_CIRCUMFLEX TAM_KBD_DEAD_CIRCUMFLEX
+#define TAM_VTE_DEAD_TILDE TAM_KBD_DEAD_TILDE
+#define TAM_VTE_DEAD_DIAERESIS TAM_KBD_DEAD_DIAERESIS
+#define TAM_VTE_DEAD_CEDILLA TAM_KBD_DEAD_CEDILLA
+#define TAM_VTE_DEAD_RING TAM_KBD_DEAD_RING
+#define TAM_VTE_DEAD_COUNT TAM_KBD_DEAD_COUNT
+#define tam_vte_layout tam_kbd_layout
+#define tam_vte_layout_default tam_kbd_layout_default
+#define tam_vte_layout_find tam_kbd_layout_find
+#define tam_vte_layout_count tam_kbd_layout_count
+#define tam_vte_layout_at tam_kbd_layout_at
+#define tam_vte_layout_lookup tam_kbd_layout_lookup
+#define tam_vte_kbd tam_kbd
+#define tam_vte_kbd_init tam_kbd_init
+#define tam_vte_kbd_set_layout tam_kbd_set_layout
+#define tam_vte_kbd_key tam_kbd_key
+#define tam_vte_kbd_enter tam_kbd_enter
+#define tam_vte_kbd_leave tam_kbd_leave
+#define tam_vte_kbd_modifiers tam_kbd_modifiers
+#define tam_vte_kbd_locks tam_kbd_locks
+#define tam_vte_kbd_mods tam_kbd_mods
+#define tam_vte_key_is_modifier tam_kbd_is_modifier
+#define tam_vte_dead_key_name tam_kbd_dead_name
+#define tam_vte_compose tam_compose
+#define tam_vte_compose_init tam_compose_init
+#define tam_vte_compose_reset tam_compose_reset
+#define tam_vte_compose_active tam_compose_active
+#define tam_vte_compose_feed tam_kbd_compose_feed
+#define tam_vte_compose_status tam_compose_status
+#define TAM_VTE_COMPOSE_IDLE TAM_COMPOSE_IDLE
+#define TAM_VTE_COMPOSE_PENDING TAM_COMPOSE_PENDING
+#define TAM_VTE_COMPOSE_DONE TAM_COMPOSE_COMPLETED
+#define TAM_VTE_COMPOSE_CANCELLED TAM_COMPOSE_CANCELLED
 
 #define TAM_VTE_KEY_SEQ_MAX 64
-
-/* High bit marks a non-character symbol (dead key or Compose trigger). */
-#define TAM_VTE_KEY_DEAD_BIT  0x80000000u
-#define TAM_VTE_COMPOSE_START (TAM_VTE_KEY_DEAD_BIT | 0u)
-
-enum tam_vte_dead_key {
-	TAM_VTE_DEAD_ACUTE = 1,
-	TAM_VTE_DEAD_GRAVE,
-	TAM_VTE_DEAD_CIRCUMFLEX,
-	TAM_VTE_DEAD_TILDE,
-	TAM_VTE_DEAD_DIAERESIS,
-	TAM_VTE_DEAD_CEDILLA,
-	TAM_VTE_DEAD_RING,
-	TAM_VTE_DEAD_COUNT
-};
 
 enum {
 	TAM_VTE_KITTY_DISAMBIGUATE = 1u << 0,
@@ -61,77 +80,6 @@ enum tam_vte_key_event {
 	TAM_VTE_KEY_REPEAT  = 2,
 	TAM_VTE_KEY_RELEASE = 3
 };
-
-struct tam_vte_layout {
-	const char *name;
-	bool has_altgr;
-	/* Levels: [0]=base, [1]=Shift, [2]=AltGr, [3]=AltGr+Shift. */
-	uint32_t map[TAM_VTE_KEY_COUNT][4];
-};
-
-enum tam_vte_compose_status {
-	TAM_VTE_COMPOSE_IDLE = 0,
-	TAM_VTE_COMPOSE_PENDING,
-	TAM_VTE_COMPOSE_DONE,
-	TAM_VTE_COMPOSE_CANCELLED
-};
-
-struct tam_vte_compose {
-	struct tam_compose state;
-};
-
-/* Generated layout tables (build/layouts_gen.c). */
-extern const struct tam_vte_layout tam_vte_layouts[];
-extern const size_t tam_vte_layout_count_val;
-
-struct tam_vte_kbd {
-	uint8_t down[TAM_VTE_KEY_COUNT / 8];
-	uint32_t depressed;
-	bool have_mods;
-	bool caps, num;
-	const struct tam_vte_layout *layout;
-};
-
-void tam_vte_kbd_init(struct tam_vte_kbd *k);
-void tam_vte_kbd_set_layout(struct tam_vte_kbd *k, const struct tam_vte_layout *layout);
-void tam_vte_kbd_key(struct tam_vte_kbd *k, uint32_t code, bool pressed);
-/* Focus arrives with the keys already held. */
-void tam_vte_kbd_enter(struct tam_vte_kbd *k, const uint32_t *codes, size_t n);
-void tam_vte_kbd_leave(struct tam_vte_kbd *k);
-/* Modifier and lock states from wl_keyboard.modifiers. */
-void tam_vte_kbd_modifiers(struct tam_vte_kbd *k, uint32_t depressed, uint32_t locked);
-/* Lock states come from the compositor, since they change while another
- * window has the keyboard. */
-void tam_vte_kbd_locks(struct tam_vte_kbd *k, uint32_t locked);
-/* TAM_VTE_MOD_* from the keys held now. */
-unsigned tam_vte_kbd_mods(const struct tam_vte_kbd *k);
-bool tam_vte_key_is_modifier(uint32_t code);
-
-/* Compiled-in layout lookup. */
-const struct tam_vte_layout *tam_vte_layout_default(void);
-const struct tam_vte_layout *tam_vte_layout_find(const char *name);
-size_t tam_vte_layout_count(void);
-const struct tam_vte_layout *tam_vte_layout_at(size_t index);
-
-/* Look up the symbol (Unicode codepoint or TAM_VTE_KEY_DEAD_BIT | dead_id, or 0)
- * for an evdev key under mods (Shift, AltGr) and Caps Lock.
- * NULL layout uses the default US layout. */
-uint32_t tam_vte_layout_lookup(const struct tam_vte_layout *layout, uint32_t code,
-	unsigned mods, bool caps);
-
-/* Name of a dead-key symbol ("dead_acute", ...), or NULL if not a dead key. */
-const char *tam_vte_dead_key_name(uint32_t sym);
-
-/* The US layout: the character a key types, or 0 for keys that type
- * none. Caps Lock shifts letters only. */
-uint32_t tam_vte_keymap_us(uint32_t code, bool shift, bool caps);
-
-/* Dead-key and Compose sequence state machine. */
-void tam_vte_compose_init(struct tam_vte_compose *c);
-void tam_vte_compose_reset(struct tam_vte_compose *c);
-bool tam_vte_compose_active(const struct tam_vte_compose *c);
-enum tam_vte_compose_status tam_vte_compose_feed(struct tam_vte_compose *c, uint32_t sym,
-	uint32_t *out_cp);
 
 struct tam_vte_key_modes {
 	bool app_cursor; /* DECCKM */

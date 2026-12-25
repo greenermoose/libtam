@@ -368,7 +368,7 @@ tam_keysym_t tam_keymap_key_sym_by_level(const struct tam_keymap *km,
 	if (evdev_code == TAM_EV_CAPSLOCK && (km->options & TAM_KEYMAP_OPT_CAPS_NONE))
 		return TAM_KEYSYM_NO_SYMBOL;
 
-	if (evdev_code >= TAM_KM_LAYOUT_KEYS)
+	if (evdev_code >= TAM_KBD_KEYS)
 		return TAM_KEYSYM_NO_SYMBOL;
 
 	uint32_t g = group < km->group_count ? group : 0u;

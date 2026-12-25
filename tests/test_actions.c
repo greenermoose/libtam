@@ -612,6 +612,74 @@ static void test_hostile_and_bounds(void)
 	tam_action_diag_list_free(&diags);
 }
 
+static int load_text(const char *src, tam_actions_t **set)
+{
+	struct tam_action_source s = { .layer = TAM_ACTION_LAYER_USER,
+		.path = "user.actions", .data = src, .len = strlen(src) };
+	return tam_actions_load_sources(&s, 1, set, NULL);
+}
+
+static void test_compose_adapter(void)
+{
+	static const char family[] =
+		"\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d"
+		"\xf0\x9f\x91\xa7";
+	char src[512];
+	snprintf(src, sizeof(src),
+		"version 1\n"
+		"action fam\n context compose\n compose : f :\n text %s\nend\n"
+		"action off\n context compose\n compose # #\n text no\n disabled\nend\n",
+		family);
+	tam_actions_t *set = NULL;
+	struct tam_actions_compose rules = { 0 };
+	CHECK(load_text(src, &set) == 0, "compose set loads");
+	CHECK(set != NULL && tam_actions_compose_load(set, &rules, NULL) == 0,
+		"compose rules load");
+	CHECK(rules.rules.count == 1, "disabled rule left out");
+	struct tam_compose_text c;
+	const char *text = NULL;
+	size_t len = 0;
+	tam_compose_text_init(&c, &rules.rules);
+	(void)tam_compose_text_feed(&c, TAM_KEYSYM_Multi_key, &text, &len);
+	(void)tam_compose_text_feed(&c, ':', &text, &len);
+	(void)tam_compose_text_feed(&c, 'f', &text, &len);
+	CHECK(tam_compose_text_feed(&c, ':', &text, &len) == TAM_COMPOSE_COMPLETED &&
+		len == strlen(family) && memcmp(text, family, len) == 0,
+		"family emoji whole");
+	tam_actions_compose_free(&rules);
+	tam_actions_free(set);
+
+	/* A built-in clash is refused with the file and line. */
+	set = NULL;
+	CHECK(load_text("version 1\naction e\n context compose\n compose ' e\n"
+		" text x\nend\n", &set) == 0, "clash set loads");
+	struct tam_action_diag_list diags = { 0 };
+	CHECK(set != NULL &&
+		tam_actions_compose_load(set, &rules, &diags) == -1, "clash refused");
+	CHECK(diags.count == 1 && diags.items[0].line == 4 &&
+		diags.items[0].code == TAM_ACTION_ERR_TRIGGER_CONFLICT,
+		"clash diagnostic");
+	CHECK(rules.user == NULL, "output unchanged");
+	tam_action_diag_list_free(&diags);
+	tam_actions_free(set);
+
+	/* A higher layer replacing a prefix leaves only its own rule. */
+	static const char low[] = "version 1\naction a\n context compose\n"
+		" compose # #\n text low\nend\n";
+	static const char high[] = "version 1\naction b\n context compose\n"
+		" compose # # # replace\n text high\nend\n";
+	struct tam_action_source s[] = {
+		{ TAM_ACTION_LAYER_SYSTEM, "sys.actions", low, sizeof(low) - 1u },
+		{ TAM_ACTION_LAYER_USER, "user.actions", high, sizeof(high) - 1u },
+	};
+	set = NULL;
+	CHECK(tam_actions_load_sources(s, 2, &set, NULL) == 0, "replace loads");
+	CHECK(set != NULL && tam_actions_compose_load(set, &rules, NULL) == 0 &&
+		rules.rules.count == 1, "replaced rule dropped");
+	tam_actions_compose_free(&rules);
+	tam_actions_free(set);
+}
+
 int main(void)
 {
 	test_kb07_fixtures();
@@ -619,6 +687,7 @@ int main(void)
 	test_lookups();
 	test_writer();
 	test_hostile_and_bounds();
+	test_compose_adapter();
 
 	printf("test_actions: %d passed, %d failed\n", g_pass, g_fail);
 	return g_fail == 0 ? 0 : 1;

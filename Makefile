@@ -142,7 +142,8 @@ KEYMAP_OBJS = $(patsubst src/%.c,build/keymap/%.o,$(KEYMAP_SRCS)) build/keymap/k
 KEYMAP_SAN_OBJS = $(patsubst src/%.c,build/keymap-asan/%.o,$(KEYMAP_SRCS)) build/keymap-asan/keymap_tables_gen.o
 KEYMAP_LIB = build/libtam-keymap.a
 ACTIONS_SRCS = src/tam_actions_key.c src/tam_actions_parse.c \
-               src/tam_actions_check.c src/tam_actions_write.c
+               src/tam_actions_check.c src/tam_actions_write.c \
+               src/tam_actions_compose.c
 ACTIONS_OBJS = $(patsubst src/%.c,build/actions/%.o,$(ACTIONS_SRCS))
 ACTIONS_SAN_OBJS = $(patsubst src/%.c,build/actions-asan/%.o,$(ACTIONS_SRCS))
 ACTIONS_LIB = build/libtam-actions.a

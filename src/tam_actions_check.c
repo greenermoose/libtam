@@ -765,6 +765,12 @@ int tam_actions_load_sources(const struct tam_action_source *sources,
 						}
 					} else if (trigs_prefix_conflict(t1, t0)) {
 						bool allowed = (t1->replace && t0->file_idx < t1->file_idx);
+						/* A matcher cannot hold both, so the
+						 * replaced Compose rule goes. */
+						if (allowed &&
+						    t1->kind == TAM_ACTION_TRIGGER_COMPOSE &&
+						    strcmp(e1->context, e0->context) == 0)
+							t0->removed = true;
 						if (!allowed) {
 							tam_act_diag_add(dlist, TAM_ACTION_DIAG_ERROR,
 								TAM_ACTION_ERR_AMBIGUOUS_PREFIX,

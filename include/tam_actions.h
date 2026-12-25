@@ -284,6 +284,22 @@ size_t tam_actions_search(const tam_actions_t *set, const char *context,
 	const char *query, const struct tam_action_entry **results_out,
 	size_t results_cap);
 
+/* --- Compose rules (libtam-keymap) --- */
+
+/* The set's Compose actions as a rule set for tam_compose_text_feed(). */
+struct tam_actions_compose {
+	struct tam_compose_rules rules;
+	struct tam_compose_user_rule *user; /* owned */
+};
+
+/* Take every enabled `text` entry in context `compose` with `compose`
+ * triggers. `out` borrows from `set`, which must outlive it. On a refused
+ * rule returns -1 with errno set, leaves `out` unchanged and adds one
+ * diagnostic naming the file and line. */
+int tam_actions_compose_load(const tam_actions_t *set,
+	struct tam_actions_compose *out, struct tam_action_diag_list *diags);
+void tam_actions_compose_free(struct tam_actions_compose *c);
+
 /* --- Preservation-first writer --- */
 
 /* Replace `action <id> ... end` in `src` or append a new block, preserving all

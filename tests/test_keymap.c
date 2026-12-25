@@ -498,6 +498,168 @@ static void test_compose_latin(void)
 	}
 }
 
+/* Decode the one scalar of a built-in result. */
+static uint32_t one_scalar(const char *s, size_t len)
+{
+	const unsigned char *p = (const unsigned char *)s;
+	size_t n = p[0] < 0x80 ? 1 : p[0] < 0xe0 ? 2 : p[0] < 0xf0 ? 3 : 4;
+	if (n != len)
+		return 0;
+	uint32_t cp = n == 1 ? p[0] : p[0] & (0x7fu >> n);
+	for (size_t i = 1; i < n; i++)
+		cp = (cp << 6) | (p[i] & 0x3fu);
+	return cp;
+}
+
+static void check_text_agrees(struct tam_compose_text *c, tam_keysym_t sym,
+	enum tam_compose_status want, uint32_t cp)
+{
+	const char *text = "stale";
+	size_t len = 99;
+	enum tam_compose_status st = tam_compose_text_feed(c, sym, &text, &len);
+	CHECK(st == want);
+	CHECK(tam_compose_text_active(c) == (st == TAM_COMPOSE_PENDING));
+	if (st == TAM_COMPOSE_COMPLETED)
+		CHECK(text != NULL && one_scalar(text, len) == cp);
+	else
+		CHECK(text == NULL && len == 0);
+}
+
+/* Feed `keys` as ASCII keysyms after `first`; return the last status. */
+static enum tam_compose_status type_text(struct tam_compose_text *c,
+	tam_keysym_t first, const char *keys, const char **text, size_t *len)
+{
+	enum tam_compose_status st = tam_compose_text_feed(c, first, text, len);
+	for (; *keys != '\0'; keys++) {
+		CHECK(st == TAM_COMPOSE_PENDING);
+		st = tam_compose_text_feed(c, (tam_keysym_t)*keys, text, len);
+	}
+	return st;
+}
+
+#define RULE(s, t, r) { .syms = (s), .count = sizeof(s) / sizeof((s)[0]), \
+	.text = (t), .len = sizeof(t) - 1u, .replace = (r) }
+
+static void test_compose_user_rules(void)
+{
+	static const tam_keysym_t hash[] = { '#', '#' };
+	static const tam_keysym_t longest[] = { ':', 'f', 'a', 'm', 'i', 'l', 'y', ':' };
+	static const tam_keysym_t dead[] = { TAM_KEYSYM_dead_acute, '#' };
+	static const tam_keysym_t explicit_key[] = { TAM_KEYSYM_Multi_key, '#', '!' };
+	static const char family[] =
+		"\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d"
+		"\xf0\x9f\x91\xa7\xe2\x80\x8d\xf0\x9f\x91\xa6";
+	const struct tam_compose_user_rule user[] = {
+		RULE(hash, "section", false), RULE(longest, family, false),
+		RULE(dead, "sharp", true), RULE(explicit_key, "bang", false),
+	};
+	struct tam_compose_rules rules;
+	struct tam_compose_rules_error err;
+	CHECK(tam_compose_rules_init(&rules, user, 4, &err) == 0);
+	CHECK(err.code == TAM_COMPOSE_RULES_OK);
+
+	struct tam_compose_text a, b;
+	const char *text = NULL;
+	size_t len = 0;
+	tam_compose_text_init(&a, &rules);
+	tam_compose_text_init(&b, &rules);
+
+	/* A family emoji comes out whole from the longest rule. */
+	CHECK(type_text(&a, TAM_KEYSYM_Multi_key, ":family:", &text, &len) ==
+		TAM_COMPOSE_COMPLETED);
+	CHECK(len == sizeof(family) - 1u && memcmp(text, family, len) == 0);
+
+	/* Two inputs typed in turn do not mix. */
+	CHECK(tam_compose_text_feed(&a, TAM_KEYSYM_Multi_key, &text, &len) ==
+		TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_text_feed(&b, TAM_KEYSYM_dead_acute, &text, &len) ==
+		TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_text_feed(&a, '#', &text, &len) == TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_text_feed(&b, 'e', &text, &len) == TAM_COMPOSE_COMPLETED);
+	CHECK(len == 2 && memcmp(text, "\xc3\xa9", 2) == 0);
+	CHECK(tam_compose_text_feed(&a, '#', &text, &len) == TAM_COMPOSE_COMPLETED);
+	CHECK(len == 7 && memcmp(text, "section", 7) == 0);
+
+	/* A rule starting with a dead key gets no Compose key. */
+	CHECK(type_text(&a, TAM_KEYSYM_dead_acute, "#", &text, &len) ==
+		TAM_COMPOSE_COMPLETED && len == 5);
+	CHECK(tam_compose_text_feed(&a, '#', NULL, NULL) == TAM_COMPOSE_IDLE);
+}
+
+static void check_refused(const struct tam_compose_user_rule *user, size_t n,
+	enum tam_compose_rules_code code)
+{
+	struct tam_compose_rules rules = { .count = 1234 };
+	struct tam_compose_rules_error err;
+	CHECK(tam_compose_rules_init(&rules, user, n, &err) == -1);
+	if (err.code != code)
+		fprintf(stderr, "want code %d, got %d\n", code, err.code);
+	CHECK(err.code == code);
+	CHECK(rules.count == 1234);
+}
+
+static void test_compose_rule_clashes(void)
+{
+	static const tam_keysym_t same[] = { '\'', 'e' };
+	static const tam_keysym_t shorter[] = { '-', '-' };
+	static const tam_keysym_t longer[] = { '\'', 'e', '\'' };
+	static const tam_keysym_t free_a[] = { '#', '#' };
+	static const tam_keysym_t free_b[] = { '#', '#', '#' };
+	static const tam_keysym_t lone[] = { TAM_KEYSYM_dead_acute };
+	static const tam_keysym_t silent[] = { '#', TAM_KEYSYM_Left };
+	static const tam_keysym_t restart[] = { '#', TAM_KEYSYM_Multi_key };
+	static const tam_keysym_t nine[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+
+	struct tam_compose_user_rule one[] = { RULE(same, "x", false) };
+	check_refused(one, 1, TAM_COMPOSE_RULES_BUILTIN_SAME);
+	one[0] = (struct tam_compose_user_rule)RULE(shorter, "x", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BUILTIN_PREFIX);
+	one[0] = (struct tam_compose_user_rule)RULE(longer, "x", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BUILTIN_PREFIX);
+	one[0] = (struct tam_compose_user_rule)RULE(lone, "x", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_LENGTH);
+	one[0] = (struct tam_compose_user_rule)RULE(nine, "x", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_LENGTH);
+	one[0] = (struct tam_compose_user_rule)RULE(silent, "x", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_SYMBOL);
+	one[0] = (struct tam_compose_user_rule)RULE(restart, "x", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_SYMBOL);
+	one[0] = (struct tam_compose_user_rule)RULE(free_a, "", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_TEXT);
+	one[0] = (struct tam_compose_user_rule)RULE(free_a, "a\0b", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_TEXT);
+	one[0] = (struct tam_compose_user_rule)RULE(free_a, "\xed\xa0\x80", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_TEXT);
+	one[0] = (struct tam_compose_user_rule)RULE(free_a, "\xe2\x80", false);
+	check_refused(one, 1, TAM_COMPOSE_RULES_BAD_TEXT);
+
+	struct tam_compose_user_rule two[] = {
+		RULE(free_a, "x", true), RULE(free_a, "y", true) };
+	check_refused(two, 2, TAM_COMPOSE_RULES_USER_SAME);
+	two[1] = (struct tam_compose_user_rule)RULE(free_b, "y", true);
+	check_refused(two, 2, TAM_COMPOSE_RULES_USER_PREFIX);
+	check_refused(two, TAM_COMPOSE_USER_RULES_MAX + 1u,
+		TAM_COMPOSE_RULES_TOO_MANY);
+	check_refused(NULL, 1, TAM_COMPOSE_RULES_INVALID);
+
+	/* With replace, every built-in the rule collides with is hidden. */
+	struct tam_compose_user_rule r[] = { RULE(shorter, "dashes", true) };
+	struct tam_compose_rules rules;
+	struct tam_compose_text c;
+	const char *text = NULL;
+	size_t len = 0;
+	CHECK(tam_compose_rules_init(&rules, r, 1, NULL) == 0);
+	tam_compose_text_init(&c, &rules);
+	CHECK(type_text(&c, TAM_KEYSYM_Multi_key, "--", &text, &len) ==
+		TAM_COMPOSE_COMPLETED && len == 6);
+	r[0] = (struct tam_compose_user_rule)RULE(longer, "long", true);
+	CHECK(tam_compose_rules_init(&rules, r, 1, NULL) == 0);
+	CHECK(type_text(&c, TAM_KEYSYM_Multi_key, "'e", &text, &len) ==
+		TAM_COMPOSE_PENDING);
+	CHECK(tam_compose_text_feed(&c, '\'', &text, &len) ==
+		TAM_COMPOSE_COMPLETED && len == 4);
+}
+
 /* Replay tests/data/compose-sequences.txt: every rule and every prefix, with
  * cancellation, repeated Compose, missing symbols and reset. */
 static void test_compose_sequences(void)
@@ -524,6 +686,11 @@ static void test_compose_sequences(void)
 		lines++;
 
 		struct tam_compose c;
+		struct tam_compose_text bare, empty;
+		struct tam_compose_rules none;
+		tam_compose_text_init(&bare, NULL);
+		CHECK(tam_compose_rules_init(&none, NULL, 0, NULL) == 0);
+		tam_compose_text_init(&empty, &none);
 		char got[512];
 		size_t len = 0;
 		got[0] = '\0';
@@ -533,6 +700,8 @@ static void test_compose_sequences(void)
 			const char *sep = len > 0 ? " " : "";
 			if (strcmp(t, "reset") == 0) {
 				tam_compose_reset(&c);
+				tam_compose_text_reset(&bare);
+				tam_compose_text_reset(&empty);
 				CHECK(!tam_compose_active(&c));
 				len += (size_t)snprintf(got + len, sizeof(got) - len,
 					"%sreset", sep);
@@ -541,6 +710,8 @@ static void test_compose_sequences(void)
 			uint32_t cp = 0xffffffffu;
 			enum tam_compose_status st =
 				tam_compose_feed(&c, sequence_symbol(t), &cp);
+			check_text_agrees(&bare, sequence_symbol(t), st, cp);
+			check_text_agrees(&empty, sequence_symbol(t), st, cp);
 			CHECK(tam_compose_active(&c) == (st == TAM_COMPOSE_PENDING));
 			CHECK((cp != 0) == (st == TAM_COMPOSE_COMPLETED));
 			len += (size_t)snprintf(got + len, sizeof(got) - len,
@@ -602,6 +773,8 @@ int main(void)
 	test_compose_latin();
 	test_compose_sequences();
 	test_compose_contexts();
+	test_compose_user_rules();
+	test_compose_rule_clashes();
 	if (failed != 0) {
 		fprintf(stderr, "test_keymap: %d failures\n", failed);
 		return 1;

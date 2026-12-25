@@ -1,0 +1,29 @@
+W72 COMPOSE PRODUCES WHOLE STRINGS (0.38.0)
+
+Date: 2026-12-24
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice of libtam"
+  Fred: "Start the plan"
+
+DONE
+
+  - KB17. tam_compose_text_feed() returns UTF-8 from the built-in table
+    and a caller's checked rule set. tam_compose_feed() is unchanged.
+  - tam_actions_compose_load() turns compose actions into a rule set.
+  - A user trigger follows the Compose key unless it begins with Multi_key
+    or a supported dead key, as the tam-idol fixtures imply.
+  - Fixed: a cross-file replace of a compose prefix left both rules loaded.
+  - Checks: the recorded sequences replay alike through both calls, a
+    family emoji comes out whole, two inputs do not mix.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - KB21 is next (0.39.0). See WHATNOW for the sequence replace case.

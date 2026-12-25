@@ -1,4 +1,4 @@
-.TH TAM_COMPOSE 3 "libtam 0.37.0" "libtam" "LIBTAM"
+.TH TAM_COMPOSE 3 "libtam 0.38.0" "libtam" "LIBTAM"
 .SH NAME
 tam_compose \- match Compose and dead-key sequences
 .SH SYNOPSIS
@@ -65,6 +65,53 @@ Call
 .B tam_compose_reset
 when focus, the input engine or the session lock changes. Key releases,
 repeat, UTF-8 encoding and insertion belong to the caller.
+.SH WHOLE STRINGS AND USER RULES
+.nf
+int tam_compose_rules_init(struct tam_compose_rules *out,
+    const struct tam_compose_user_rule *user, size_t count,
+    struct tam_compose_rules_error *err);
+void tam_compose_text_init(struct tam_compose_text *c,
+    const struct tam_compose_rules *rules);
+void tam_compose_text_reset(struct tam_compose_text *c);
+bool tam_compose_text_active(const struct tam_compose_text *c);
+enum tam_compose_status tam_compose_text_feed(struct tam_compose_text *c,
+    tam_keysym_t sym, const char **out_text, size_t *out_len);
+.fi
+.PP
+.B tam_compose_text_feed
+follows
+.B tam_compose_feed
+but returns UTF-8 and its length, from the built-in rules and, if
+.I rules
+is not NULL, from user rules. A user result is the rule's own text and is
+never truncated; use
+.I *out_len
+rather than looking for a NUL. A built-in result lasts until the next feed
+of the same context.
+.PP
+A user rule has 1 to
+.B TAM_COMPOSE_USER_MAX
+symbols and 1 to
+.B TAM_COMPOSE_TEXT_MAX
+bytes of UTF-8 without NUL. It follows the Compose key unless it begins
+with
+.B Multi_key
+or a supported dead key, and the whole sequence has at least two keys.
+.B tam_compose_rules_init
+borrows the array and everything it points to; do not change them while the
+set is in use. It returns 0, or \-1 leaving
+.I out
+unchanged and describing the refusal in
+.IR err :
+a symbol that can never be typed, a bad length or text, two user rules
+where one equals or begins the other, or such a clash with a built-in rule.
+A rule with
+.I replace
+set is allowed to clash with built-in rules and hides every one it clashes
+with.
+.PP
+.BR tam_actions (3)
+builds a rule set from action files.
 .SH EXAMPLE
 .nf
     struct tam_compose c;

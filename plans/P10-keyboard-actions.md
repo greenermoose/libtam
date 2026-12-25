@@ -1,7 +1,7 @@
 # P10: Keyboard actions, keymap reading and text expansion
 
-- **Status:** in progress, 0.34.0 to 0.39.0. KB16 (`0.34.0`) and KB08
-  (`0.35.0`) are done. Next: KB17 (`0.38.0`).
+- **Status:** in progress, 0.34.0 to 0.39.0. KB16 (`0.34.0`), KB08
+  (`0.35.0`) and KB17 (`0.38.0`) are done. Next: KB21 (`0.39.0`).
 - **Versions:** 0.34.0 to 0.39.0. If 1.0.0 comes first, the same slices
   become additive 1.x releases.
 
@@ -64,7 +64,7 @@ next free one and keep the KB number.
 
 ### KB17 — Let Compose produce whole strings (0.38.0)
 
-- **Status:** todo
+- **Status:** done 2026-12-24, 0.38.0
 - **Who:** agent
 - **Needs:** KB08
 - **Claim:** include/tam_keymap.h, src/tam_keymap_compose.c,

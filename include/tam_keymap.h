@@ -333,6 +333,79 @@ bool tam_compose_active(const struct tam_compose *c);
 enum tam_compose_status tam_compose_feed(struct tam_compose *c,
 	tam_keysym_t sym, uint32_t *out_cp);
 
+/* --- Compose producing whole strings, with user rules --- */
+
+#define TAM_COMPOSE_USER_MAX       8u     /* symbols in a user rule */
+#define TAM_COMPOSE_TEXT_SEQ_MAX   9u     /* with the implied Multi_key */
+#define TAM_COMPOSE_TEXT_MAX       40000u /* bytes of one result */
+#define TAM_COMPOSE_USER_RULES_MAX 4096u
+#define TAM_COMPOSE_HIDDEN_WORDS   16u
+
+/* One user rule. `syms` follows the Compose key unless it begins with
+ * Multi_key or a supported dead key. `text` is `len` bytes of UTF-8 without
+ * NUL. `replace` hides every built-in rule equal to this one, a prefix of it
+ * or extending it; without it such a rule is refused. */
+struct tam_compose_user_rule {
+	const tam_keysym_t *syms;
+	uint8_t count;
+	bool replace;
+	const char *text;
+	size_t len;
+};
+
+/* A checked rule set. It borrows `user` and everything `user` points to. */
+struct tam_compose_rules {
+	const struct tam_compose_user_rule *user;
+	size_t count;
+	uint64_t hidden[TAM_COMPOSE_HIDDEN_WORDS]; /* replaced built-ins */
+};
+
+enum tam_compose_rules_code {
+	TAM_COMPOSE_RULES_OK = 0,
+	TAM_COMPOSE_RULES_INVALID,        /* NULL argument */
+	TAM_COMPOSE_RULES_TOO_MANY,       /* more than USER_RULES_MAX */
+	TAM_COMPOSE_RULES_BAD_LENGTH,     /* too few or too many symbols */
+	TAM_COMPOSE_RULES_BAD_SYMBOL,     /* the matcher can never receive it */
+	TAM_COMPOSE_RULES_BAD_TEXT,       /* empty, too long, NUL or not UTF-8 */
+	TAM_COMPOSE_RULES_BUILTIN_SAME,   /* equals a built-in rule */
+	TAM_COMPOSE_RULES_BUILTIN_PREFIX, /* prefix of one, or extends one */
+	TAM_COMPOSE_RULES_USER_SAME,      /* equals another user rule */
+	TAM_COMPOSE_RULES_USER_PREFIX     /* prefix of one, or extends one */
+};
+
+struct tam_compose_rules_error {
+	enum tam_compose_rules_code code;
+	size_t rule;  /* index of the refused user rule */
+	size_t other; /* for USER_SAME and USER_PREFIX, the earlier rule */
+};
+
+/* Check `user` and build `out`. `replace` applies to built-in rules only:
+ * two user rules may never collide. Returns 0, or -1 with `out` unchanged.
+ * `err` may be NULL. */
+int tam_compose_rules_init(struct tam_compose_rules *out,
+	const struct tam_compose_user_rule *user, size_t count,
+	struct tam_compose_rules_error *err);
+
+/* One input context's pending sequence for the string-producing call. */
+struct tam_compose_text {
+	const struct tam_compose_rules *rules; /* NULL: built-in rules only */
+	uint32_t seq[TAM_COMPOSE_TEXT_SEQ_MAX];
+	uint8_t len;
+	char builtin[5]; /* UTF-8 of the last built-in result */
+};
+
+void tam_compose_text_init(struct tam_compose_text *c,
+	const struct tam_compose_rules *rules);
+void tam_compose_text_reset(struct tam_compose_text *c);
+bool tam_compose_text_active(const struct tam_compose_text *c);
+
+/* As tam_compose_feed(), with a string result. On COMPLETED, *out_text is
+ * NUL-terminated only for built-in rules, so use *out_len. It stays valid
+ * until the next feed of `c` (built-in) or while the rule's text does.
+ * Otherwise *out_text is NULL and *out_len is 0. Either may be NULL. */
+enum tam_compose_status tam_compose_text_feed(struct tam_compose_text *c,
+	tam_keysym_t sym, const char **out_text, size_t *out_len);
+
 #ifdef __cplusplus
 }
 #endif

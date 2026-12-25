@@ -48,6 +48,20 @@ These follow the X11 Compose file where it has a rule. The breve, /s,
 /a, /e, /n, /p and & are ours. Letters outside those alphabets, such as
 the Hausa ɓ and the Ewe ɛ, have no rule yet.
 
+## Whole strings and user rules
+
+Since 0.38.0 `tam_compose_text_feed()` returns UTF-8 text of up to 40,000
+bytes, from the built-in table and from the caller's rules. It has its own
+state, `struct tam_compose_text`; `tam_compose_feed()` and its struct are
+unchanged. `libtam-keymap` does not depend on `libtam-actions`:
+`tam_actions_compose_load()` in the latter turns loaded actions into rules.
+
+- A user rule follows the Compose key (`compose # #` is Compose, #, #)
+  unless it begins with `Multi_key` or a supported dead key.
+- The rules stay prefix-free. Two user rules may not clash. A clash with a
+  built-in rule needs `replace`, which hides every built-in it clashes with.
+- A symbol the matcher could never receive is refused.
+
 ## Baseline
 
 `tests/data/compose-sequences.txt` was recorded from the tam-atom 0.5.3

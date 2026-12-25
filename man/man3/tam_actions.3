@@ -1,4 +1,4 @@
-.TH TAM_ACTIONS 3 "libtam 0.37.0" "libtam" "LIBTAM"
+.TH TAM_ACTIONS 3 "libtam 0.38.0" "libtam" "LIBTAM"
 .SH NAME
 tam_actions \- experimental keyboard action file parser, validator, lookup and writer
 .SH SYNOPSIS
@@ -118,6 +118,29 @@ or newer-minor-version extension lines inside the edited block.
 File writers validate the edited buffer before replacing the file
 atomically via
 .BR tam_fs_write_atomic (3).
+.SH COMPOSE RULES
+.nf
+int tam_actions_compose_load(const tam_actions_t *set,
+    struct tam_actions_compose *out, struct tam_action_diag_list *diags);
+void tam_actions_compose_free(struct tam_actions_compose *c);
+.fi
+.PP
+.B tam_actions_compose_load
+takes every enabled text action in context
+.B compose
+with compose triggers and builds
+.I out\->rules
+for
+.BR tam_compose_text_feed (3).
+The result borrows from
+.IR set ,
+which must outlive it. A rule that
+.BR tam_compose_rules_init (3)
+refuses fails the whole load with one diagnostic naming the file and line,
+and leaves
+.I out
+unchanged. When a higher file replaces a shorter or longer Compose trigger
+of a lower one, the set keeps only the replacement.
 .SH RETURN VALUE
 Functions returning
 .B int

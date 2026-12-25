@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.43.4` (branch `dev`)
+- **Current version:** `0.43.5` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -216,6 +216,7 @@ The Wayland wire, TrueType, filling and keymaps have one copy, here, for
 | **0.43.1** | `make install` includes `libtam-wire.a`; a client can read why the compositor hung up (LG05) | Done (2026-12-25) |
 | **0.43.2** | `make uninstall` removes every header | Done (2026-12-25) |
 | **0.43.3** | `make uninstall` removes the Lua modules | Done (2026-12-25) |
+| **0.43.5** | `tam.proc.run_pool` starts programs without copying the caller's memory; the suite runs side by side | Done (2026-12-25) |
 | **0.43.4** | The suite passes on Alpine and Void; goals named together no longer build the same archive twice | Done (2026-12-25) |
 
 ## How a milestone is done

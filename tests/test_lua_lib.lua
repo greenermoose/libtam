@@ -99,6 +99,23 @@ S.test("posix_stat_matches_stat_c_and_open_flags", function()
     end, "tam-lua-posix-stat")
 end)
 
+S.test("proc_run_pool", function()
+    local specs, got = {}, {}
+    for i = 1, 12 do specs[i] = { argv = { "/bin/sh", "-c", "echo out-" .. i .. "; echo err >&2; exit " .. i % 3 }, tag = i } end
+    specs[13] = { argv = { "sh", "-c", "echo $ONLY" }, env = { PATH = "/nonexistent:/usr/bin:/bin", ONLY = "mine" }, tag = 13 }
+    specs[14] = { argv = { "pwd" }, cwd = "/usr", tag = 14 }
+    specs[15] = { argv = { "/nonexistent/program" }, tag = 15 }
+    T.eq(proc.run_pool(specs, 4, function(spec, res) got[spec.tag] = res end), true)
+    for i = 1, 12 do T.eq({ got[i].code, got[i].stdout }, { i % 3, "out-" .. i .. "\nerr\n" }) end
+    T.eq({ got[13].code, got[13].stdout }, { 0, "mine\n" })
+    T.eq({ got[14].code, got[14].stdout }, { 0, "/usr\n" })
+    T.eq({ got[15].code, got[15].stdout }, { 127, "" })
+    -- The first error stops new work and is returned.
+    local seen = 0
+    local ok, err = proc.run_pool(specs, 1, function() seen = seen + 1; return false, "stop" end)
+    T.eq({ ok, err, seen }, { false, "stop", 1 })
+end)
+
 S.test("proc_run_shlex_and_pty", function()
     local r = proc.run({ "/bin/echo", "hello" }, { capture = true })
     T.eq(r.code, 0)

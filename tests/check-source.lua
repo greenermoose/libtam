@@ -41,7 +41,7 @@ elseif mode == "deps" then
 elseif mode == "headers" then
     local compiler = {}
     for token in (os.getenv("CC") or "cc"):gmatch("%S+") do compiler[#compiler + 1] = token end
-    local function compile(source, standard, feature)
+    local function start(source, standard, feature)
         local argv = {}
         for _, token in ipairs(compiler) do argv[#argv + 1] = token end
         for _, token in ipairs({ standard, feature, "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Iinclude" }) do
@@ -49,23 +49,38 @@ elseif mode == "headers" then
         end
         for _, token in ipairs(arg) do argv[#argv + 1] = token end
         for _, token in ipairs({ "-fsyntax-only", "-x", "c", "-" }) do argv[#argv + 1] = token end
-        return process.run(argv, { stdin = source })
+        return process.spawn(argv, { stdin = source })
+    end
+    local function compile(...)
+        local handle = start(...)
+        handle:wait(process.now() + 30)
+        return handle:finish()
     end
     local files = checked({ "find", "include", "-maxdepth", "1", "-name", "*.h", "-print" })
     local headers = {}
     for name in files:gmatch("include/([^\n]+)") do headers[#headers + 1] = name end
     table.sort(headers)
-    for _, std in ipairs({ "17", "23" }) do
+    local only = arg[1] and arg[1]:match("^c(%d+)$")
+    if only then table.remove(arg, 1) end
+    for _, std in ipairs(only and { only } or { "17", "23" }) do
         local strict, gnu = "-std=c" .. std, "-std=gnu" .. std
         for _, name in ipairs(headers) do
             S.test(name .. " C" .. std, function()
                 local source = "#include <" .. name .. ">\n"
+                local started = {}
                 for _, flags in ipairs({ { strict, "-D_POSIX_C_SOURCE=200809L" }, { strict, "-D_GNU_SOURCE" },
                         { gnu, "" }, { strict, "" } }) do
                     if name ~= "tam_tty.h" or flags[1] ~= strict or flags[2] ~= "" then
-                        local result = compile(source, flags[1], flags[2])
-                        T.eq(result.code, 0, flags[1] .. " " .. flags[2] .. "\n" .. result.stderr)
+                        started[#started + 1] = { flags = flags, handle = start(source, flags[1], flags[2]) }
                     end
+                end
+                local deadline = process.now() + 30
+                for _, job in ipairs(started) do
+                    job.handle:wait(deadline)
+                    job.result = job.handle:finish()
+                end
+                for _, job in ipairs(started) do
+                    T.eq(job.result.code, 0, table.concat(job.flags, " ") .. "\n" .. job.result.stderr)
                 end
             end)
         end

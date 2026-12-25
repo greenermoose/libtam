@@ -41,6 +41,10 @@ export TIMING
 MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
 RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,sh -c 'shift; exec "$$@"' _)
 RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
+# Build stages use every CPU, or share the jobs of an outer "make -j".
+JOBS        ?= $(shell nproc)
+PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 # "make" alone builds the libraries; the version rule below is not the goal.
 .DEFAULT_GOAL := all
@@ -226,88 +230,88 @@ all:
 	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
 
 _all:
-	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) --no-print-directory $(CORE_LIB)
-	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) --no-print-directory $(PORTAL_LIB)
-	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) --no-print-directory $(DBUS_LIB)
-	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) --no-print-directory $(RENDER_LIB)
+	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) $(PAR) --no-print-directory $(CORE_LIB)
+	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) $(PAR) --no-print-directory $(PORTAL_LIB)
+	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) $(PAR) --no-print-directory $(DBUS_LIB)
+	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) $(PAR) --no-print-directory $(RENDER_LIB)
 
 dbus:
 	+@$(RUN_SESSION) "libtam: dbus" $(MAKE) --no-print-directory _dbus
 
 _dbus:
-	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) --no-print-directory $(DBUS_LIB)
+	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) $(PAR) --no-print-directory $(DBUS_LIB)
 
 core:
 	+@$(RUN_SESSION) "libtam: core" $(MAKE) --no-print-directory _core
 
 _core:
-	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) --no-print-directory $(CORE_LIB)
+	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) $(PAR) --no-print-directory $(CORE_LIB)
 
 portal:
 	+@$(RUN_SESSION) "libtam: portal" $(MAKE) --no-print-directory _portal
 
 _portal:
-	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) --no-print-directory $(PORTAL_LIB)
+	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) $(PAR) --no-print-directory $(PORTAL_LIB)
 
 render:
 	+@$(RUN_SESSION) "libtam: render" $(MAKE) --no-print-directory _render
 
 _render:
-	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) --no-print-directory $(RENDER_LIB)
+	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) $(PAR) --no-print-directory $(RENDER_LIB)
 
 display:
 	+@$(RUN_SESSION) "libtam: display" $(MAKE) --no-print-directory _display
 
 _display:
-	@$(RUN_STAGE) "Build libtam-display.a" $(MAKE) --no-print-directory $(DISPLAY_LIB)
+	@$(RUN_STAGE) "Build libtam-display.a" $(MAKE) $(PAR) --no-print-directory $(DISPLAY_LIB)
 
 kms:
 	+@$(RUN_SESSION) "libtam: kms" $(MAKE) --no-print-directory _kms
 
 _kms:
-	@$(RUN_STAGE) "Build libtam-kms.a" $(MAKE) --no-print-directory $(KMS_LIB)
+	@$(RUN_STAGE) "Build libtam-kms.a" $(MAKE) $(PAR) --no-print-directory $(KMS_LIB)
 
 keymap:
 	+@$(RUN_SESSION) "libtam: keymap" $(MAKE) --no-print-directory _keymap
 
 _keymap:
-	@$(RUN_STAGE) "Build libtam-keymap.a" $(MAKE) --no-print-directory $(KEYMAP_LIB)
+	@$(RUN_STAGE) "Build libtam-keymap.a" $(MAKE) $(PAR) --no-print-directory $(KEYMAP_LIB)
 
 font:
 	+@$(RUN_SESSION) "libtam: font" $(MAKE) --no-print-directory _font
 
 _font:
-	@$(RUN_STAGE) "Build libtam-font.a" $(MAKE) --no-print-directory $(FONT_LIB)
+	@$(RUN_STAGE) "Build libtam-font.a" $(MAKE) $(PAR) --no-print-directory $(FONT_LIB)
 
 vte:
 	+@$(RUN_SESSION) "libtam: vte" $(MAKE) --no-print-directory _vte
 
 _vte:
-	@$(RUN_STAGE) "Build libtam-vte.a" $(MAKE) --no-print-directory $(VTE_LIB)
+	@$(RUN_STAGE) "Build libtam-vte.a" $(MAKE) $(PAR) --no-print-directory $(VTE_LIB)
 
 actions:
 	+@$(RUN_SESSION) "libtam: actions" $(MAKE) --no-print-directory _actions
 
 _actions:
-	@$(RUN_STAGE) "Build libtam-actions.a" $(MAKE) --no-print-directory $(ACTIONS_LIB)
+	@$(RUN_STAGE) "Build libtam-actions.a" $(MAKE) $(PAR) --no-print-directory $(ACTIONS_LIB)
 
 tam-session:
 	+@$(RUN_SESSION) "libtam: tam-session" $(MAKE) --no-print-directory _tam-session
 
 _tam-session:
-	@$(RUN_STAGE) "Build libtam-session.a" $(MAKE) --no-print-directory $(TAM_SESSION_LIB)
+	@$(RUN_STAGE) "Build libtam-session.a" $(MAKE) $(PAR) --no-print-directory $(TAM_SESSION_LIB)
 
 wire:
 	+@$(RUN_SESSION) "libtam: wire" $(MAKE) --no-print-directory _wire
 
 _wire:
-	@$(RUN_STAGE) "Build libtam-wire.a" $(MAKE) --no-print-directory $(WIRE_LIB)
+	@$(RUN_STAGE) "Build libtam-wire.a" $(MAKE) $(PAR) --no-print-directory $(WIRE_LIB)
 
 session:
 	+@$(RUN_SESSION) "libtam: session" $(MAKE) --no-print-directory _session
 
 _session:
-	@$(RUN_STAGE) "Build libtam-display-session.a" $(MAKE) --no-print-directory $(SESSION_LIB)
+	@$(RUN_STAGE) "Build libtam-display-session.a" $(MAKE) $(PAR) --no-print-directory $(SESSION_LIB)
 
 build/display/tam_display_session.o: src/tam_display_session.c build/.session-flags | build/display
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SESSION_CFLAGS) -MMD -MP -c $< -o $@
@@ -698,19 +702,18 @@ test-lua:
 _test-lua:
 	@$(RUN_STAGE) "Lua library tests" $(LUA) tests/tam_test/run.lua tests/test_lua_lib.lua
 
+UNIT_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(PORTAL_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) $(LOOP_TEST_BIN) $(WATCH_TEST_BIN) $(ARENA_TEST_BIN) $(SV_TEST_BIN) $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(RENDER_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
+
 test-c:
 	+@$(RUN_SESSION) "libtam: test-c" $(MAKE) --no-print-directory _test-c
 
 _test-c:
-	@$(RUN_STAGE) "Build C test binaries" $(MAKE) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN)
-	@$(RUN_STAGE) "Man page checks" $(MAKE) --no-print-directory check-man
-	@$(RUN_STAGE) "Test framework self-tests" $(LUA) tests/tam_test/run.lua tests/test_framework.lua
-	@$(RUN_STAGE) "C unit, render, OOM, and fuzz tests" $(LUA) tests/run-native.lua bins ./$(TEST_BIN) ./$(FILES_TEST_BIN) ./$(PORTAL_TEST_BIN) ./$(CULTIVAR_TEST_BIN) ./$(TERMINAL_TEST_BIN) ./$(PRIMITIVES_TEST_BIN) ./$(CHK_TEST_BIN) ./$(PARSE_TEST_BIN) ./$(UNI_TEST_BIN) ./$(LOOP_TEST_BIN) ./$(WATCH_TEST_BIN) ./$(ARENA_TEST_BIN) ./$(SV_TEST_BIN) ./$(VEC_TEST_BIN) ./$(MAP_TEST_BIN) ./$(JSON_TEST_BIN) ./$(TIME_TEST_BIN) ./$(RENDER_LAYOUT_TEST_BIN) ./$(RENDER_TEST_BIN) ./$(OOM_TEST_BIN) ./$(FUZZ_TEST_BIN)
-	@$(RUN_STAGE) "Font tests (libtam-font)" $(MAKE) --no-print-directory test-font
-	@$(RUN_STAGE) "Terminal core tests (libtam-vte)" $(MAKE) --no-print-directory test-vte
-	@$(RUN_STAGE) "Private D-Bus portal and dbus tests" $(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)
-	@$(RUN_STAGE) "Header standalone checks" env CC='$(CC)' $(LUA) tests/check-source.lua headers $(DBUS_CFLAGS) $(SESSION_CFLAGS)
-	@$(RUN_STAGE) "Core libc-only dependency checks" $(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)
+	@$(RUN_STAGE) "Build C test binaries" $(MAKE) $(PAR) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) build/test_font $(VTE_TEST_BINS)
+	@$(RUN_EACH) "C, source and D-Bus tests" $(foreach b,$(UNIT_TEST_BINS) build/test_font $(VTE_TEST_BINS),./$(b)) \
+		"$(MAKE) --no-print-directory check-man" "$(LUA) tests/tam_test/run.lua tests/test_framework.lua" \
+		"$(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)" \
+		$(foreach c,c17 c23,"env CC='$(CC)' $(LUA) tests/check-source.lua headers $(c) $(DBUS_CFLAGS) $(SESSION_CFLAGS)") \
+		"$(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)"
 
 test:
 	+@$(RUN_SESSION) "libtam: test" $(MAKE) --no-print-directory _test

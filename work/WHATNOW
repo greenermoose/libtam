@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25, with W82
+Updated: 2026-12-25
 
 
 STATE
+
+  0.43.5 on dev: tam.proc.run_pool uses posix_spawn, so a large Lua process
+  starts programs quickly (6 ms down to under 1 ms each with 120 MB held).
+  The test framework waits on process events instead of a 5 ms loop. The
+  suite takes 4 seconds instead of 71. Not installed.
 
   0.43.4 on dev (W82): the suite passes in the Alpine and both Void
   containers. The library is unchanged since 0.43.1. Not installed.

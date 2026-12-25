@@ -7,6 +7,14 @@ local C = posix.C
 
 local M = {}
 
+ffi.cdef[=[
+int posix_spawn(int *pid, const char *path, const void *actions, const void *attr,
+                char *const argv[], char *const envp[]);
+int posix_spawn_file_actions_init(void *actions);
+int posix_spawn_file_actions_adddup2(void *actions, int fd, int target);
+int posix_spawn_file_actions_destroy(void *actions);
+]=]
+
 local function make_c_strarray(list)
     local n = #list
     local arr = ffi.new("char*[?]", n + 1)
@@ -31,6 +39,8 @@ local function make_envp(env_tbl)
     end
     return make_c_strarray(list)
 end
+
+local F_SETFD, FD_CLOEXEC = 2, 1
 
 local function set_nonblock(fd)
     local fl = C.fcntl(fd, posix.F_GETFL, 0)
@@ -354,7 +364,32 @@ function M.run(argv, opts)
     return res
 end
 
--- Parallel batch execution of subprocesses using fork + poll.
+-- Start argv with its output on fd and return the pid, or nil when nothing
+-- could be started. Unlike fork, posix_spawn does not copy the page tables of
+-- this process, which costs milliseconds each time once Lua holds much data.
+local function spawn_child(argv, env, fd)
+    env = env or posix.environ()
+    local cargv, keep_argv = make_c_strarray(argv)
+    local cenvp, keep_env = make_envp(env)
+    local actions = ffi.new("uint64_t[64]") -- posix_spawn_file_actions_t is smaller
+    assert(C.posix_spawn_file_actions_init(actions) == 0, "posix_spawn setup failed")
+    assert(C.posix_spawn_file_actions_adddup2(actions, fd, 1) == 0
+        and C.posix_spawn_file_actions_adddup2(actions, fd, 2) == 0, "posix_spawn setup failed")
+    local pid, started = ffi.new("int[1]"), false
+    if argv[1]:find("/", 1, true) then
+        started = C.posix_spawn(pid, argv[1], actions, nil, cargv, cenvp) == 0
+    else
+        for dir in (env.PATH or "/usr/bin:/bin"):gmatch("[^:]+") do
+            started = C.posix_spawn(pid, dir .. "/" .. argv[1], actions, nil, cargv, cenvp) == 0
+            if started then break end
+        end
+    end
+    C.posix_spawn_file_actions_destroy(actions)
+    local _ = keep_argv, keep_env
+    return started and pid[0] or nil
+end
+
+-- Parallel batch execution of subprocesses using posix_spawn + poll.
 function M.run_pool(specs, max_workers, callback)
     max_workers = math.max(1, max_workers or posix.cpu_count())
     local total = #specs
@@ -366,14 +401,22 @@ function M.run_pool(specs, max_workers, callback)
     local function spawn_one(spec)
         local p = ffi.new("int[2]")
         assert(C.pipe(p) == 0, "pipe failed")
-        local pid = C.fork()
-        if pid < 0 then error("fork failed") end
-        if pid == 0 then
-            C.close(p[0])
-            C.dup2(p[1], 1)
-            C.dup2(p[1], 2)
-            C.close(p[1])
-            exec_child(spec.argv, spec.env, spec.cwd)
+        local pid
+        if spec.cwd then
+            pid = C.fork()
+            if pid < 0 then error("fork failed") end
+            if pid == 0 then
+                C.close(p[0])
+                C.dup2(p[1], 1)
+                C.dup2(p[1], 2)
+                C.close(p[1])
+                exec_child(spec.argv, spec.env, spec.cwd)
+            end
+        else
+            -- No other child may hold this pipe open.
+            C.fcntl(p[0], F_SETFD, ffi.cast("int", FD_CLOEXEC))
+            C.fcntl(p[1], F_SETFD, ffi.cast("int", FD_CLOEXEC))
+            pid = spawn_child(spec.argv, spec.env, p[1])
         end
         C.close(p[1])
         set_nonblock(p[0])
@@ -418,9 +461,9 @@ function M.run_pool(specs, max_workers, callback)
                 if done then
                     C.close(job.fd)
                     local st = ffi.new("int[1]")
-                    while C.waitpid(job.pid, st, 0) < 0 and ffi.errno() == posix.EINTR do end
+                    while job.pid and C.waitpid(job.pid, st, 0) < 0 and ffi.errno() == posix.EINTR do end
                     local res = {
-                        code = decode_wait_status(st[0]),
+                        code = job.pid and decode_wait_status(st[0]) or 127,
                         stdout = table.concat(job.chunks),
                     }
                     table.remove(active, i)

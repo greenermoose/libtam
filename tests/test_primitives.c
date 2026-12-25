@@ -597,7 +597,6 @@ static void test_osc52(void)
     assert(tam_tty_open(&t, slave, slave) == 0);
     assert(tam_tty_osc52_copy(&t, "hi", 2) == 0);
     char got[64] = {0};
-    sleep_ms(10);
     ssize_t n = read(master, got, sizeof got - 1);
     assert(n > 0 && strcmp(got, "\033]52;c;aGk=\033\\") == 0);
     static char huge[TAM_TTY_OSC52_MAX + 1];

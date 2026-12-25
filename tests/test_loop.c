@@ -879,8 +879,11 @@ static void test_signal_thread_rule(void)
         sig_ctx_t ctx = {0};
         assert(tam_loop_add_signal(l, SIGUSR1, on_sig_record, &ctx) == 0);
         assert(kill(getpid(), SIGUSR1) == 0);
-        /* Give the unblocked worker thread time to dequeue SIGUSR1 first. */
-        sleep_ms(20);
+        /* The unblocked worker dequeues SIGUSR1 first; wait until it has. */
+        sigset_t pending;
+        do {
+            assert(sigpending(&pending) == 0);
+        } while (sigismember(&pending, SIGUSR1) || !g_thread_caught_usr1);
         assert(tam_loop_iterate(l, 50) == 0);
 
         assert(write(p_stop[1], "x", 1) == 1);
@@ -1030,7 +1033,8 @@ static void test_children(void)
     assert(p3 >= 0);
     if (p3 == 0)
         _exit(7);
-    sleep_ms(20);
+    siginfo_t exited;
+    assert(waitid(P_PID, (id_t)p3, &exited, WEXITED | WNOWAIT) == 0);
     child_ctx_t c3 = {0};
     assert(tam_loop_add_child(l, p3, on_child_record, &c3) == 0);
     assert(tam_loop_iterate(l, 200) == 0);

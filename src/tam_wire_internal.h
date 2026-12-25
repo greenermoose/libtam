@@ -67,6 +67,7 @@ struct tam_wire {
 	uint8_t scratch[TAM_WIRE_MSG_MAX];
 
 	bool failed;
+	bool hung_up; /* client: writing failed, but there may be more to read */
 	struct tam_wire_error last_err;
 };
 

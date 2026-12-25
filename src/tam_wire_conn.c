@@ -357,6 +357,23 @@ void tam_wire_object_ack_delete(struct tam_wire *w, uint32_t id)
 
 /* --- Outbound messaging --- */
 
+/* The compositor hung up on a client. What it sent before that, often a
+ * wl_display.error saying why, can still be read, so only writing ends.
+ * libwayland does the same. */
+static int client_hung_up(struct tam_wire *w, struct tam_wire_error *err)
+{
+	struct tam_wire_error local_err;
+	tam_wire_set_err(&local_err, TAM_WIRE_DISCONNECTED, EPIPE, 0,
+	                 "the compositor closed the connection");
+	for (size_t i = 0; i < w->out_nfds; i++)
+		close_fd_with(w, w->out_fds[i]);
+	w->out_nfds = 0u;
+	w->out_off = w->out_len = 0u;
+	w->hung_up = true;
+	record_err(w, err, &local_err);
+	return -1;
+}
+
 int tam_wire_flush(struct tam_wire *w, struct tam_wire_error *err)
 {
 	if (w == NULL) {
@@ -367,6 +384,9 @@ int tam_wire_flush(struct tam_wire *w, struct tam_wire_error *err)
 		record_err(w, err, &w->last_err);
 		return -1;
 	}
+
+	if (w->hung_up)
+		return client_hung_up(w, err);
 
 	unsigned eintr_count = 0u;
 	while (w->out_len > 0u) {
@@ -389,6 +409,9 @@ int tam_wire_flush(struct tam_wire *w, struct tam_wire_error *err)
 			}
 			if (sys_errno == EAGAIN || sys_errno == EWOULDBLOCK)
 				return 1;
+			if (w->role == TAM_WIRE_CLIENT &&
+			    (sys_errno == EPIPE || sys_errno == ECONNRESET))
+				return client_hung_up(w, err);
 			struct tam_wire_error local_err;
 			enum tam_wire_result code =
 			    (sys_errno == EPIPE || sys_errno == ECONNRESET)
@@ -436,6 +459,9 @@ int tam_wire_send(struct tam_wire *w, uint32_t object_id, uint16_t opcode,
 		record_err(w, err, &w->last_err);
 		return -1;
 	}
+
+	if (w->hung_up)
+		return client_hung_up(w, err);
 
 	const struct tam_wire_object *obj = tam_wire_map_get(&w->map, object_id);
 	if (obj == NULL || obj->iface == NULL) {

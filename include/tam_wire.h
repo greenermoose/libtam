@@ -209,7 +209,9 @@ int tam_wire_post_error(struct tam_wire *w, uint32_t object_id, uint32_t code,
                         const char *msg, struct tam_wire_error *err);
 
 /* Flushes queued outbound bytes and fds.
- * Returns 0 when all bytes are written, 1 on EAGAIN (watch for write), -1 on error. */
+ * Returns 0 when all bytes are written, 1 on EAGAIN (watch for write), -1 on error.
+ * When the compositor has hung up on a client, writing fails with
+ * TAM_WIRE_DISCONNECTED but reading goes on: its wl_display.error may be waiting. */
 int tam_wire_flush(struct tam_wire *w, struct tam_wire_error *err);
 
 /* Inbound messaging.

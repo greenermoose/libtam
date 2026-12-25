@@ -1,7 +1,8 @@
 # P11: Low-level graphics in libtam
 
 - **Status:** in progress. LG01 (`0.41.0`), LG02 (tam-atom `0.6.17`),
-  LG03 (`0.42.0`) and LG04 (`0.43.0`) are done.
+  LG03 (`0.42.0`), LG04 (`0.43.0`) and LG05 (`0.43.1`, tam-atom `0.6.19`)
+  are done. LG05 waits for Fred's trial.
 - **Versions:** 0.41.0 onward. If 1.0.0 comes first, the slices become
   additive 1.x releases.
 
@@ -55,13 +56,13 @@ settles the open point in tam-atom's P09.
   lacks: cursor-shape, primary-selection, text-input, layer-shell and
   keyboard-shortcuts-inhibit. Cursor-shape needs tablet-v2 as well.
 - **Left:** tam-pane has generated copies of these six and can drop them.
-  Install `libtam-wire.a` by default when LG05 needs it.
 - **Check:** Client tests for who closes a received descriptor, for reuse of
   an object id after `delete_id`, and for buffer release.
 
-### LG05: tam-atom uses libtam-wire
+### LG05: tam-atom uses libtam-wire (0.43.1)
 
-- **Status:** todo, in tam-atom
+- **Status:** done 2026-12-25 in tam-atom 0.6.19 (its W53) and here in
+  [W79](../work/W79-wire-hangup). Not yet tried by Fred.
 - **Needs:** LG04
 - **Do:** Replace tam-atom's `conn.c` and `proto.c`. Windows and shared-memory
   buffers stay in tam-atom.

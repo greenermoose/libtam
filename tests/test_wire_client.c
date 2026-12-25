@@ -287,6 +287,43 @@ static bool message(const struct tam_wire_message *m, const char *name,
 	return strcmp(m->name, name) == 0 && strcmp(m->signature, signature) == 0;
 }
 
+/* A compositor that refuses something posts an error and hangs up. The
+ * client's next write then fails, and it must still be able to read why. */
+static void test_error_after_hangup(void)
+{
+	struct pair p;
+	pair_open(&p);
+	CHECK(tam_wire_post_error(p.server, 1, 2, "no such thing", &p.err) == 0);
+	CHECK(tam_wire_flush(p.server, &p.err) == 0);
+	tam_wire_destroy(p.server);
+	p.server = NULL;
+
+	int before = open_fds();
+	int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+	uint32_t shm = tam_wire_object_new(p.client, &tam_wire_shm_interface, 1,
+		NULL, &p.err);
+	const union tam_wire_arg pool[] = {
+		{ .n = tam_wire_object_new(p.client, &tam_wire_shm_pool_interface, 1,
+			NULL, &p.err) }, { .h = fd }, { .i = 64 } };
+	CHECK(tam_wire_send(p.client, shm, SHM_CREATE_POOL, pool, 3, &p.err) == 0);
+	close(fd);
+	CHECK(tam_wire_flush(p.client, &p.err) == -1);
+	CHECK(p.err.code == TAM_WIRE_DISCONNECTED);
+	CHECK(open_fds() == before);
+	CHECK(!tam_wire_wants_write(p.client));
+	CHECK(tam_wire_send(p.client, shm, SHM_CREATE_POOL, pool, 3, &p.err) == -1);
+	CHECK(p.err.code == TAM_WIRE_DISCONNECTED);
+
+	struct tam_wire_closure c;
+	CHECK(tam_wire_read(p.client, &p.err) > 0);
+	CHECK(tam_wire_next(p.client, &c, &p.err) == 1);
+	CHECK(c.object_id == 1 && c.opcode == 0 && c.args[1].u == 2);
+	CHECK(strcmp(c.args[2].s, "no such thing") == 0);
+	CHECK(tam_wire_read(p.client, &p.err) <= 0);
+	CHECK(p.err.code == TAM_WIRE_DISCONNECTED);
+	pair_close(&p);
+}
+
 static void test_tables(void)
 {
 	CHECK(message(&tam_wire_wp_cursor_shape_manager_v1_interface.methods[1],
@@ -321,6 +358,7 @@ int main(void)
 	test_buffer_release();
 	test_fd_for_destroyed_object();
 	test_offer_from_destroyed_device();
+	test_error_after_hangup();
 	test_tables();
 	CHECK_DONE("test_wire_client");
 }

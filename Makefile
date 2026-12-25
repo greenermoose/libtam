@@ -866,7 +866,7 @@ _clean:
 # A sub-make cannot see what this make is already building, so under -j two
 # of them rebuild the same archives at once. Use one only when "install" is
 # the sole goal; otherwise keep every goal in this make.
-INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-font install-vte install-man install-lua
+INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-font install-wire install-vte install-man install-lua
 
 ifeq ($(MAKECMDGOALS),install)
 install:
@@ -876,7 +876,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, vte, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, wire, vte, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam

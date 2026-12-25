@@ -238,7 +238,7 @@ console building blocks without pulling extra dependencies into the core:
 - libtam-session.a: libc-only logind D-Bus wire client for compositor device
   access and GPU enumeration.
 - libtam-wire.a: libc-only Wayland wire protocol core and generated protocol
-  tables.
+  tables. tam-atom and tam-pane use it. make install includes it.
 
 By default, libtam builds four static archives (plus the shared Lua 5.5
 library under lua/tam/ installed to $(PREFIX)/share/tamlinux/lua/tam/):

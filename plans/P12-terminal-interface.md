@@ -1,6 +1,6 @@
 # P12: One terminal interface
 
-- **Status:** design ready for Fred's review. No code yet. The newest
+- **Status:** look approved by Fred on 2026-12-26. No code yet. The newest
   release is `0.43.5`.
 - **Versions:** `0.44.0` (screen, lists, status line), `0.45.0` (menus,
   prompts, mouse)
@@ -94,8 +94,7 @@ the cursor leaves the screen in a long folder. The shared list fixes it.
 
 ## Decisions in this design
 
-Each is a proposal until Fred approves the look, except those under Decided
-by Fred.
+Fred approved the look, and these with it, on 2026-12-26.
 
 ### Screen
 

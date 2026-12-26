@@ -227,7 +227,7 @@ The design is [P12](plans/P12-terminal-interface.md).
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.44.0** | Screen, lists and status line | Planned; the look awaits Fred |
+| **0.44.0** | Screen, lists and status line | Planned; look approved 2026-12-26 |
 | **0.45.0** | Menus, prompts and mouse | Planned |
 
 ## How a milestone is done

@@ -168,6 +168,8 @@ void tam_tui_tabs(tam_tui_t *t, tam_tui_rect_t area, const char *const *names,
         tam_tui_rect_t tab = {area.row, area.col + x, 1, w < room ? w : room};
         int role = i == active ? TAM_TUI_ROLE_CURRENT : TAM_TUI_ROLE_TEXT;
         tam_tui_fill(t, tab, role);
+        tui_region(t, (tui_region_t){.at = tab, .kind = TAM_TUI_HIT_TAB,
+                                     .index = i});
         tui_draw(t, tab, 0, 1, names[i], TAM_TUI_NUL, 0, role, NULL, NULL, true);
         x += tab.cols;
     }

@@ -63,6 +63,21 @@ void tam_tui_view_match(tam_tui_view_t *view, size_t count, size_t line,
     }
 }
 
+bool tam_tui_view_action(tam_tui_view_t *view, size_t count, const char *id)
+{
+    if (view == NULL || id == NULL) return false;
+    if (strcmp(id, "up") == 0) tam_tui_view_scroll(view, count, -1);
+    else if (strcmp(id, "down") == 0) tam_tui_view_scroll(view, count, 1);
+    else if (strcmp(id, "page-up") == 0) tam_tui_view_page(view, count, -1);
+    else if (strcmp(id, "page-down") == 0) tam_tui_view_page(view, count, 1);
+    else if (strcmp(id, "first") == 0) tam_tui_view_set(view, count, 0);
+    else if (strcmp(id, "last") == 0) tam_tui_view_set(view, count, SIZE_MAX);
+    else if (strcmp(id, "left") == 0) tam_tui_view_sideways(view, -8);
+    else if (strcmp(id, "right") == 0) tam_tui_view_sideways(view, 8);
+    else return false;
+    return true;
+}
+
 typedef struct {
     const tam_tui_view_t *view;
     const tam_tui_line_t *line;
@@ -117,6 +132,8 @@ void tam_tui_view_draw(tam_tui_t *t, tam_tui_rect_t area, tam_tui_view_t *view,
         view->reveal_match = false;
     }
 
+    tui_region(t, (tui_region_t){.at = area, .kind = TAM_TUI_HIT_VIEW,
+                                 .target = view, .count = count});
     for (size_t y = 0; y < (size_t)area.rows && view->top + y < count; y++) {
         tam_tui_line_t line;
         memset(&line, 0, sizeof(line));

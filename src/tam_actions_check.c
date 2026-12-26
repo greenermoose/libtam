@@ -755,6 +755,13 @@ int tam_actions_load_sources(const struct tam_action_source *sources,
 						} else if (t1->replace && t0->file_idx == t1->file_idx &&
 						           is_subcontext_of(e1->context, e0->context)) {
 							allowed = true;
+						} else if (t0->replace && t1->file_idx < t0->file_idx) {
+							/* The replacing trigger belongs to an
+							 * earlier entry, such as one a higher
+							 * layer added a key to. */
+							allowed = true;
+							if (strcmp(e1->context, e0->context) == 0)
+								t1->removed = true;
 						}
 						if (!allowed) {
 							tam_act_diag_add(dlist, TAM_ACTION_DIAG_ERROR,
@@ -986,7 +993,8 @@ static int collect_dir_sources(const char *dir_path,
 	return 0;
 }
 
-int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
+static int load_dirs(const struct tam_action_source *base,
+	const char *sys_dir, const char *local_dir,
 	const char *user_file, tam_actions_t **out,
 	struct tam_action_diag_list *diags)
 {
@@ -996,6 +1004,23 @@ int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
 	size_t cap = 0;
 	int rc = -1;
 	size_t i;
+
+	if (base != NULL) {
+		srcs = malloc(sizeof(*srcs));
+		paths = malloc(sizeof(*paths));
+		if (srcs == NULL || paths == NULL) {
+			errno = ENOMEM;
+			goto cleanup;
+		}
+		paths[0] = strdup(base->path);
+		if (paths[0] == NULL) {
+			errno = ENOMEM;
+			goto cleanup;
+		}
+		srcs[0] = *base;
+		srcs[0].path = paths[0];
+		count = cap = 1;
+	}
 
 	if (collect_dir_sources(sys_dir, TAM_ACTION_LAYER_SYSTEM,
 	    &srcs, &paths, &count, &cap) != 0)
@@ -1045,7 +1070,21 @@ cleanup:
 	return rc;
 }
 
+int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
+	const char *user_file, tam_actions_t **out,
+	struct tam_action_diag_list *diags)
+{
+	return load_dirs(NULL, sys_dir, local_dir, user_file, out, diags);
+}
+
 int tam_actions_load_default(const char *prefix, tam_actions_t **out,
+	struct tam_action_diag_list *diags)
+{
+	return tam_actions_load_default_over(NULL, prefix, out, diags);
+}
+
+int tam_actions_load_default_over(const struct tam_action_source *base,
+	const char *prefix, tam_actions_t **out,
 	struct tam_action_diag_list *diags)
 {
 	const char *pfx = (prefix != NULL && prefix[0] != '\0')
@@ -1076,7 +1115,7 @@ int tam_actions_load_default(const char *prefix, tam_actions_t **out,
 	else
 		user_file[0] = '\0';
 
-	return tam_actions_load_dirs(sys_dir,
+	return load_dirs(base, sys_dir,
 		local_dir[0] != '\0' ? local_dir : NULL,
 		user_file[0] != '\0' ? user_file : NULL,
 		out, diags);

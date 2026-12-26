@@ -5,13 +5,16 @@
  *
  * A program draws a whole frame each time, naming a color role for each thing
  * it draws; only the cells that changed are written. It keeps its own event
- * loop: the library reads no input and starts no timers. All text is made safe
+ * loop: it reads the terminal, passes the bytes in and takes events out. The
+ * library reads no input and starts no timers. Link with -ltam-tui
+ * -ltam-actions -ltam-keymap -ltam. All text is made safe
  * as it is drawn, so bytes from a file name or a message never reach the
  * terminal as control codes. */
 #ifndef TAM_TUI_H
 #define TAM_TUI_H
 
 #include "tam.h"
+#include "tam_key.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -81,6 +84,7 @@ typedef struct {
     tam_tui_chars_t  chars;
     tam_tui_write_fn write;      /* used when tty is NULL */
     void            *ctx;
+    bool             no_mouse; /* leave the terminal's mouse alone */
 } tam_tui_options_t;
 
 /* NULL with errno set on failure; the terminal is then left as it was. */
@@ -277,6 +281,204 @@ void tam_tui_status(tam_tui_t *t, const tam_tui_status_t *status);
 size_t tam_tui_status_format(char *out, size_t cap, int width,
                              const tam_tui_status_t *status,
                              tam_tui_chars_t chars);
+
+/* ---- Actions: one table for keys, hints, menus, help and --binds ----- */
+
+#define TAM_TUI_KEYS_MAX 4
+
+enum tam_tui_action_flags {
+    TAM_TUI_HINT = 1u << 0, /* shown on the status line */
+    TAM_TUI_MENU = 1u << 1  /* in the menu of a row (right click) */
+};
+
+typedef struct {
+    const char *id;    /* "open": the command name in action files */
+    const char *title; /* "Open" */
+    /* Names as tam_key_name_parse reads them; two names with a space between
+     * are a sequence ("g g"). NULL ends the list. */
+    const char *keys[TAM_TUI_KEYS_MAX];
+    unsigned    flags;
+} tam_tui_action_t;
+
+typedef struct tam_tui_actions tam_tui_actions_t;
+
+/* The keys of one program. Its contexts in action files are
+ * "<program>.<view>"; view "default" applies in every view. */
+tam_tui_actions_t *tam_tui_actions_new(const char *program);
+void tam_tui_actions_free(tam_tui_actions_t *a);
+
+/* Add a table to a view (NULL: "default"). The strings are not copied and
+ * must outlive `a`. An id already in the view takes the new entry. 0, or -1
+ * with errno. */
+int tam_tui_actions_add(tam_tui_actions_t *a, const char *view,
+                        const tam_tui_action_t *table, size_t count);
+
+/* The keys every program shares: help, commands, cancel, quit and pause. */
+int tam_tui_actions_add_app(tam_tui_actions_t *a, const char *view);
+/* The keys every list and view shares: moving, open, mark, find, panes and
+ * tabs. */
+int tam_tui_actions_add_list(tam_tui_actions_t *a, const char *view);
+
+/* Build the keys in effect. With `user`, merge the shared action files (see
+ * tam_actions_load_default; `prefix` as there). Call after the last add.
+ * Returns 0; or -1 with the first problem in `err`. When only the files are
+ * at fault, the built-in keys are then in effect. */
+int tam_tui_actions_load(tam_tui_actions_t *a, bool user, const char *prefix,
+                         char *err, size_t cap);
+
+/* The id bound to a key in a view, or NULL. */
+const char *tam_tui_actions_lookup(const tam_tui_actions_t *a,
+                                   const char *view,
+                                   const tam_key_event_t *key);
+
+/* The first key in effect for an id, as shown to people ("Ctrl+G"). Returns
+ * false, with "" in buf, when no key is bound. */
+bool tam_tui_actions_key(const tam_tui_actions_t *a, const char *view,
+                         const char *id, char *buf, size_t cap);
+
+/* The keys in effect as "view<TAB>key<TAB>id<TAB>title" lines, for --binds.
+ * 0, or -1 when `write` fails. */
+int tam_tui_actions_binds(const tam_tui_actions_t *a, tam_tui_write_fn write,
+                          void *ctx);
+
+/* Apply "up", "down", "page-up", "page-down", "first" or "last". False for
+ * any other id. */
+bool tam_tui_list_action(tam_tui_list_t *list, size_t count, const char *id);
+/* The same for a view, with "left" and "right" scrolling sideways. */
+bool tam_tui_view_action(tam_tui_view_t *view, size_t count, const char *id);
+
+/* The table and view that input is read against, until the next call. Both
+ * must stay valid. */
+void tam_tui_use(tam_tui_t *t, const tam_tui_actions_t *a, const char *view);
+
+/* The status line's hints for the view in use, from TAM_TUI_HINT entries.
+ * tam_tui_status makes each one clickable. Valid until the next call. */
+const char *tam_tui_hints(tam_tui_t *t);
+
+/* ---- Input ----------------------------------------------------------- */
+
+typedef enum {
+    TAM_TUI_EVENT_NONE = 0,
+    TAM_TUI_EVENT_ACTION, /* `action`: from a key, a click or a menu */
+    TAM_TUI_EVENT_TEXT,   /* `codepoint`: a key with no action */
+    TAM_TUI_EVENT_PASTE,  /* `text`, `len`: pasted outside a prompt */
+    TAM_TUI_EVENT_FOCUS,  /* a click moved to a row of `target` (`index`) */
+    TAM_TUI_EVENT_SCROLL, /* the wheel moved `target` */
+    TAM_TUI_EVENT_TAB,    /* a click chose tab `index` */
+    TAM_TUI_EVENT_CHANGE, /* the prompt's line (`text`) changed */
+    TAM_TUI_EVENT_SUBMIT, /* the prompt closed with `text` */
+    TAM_TUI_EVENT_ANSWER, /* the question was answered `yes` or not */
+    TAM_TUI_EVENT_CANCEL, /* the prompt, question, menu or help closed */
+    TAM_TUI_EVENT_REDRAW  /* something of the library's own changed */
+} tam_tui_event_type_t;
+
+typedef struct {
+    tam_tui_event_type_t type;
+    const char          *action;
+    bool                 clicked; /* from the mouse */
+    uint32_t             codepoint;
+    const char          *text; /* valid until the next call that takes `t` */
+    size_t               len;
+    size_t               index;
+    const void          *target; /* the tam_tui_list_t or tam_tui_view_t */
+    bool                 yes;
+    tam_key_event_t      key; /* for ACTION from a key, and TEXT */
+} tam_tui_event_t;
+
+/* Terminal bytes in, as tam_key_feed: returns how many were taken (0 when
+ * full), so loop with tam_tui_next until all are in. -1 on error. */
+int tam_tui_feed(tam_tui_t *t, const void *data, size_t len);
+/* The next event. 1 with an event, 0 when more bytes are needed. */
+int tam_tui_next(tam_tui_t *t, tam_tui_event_t *ev);
+/* True when bytes of a key are held. Wait about 50 ms for more, then call
+ * tam_tui_timeout, which releases a lone Escape (see tam_key_timeout). */
+bool tam_tui_waiting(const tam_tui_t *t);
+int tam_tui_timeout(tam_tui_t *t, tam_tui_event_t *ev);
+
+/* ---- Prompts, questions, menus and help ------------------------------ */
+
+typedef enum {
+    TAM_TUI_MODAL_NONE = 0,
+    TAM_TUI_MODAL_PROMPT,
+    TAM_TUI_MODAL_CONFIRM,
+    TAM_TUI_MODAL_MENU,
+    TAM_TUI_MODAL_HELP
+} tam_tui_modal_t;
+
+/* What is in front. frame_end draws it over the program's frame. */
+tam_tui_modal_t tam_tui_modal(const tam_tui_t *t);
+/* Close it without an event. */
+void tam_tui_dismiss(tam_tui_t *t);
+
+/* The most bytes a prompt holds. */
+#define TAM_TUI_PROMPT_MAX 4095
+
+typedef struct {
+    const char *label;   /* "Find" */
+    const char *initial; /* or NULL */
+    const char *submit;  /* the word for Enter: "Keep"; NULL for "OK" */
+    const char *const *history; /* oldest first; must outlive the prompt */
+    size_t             nhistory;
+    /* Tab: write the completed line for `text` into out. False for none. */
+    bool (*complete)(void *ctx, const char *text, char *out, size_t cap);
+    void *ctx;
+} tam_tui_prompt_options_t;
+
+/* A line editor on the bottom row. It replaces whatever was in front. */
+int tam_tui_prompt(tam_tui_t *t, const tam_tui_prompt_options_t *options);
+/* The line, and "" when there is no prompt. */
+const char *tam_tui_prompt_text(const tam_tui_t *t);
+/* Text beside the line, such as "1 of 5". */
+void tam_tui_prompt_note(tam_tui_t *t, const char *note);
+
+/* A question on the bottom row. It takes y, n, Enter for the marked answer
+ * or Escape; pasted text never answers it. Mark No (default_yes false) where
+ * data can be lost or mail sent. */
+int tam_tui_confirm(tam_tui_t *t, const char *question, bool default_yes);
+
+/* The menu of the view in use: its TAM_TUI_MENU entries, or with `all` every
+ * action. Typing narrows it. Choosing gives TAM_TUI_EVENT_ACTION. The
+ * "commands" action and a right click on a row open it without a call. */
+int tam_tui_menu(tam_tui_t *t, bool all);
+/* The title of menus opened from now on, such as the current row's name. */
+void tam_tui_menu_title(tam_tui_t *t, const char *title);
+
+/* The keys of the view in use. The "help" action opens it without a call. */
+int tam_tui_help(tam_tui_t *t);
+
+/* ---- Buttons and hit tests ------------------------------------------- */
+
+typedef struct {
+    const char *label;  /* drawn as "[ label ]" */
+    const char *action; /* the id a click gives; must outlive the frame */
+} tam_tui_button_t;
+
+/* Draw a row of buttons; `current` is marked with > <, SIZE_MAX for none.
+ * Returns the columns used. */
+int tam_tui_buttons(tam_tui_t *t, tam_tui_rect_t area, int row,
+                    const tam_tui_button_t *buttons, size_t count,
+                    size_t current);
+
+typedef enum {
+    TAM_TUI_HIT_NONE = 0,
+    TAM_TUI_HIT_ROW,    /* `target` list, `index` row */
+    TAM_TUI_HIT_LIST,   /* a list, not on a row */
+    TAM_TUI_HIT_VIEW,   /* `target` view */
+    TAM_TUI_HIT_TAB,    /* `index` tab */
+    TAM_TUI_HIT_ACTION, /* a hint or button: `action` */
+    TAM_TUI_HIT_ITEM    /* an entry of a menu */
+} tam_tui_hit_kind_t;
+
+typedef struct {
+    tam_tui_hit_kind_t kind;
+    const void        *target;
+    size_t             index;
+    const char        *action;
+} tam_tui_hit_t;
+
+/* What is at a cell of the last finished frame. While something is in front,
+ * only its own parts are found. */
+bool tam_tui_hit(const tam_tui_t *t, int row, int col, tam_tui_hit_t *out);
 
 #ifdef __cplusplus
 }

@@ -74,6 +74,43 @@ static plan_t plan(const tam_tui_status_t *s, int width, bool ascii)
     return p;
 }
 
+/* Each hint of the view in use takes a click. */
+static void hint_regions(tam_tui_t *t, const char *hints, size_t len, int col)
+{
+    const tam_tui_action_t *list[64];
+    size_t n = tui_actions_list(t->actions, t->view, list, 64);
+    for (size_t from = 0; from < len;) {
+        size_t end = from;
+        while (end < len && !(hints[end] == ' ' && end + 1 < len &&
+                              hints[end + 1] == ' '))
+            end++;
+        int width = tui_width(hints + from, end - from, t->ascii);
+        for (size_t i = 0; i < n; i++) {
+            char key[TUI_PENDING], text[192];
+            if (!(list[i]->flags & TAM_TUI_HINT) ||
+                !tam_tui_actions_key(t->actions, t->view, list[i]->id, key,
+                                     sizeof(key)))
+                continue;
+            int m = snprintf(text, sizeof(text), "%s %s", key,
+                             list[i]->title);
+            if (m > 0 && (size_t)m == end - from &&
+                memcmp(text, hints + from, end - from) == 0) {
+                tui_region(t, (tui_region_t){
+                                  .at = {t->rows - 1, col, 1, width},
+                                  .kind = TAM_TUI_HIT_ACTION,
+                                  .action = list[i]->id});
+                break;
+            }
+        }
+        col += width;
+        while (end < len && hints[end] == ' ') {
+            end++;
+            col++;
+        }
+        from = end;
+    }
+}
+
 void tam_tui_status(tam_tui_t *t, const tam_tui_status_t *status)
 {
     if (t == NULL || status == NULL) return;
@@ -84,9 +121,11 @@ void tam_tui_status(tam_tui_t *t, const tam_tui_status_t *status)
     tam_tui_rect_t left = {row.row, 1, 1, p.left_cols};
     tui_draw(t, left, 0, 0, status->left, TAM_TUI_NUL, 0, role, NULL, NULL,
              true);
-    if (p.hints_col >= 0)
+    if (p.hints_col >= 0) {
         tam_tui_put(t, row, 0, p.hints_col, status->hints, p.hints_len,
                     TAM_TUI_ROLE_STATUS);
+        hint_regions(t, status->hints, p.hints_len, p.hints_col);
+    }
     if (p.version_col >= 0)
         tam_tui_put(t, row, 0, p.version_col, p.version, TAM_TUI_NUL,
                     TAM_TUI_ROLE_DIM);

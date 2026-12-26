@@ -936,6 +936,31 @@ static void test_templates(void)
 	tam_actions_free(set);
 }
 
+/* A user's replace takes a key from a later built-in entry, when the user's
+ * entry merges with an earlier one. */
+static void test_replace_order(void)
+{
+	static const char base[] =
+		"version 1\nbind app.list Delete delete\nbind app.list s sort\n";
+	static const char user[] =
+		"version 1\nbind app.list s delete replace\n";
+	struct tam_action_source s[2] = {
+		{TAM_ACTION_LAYER_SYSTEM, "00-builtin-app.actions", base,
+		 sizeof(base) - 1},
+		{TAM_ACTION_LAYER_USER, "actions", user, sizeof(user) - 1},
+	};
+	tam_actions_t *set = NULL;
+	struct tam_action_key key;
+
+	CHECK(tam_actions_load_sources(s, 2, &set, NULL) == 0, "replace loads");
+	CHECK(tam_actions_parse_key("s", &key) == 0, "key");
+	const struct tam_action_entry *e =
+		tam_actions_lookup_chord(set, "app.list", &key);
+	CHECK(e != NULL && strcmp(e->id, "app.list.delete") == 0,
+	      "the key moved");
+	tam_actions_free(set);
+}
+
 int main(void)
 {
 	test_kb07_fixtures();
@@ -947,6 +972,7 @@ int main(void)
 	test_compose_adapter();
 	test_tokens();
 	test_templates();
+	test_replace_order();
 
 	printf("test_actions: %d passed, %d failed\n", g_pass, g_fail);
 	return g_fail == 0 ? 0 : 1;

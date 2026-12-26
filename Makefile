@@ -189,14 +189,17 @@ VTE_SAN_OBJS = $(patsubst src/vte/%.c,build/vte-asan/%.o,$(VTE_SRCS))
 VTE_LIB = build/libtam-vte.a
 VTE_TEST_BINS = build/test_vte_term build/test_vte_font build/test_vte_keys build/test_vte_render
 # libtam-tui.a: the shared terminal interface (plans/P12): screen, color
-# roles, splits, tabs, lists, views and the status line. Needs libc and
-# libtam.a.
+# roles, splits, tabs, lists, views and the status line, menus, prompts and
+# the mouse. Needs libc, libtam.a, libtam-actions.a and libtam-keymap.a.
 TUI_SRCS = src/tui/screen.c src/tui/text.c src/tui/layout.c src/tui/list.c \
-           src/tui/view.c src/tui/status.c
+           src/tui/view.c src/tui/status.c src/tui/actions.c \
+           src/tui/input.c src/tui/field.c src/tui/modal.c
 TUI_OBJS = $(patsubst src/tui/%.c,build/tui/%.o,$(TUI_SRCS))
 TUI_SAN_OBJS = $(patsubst src/tui/%.c,build/tui-asan/%.o,$(TUI_SRCS))
 TUI_LIB = build/libtam-tui.a
 TUI_TEST_BIN = build/test_tui
+TUI_INPUT_TEST_BIN = build/test_tui_input
+TUI_TEST_BINS = $(TUI_TEST_BIN) $(TUI_INPUT_TEST_BIN)
 # Extension protocols, as <name in our files>:<file in protocols/>.
 WIRE_EXT = xdg:xdg-shell viewporter:viewporter fractional:fractional-scale-v1 \
            cursor_shape:cursor-shape-v1 tablet:tablet-v2 \
@@ -526,10 +529,13 @@ $(TUI_LIB): $(TUI_OBJS)
 	$(AR) rcs $@ $^
 
 # The terminal core reads back what a frame writes.
-$(TUI_TEST_BIN): tests/test_tui.c tests/check.h $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -lm -Wl,--wrap=malloc -o $@
+$(TUI_TEST_BIN): tests/test_tui.c tests/check.h $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -lm -Wl,--wrap=malloc -o $@
 
-test-tui: $(TUI_TEST_BIN)
+$(TUI_INPUT_TEST_BIN): tests/test_tui_input.c tests/check.h $(TUI_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(TUI_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -o $@
+
+test-tui: $(TUI_TEST_BINS)
 	$(LUA) tests/run-native.lua bins $^
 
 build/wire build/wire-asan:
@@ -756,8 +762,8 @@ test-c:
 	+@$(RUN_SESSION) "libtam: test-c" $(MAKE) --no-print-directory _test-c
 
 _test-c:
-	@$(RUN_STAGE) "Build C test binaries" $(MAKE) $(PAR) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) build/test_font $(VTE_TEST_BINS) $(TUI_TEST_BIN) $(EXAMPLE_DIR)/tui
-	@$(RUN_EACH) "C, source and D-Bus tests" $(foreach b,$(UNIT_TEST_BINS) build/test_font $(VTE_TEST_BINS) $(TUI_TEST_BIN),./$(b)) \
+	@$(RUN_STAGE) "Build C test binaries" $(MAKE) $(PAR) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) build/test_font $(VTE_TEST_BINS) $(TUI_TEST_BINS) $(EXAMPLE_DIR)/tui
+	@$(RUN_EACH) "C, source and D-Bus tests" $(foreach b,$(UNIT_TEST_BINS) build/test_font $(VTE_TEST_BINS) $(TUI_TEST_BINS),./$(b)) \
 		"$(MAKE) --no-print-directory check-man" "$(LUA) tests/tam_test/run.lua tests/test_framework.lua" \
 		"$(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)" \
 		$(foreach c,c17 c23,"env CC='$(CC)' $(LUA) tests/check-source.lua headers $(c) $(DBUS_CFLAGS) $(SESSION_CFLAGS)") \
@@ -789,8 +795,8 @@ $(EXAMPLE_DIR)/system: examples/system.c $(CORE_LIB) | $(EXAMPLE_DIR)
 $(EXAMPLE_DIR)/terminal: examples/terminal.c $(CORE_LIB) | $(EXAMPLE_DIR)
 	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
 
-$(EXAMPLE_DIR)/tui: examples/tui.c $(TUI_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
-	$(CC) $(EXAMPLE_CFLAGS) $< $(TUI_LIB) $(CORE_LIB) -o $@
+$(EXAMPLE_DIR)/tui: examples/tui.c $(TUI_LIB) $(ACTIONS_LIB) $(KEYMAP_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(TUI_LIB) $(ACTIONS_LIB) $(KEYMAP_LIB) $(CORE_LIB) -o $@
 
 $(EXAMPLE_DIR)/render: examples/render.c $(RENDER_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
 	$(CC) $(EXAMPLE_CFLAGS) $(RENDER_CFLAGS) $< $(RENDER_LIB) $(CORE_LIB) -o $@
@@ -1058,14 +1064,14 @@ install-vte: install-core install-font install-keymap $(VTE_LIB)
 		'Libs: -L$${libdir} -ltam-vte -lm' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 
-install-tui: install-core $(TUI_LIB)
+install-tui: install-core install-actions install-keymap $(TUI_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_tui.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(TUI_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-tui' \
 		'Description: Tamlinux shared terminal interface' 'Version: $(VERSION)' \
-		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Requires: libtam-actions = $(VERSION), libtam-keymap = $(VERSION), libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-tui' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
 

@@ -252,6 +252,13 @@ int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
 int tam_actions_load_default(const char *prefix, tam_actions_t **out,
 	struct tam_action_diag_list *diags);
 
+/* The same with a program's built-in bindings (`base`: data in memory, in
+ * the system layer) under the files. Name it so that it sorts first, such as
+ * "00-builtin-<app>.actions". NULL is tam_actions_load_default. */
+int tam_actions_load_default_over(const struct tam_action_source *base,
+	const char *prefix, tam_actions_t **out,
+	struct tam_action_diag_list *diags);
+
 void tam_actions_free(tam_actions_t *set);
 
 /* Lowercase 64-char SHA-256 hex digest over the effective loaded files. */

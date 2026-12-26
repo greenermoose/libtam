@@ -8,7 +8,7 @@ only the archives and object files they use.
 | Archive | Stability | Runtime / link dependencies | Build-time headers |
 | --- | --- | --- | --- |
 | `libtam.a` | Default (freezes at 1.0) | `libc` only (glibc or musl) | C17 compiler, Linux UAPI headers (`linux/fs.h`, `sys/syscall.h`) |
-| `libtam-render.a` | Default (freezes at 1.0) | `libtam.a` (`libc` only) | Same as `libtam.a` |
+| `libtam-render.a` | Default (freezes at 1.0) | `libtam.a`, `libtam-actions.a`, `libtam-keymap.a` (`libc` only) | Same as `libtam.a` |
 | `libtam-portal.a` | Default (freezes at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
 | `libtam-dbus.a` | Default, optional (not frozen at 1.0) | `libtam.a`, `libdbus-1` (`dbus-1`) | `pkg-config`, `dbus-1` headers |
 | `libtam-display.a` | Experimental (optional) | `libtam.a` (`libc` only) | Linux kernel `<drm/...>` UAPI headers (no `libdrm`) |

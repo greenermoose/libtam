@@ -1,4 +1,4 @@
-.TH TAM_ACTIONS 3 "libtam 0.44.0" "libtam" "LIBTAM"
+.TH TAM_ACTIONS 3 "libtam 0.45.0" "libtam" "LIBTAM"
 .SH NAME
 tam_actions \- experimental keyboard action file parser, validator, lookup and writer
 .SH SYNOPSIS
@@ -20,6 +20,9 @@ int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
     const char *user_file, tam_actions_t **out,
     struct tam_action_diag_list *diags);
 int tam_actions_load_default(const char *prefix, tam_actions_t **out,
+    struct tam_action_diag_list *diags);
+int tam_actions_load_default_over(const struct tam_action_source *base,
+    const char *prefix, tam_actions_t **out,
     struct tam_action_diag_list *diags);
 void tam_actions_free(tam_actions_t *set);
 
@@ -193,6 +196,13 @@ and leaves
 .I out
 unchanged. When a higher file replaces a shorter or longer Compose trigger
 of a lower one, the set keeps only the replacement.
+.PP
+.B tam_actions_load_default_over
+loads the same files over a program's built\-in bindings, given as
+.I base
+(a file in memory, in the system layer) with a name that sorts first.
+.BR tam_tui (3)
+uses it.
 .SH RETURN VALUE
 Functions returning
 .B int

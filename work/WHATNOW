@@ -3,14 +3,21 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-26, with W84
+Updated: 2026-12-26, with W85
 
 
 STATE
 
+  0.45.0 on dev (W85): libtam-tui.a gains menus, prompts, questions, help,
+  the mouse and one action table for keys, hints, menus and --binds. It now
+  needs libtam-actions.a and libtam-keymap.a. libtam-actions gains
+  tam_actions_load_default_over and accepts a user's replace in either
+  entry order. make test, test-musl, test-void-glibc and test-void-musl
+  pass. No program uses it yet; tam-file is next (NB06). Nobody has tried
+  it on a real terminal or the console. Not installed.
+
   0.44.0 on dev (W84): libtam-tui.a, the screen, lists and status line of
-  plans/P12. make test-distros passes. No program uses it yet; 0.45.0
-  (menus, prompts, mouse) is next. Not installed.
+  plans/P12. make test-distros passes. Not installed.
 
   W83 (documents only): plans/P12-terminal-interface.md designs the shared
   terminal interface, libtam-tui.a (0.44.0 and 0.45.0). Fred approved the look on
@@ -462,7 +469,8 @@ STATE
 
 NEXT
 
-  0. P12 0.45.0 (menus, prompts, mouse): slice NB04 of Tamlinux 0.9.
+  0. P12: move tam-file onto libtam-tui (slice NB06 of Tamlinux 0.9).
+     Record the key changes P12 lists for it (D97).
 
   1. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
      libtam-portal.a — awaits Fred's decision once tam-atom and fred.*

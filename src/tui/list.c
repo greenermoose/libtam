@@ -56,6 +56,19 @@ void tam_tui_list_scroll(tam_tui_list_t *list, size_t count, long delta)
     tam_tui_list_set(list, count, list->current);
 }
 
+bool tam_tui_list_action(tam_tui_list_t *list, size_t count, const char *id)
+{
+    if (list == NULL || id == NULL) return false;
+    if (strcmp(id, "up") == 0) tam_tui_list_move(list, count, -1);
+    else if (strcmp(id, "down") == 0) tam_tui_list_move(list, count, 1);
+    else if (strcmp(id, "page-up") == 0) tam_tui_list_page(list, count, -1);
+    else if (strcmp(id, "page-down") == 0) tam_tui_list_page(list, count, 1);
+    else if (strcmp(id, "first") == 0) tam_tui_list_set(list, count, 0);
+    else if (strcmp(id, "last") == 0) tam_tui_list_set(list, count, SIZE_MAX);
+    else return false;
+    return true;
+}
+
 static void draw_row(tam_tui_t *t, tam_tui_rect_t area, int y,
                      const tam_tui_row_t *row, const tam_tui_list_model_t *model,
                      bool current, bool focused)
@@ -125,7 +138,15 @@ void tam_tui_list_draw(tam_tui_t *t, tam_tui_rect_t area, tam_tui_list_t *list,
     if (list->top > last_top(count, area.rows))
         list->top = last_top(count, area.rows);
 
+    tui_region(t, (tui_region_t){.at = area, .kind = TAM_TUI_HIT_LIST,
+                                 .target = list, .count = count,
+                                 .focused = focused});
     for (size_t y = 0; y < rows && list->top + y < count; y++) {
+        tui_region(t, (tui_region_t){
+                          .at = {area.row + (int)y, area.col, 1, area.cols},
+                          .kind = TAM_TUI_HIT_ROW, .target = list,
+                          .index = list->top + y, .count = count,
+                          .focused = focused});
         tam_tui_row_t row;
         memset(&row, 0, sizeof(row));
         model->row(model->ctx, list->top + y, &row);

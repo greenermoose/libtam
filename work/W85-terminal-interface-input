@@ -1,0 +1,42 @@
+W85 TERMINAL INTERFACE: MENUS, PROMPTS, MOUSE (0.45.0)
+
+Date: 2026-12-26
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: Do the next work slice for Tamlinux 0.9, coordinating with
+  other agents.", then "Start the plan".
+
+DONE
+
+  - src/tui/actions.c, input.c, field.c, modal.c, as plans/P12 designs
+    0.45.0. The action table becomes an action file, so user files rebind
+    it with the shared rules.
+  - tests/test_tui_input.c: every table action by key, clicks, prompts,
+    questions, menus, help, random input, and a pseudo-terminal that
+    resizes, suspends, resumes and is left as it was.
+  - examples/tui.c, tam_tui(3), tam_actions(3).
+  - make test (Arch), test-musl, test-void-glibc and test-void-musl pass. A
+    staged make install-tui links examples/tui.c. Nothing was installed.
+
+  Beyond the design: a question drops keys that arrive before it is drawn;
+  no_mouse in the open options; tam_actions_load_default_over.
+
+FIXED ON THE WAY
+
+  libtam-actions refused a user's "bind ... replace" when the built-in
+  entry that gained the key came before the one that lost it.
+  tests/test_actions.c covers it.
+
+FAILED
+
+  - An edit script left a file open and padded actions.c with NUL bytes.
+    The padding was removed and everything rebuilt and tested.
+  - Not tried: a real terminal or the Linux console by eye, and Shift
+    marking in tam-last (read in its source only).
+
+HANDOFF
+
+  - Next is tam-file on the library (NB06).

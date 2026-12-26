@@ -1,6 +1,6 @@
-.TH TAM_TUI 3 "libtam 0.44.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.45.0" "libtam" "LIBTAM"
 .SH NAME
-tam_tui \- one terminal interface: screen, lists, views and status line
+tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
 .nf
 .B #include <tam_tui.h>
@@ -17,14 +17,25 @@ tam_tui \- one terminal interface: screen, lists, views and status line
 .BR "tam_tui_list_set" ", " "_move" ", " "_page" ", " "_scroll" ", " "_draw"
 .BR "tam_tui_view_set" ", " "_scroll" ", " "_page" ", " "_sideways" ", " "_match" ", " "_draw"
 .BR "tam_tui_status" ", " "tam_tui_status_format" ", " "tam_tui_style"
+.PP
+.BI "tam_tui_actions_t *tam_tui_actions_new(const char *" program );
+.BR "tam_tui_actions_add" ", " "_add_app" ", " "_add_list" ", " "_load" ", " "_free"
+.BR "tam_tui_actions_lookup" ", " "_key" ", " "_binds"
+.BR "tam_tui_list_action" ", " "tam_tui_view_action" ", " "tam_tui_use" ", " "tam_tui_hints"
+.PP
+.BR "tam_tui_feed" ", " "tam_tui_next" ", " "tam_tui_waiting" ", " "tam_tui_timeout"
+.BR "tam_tui_prompt" ", " "_text" ", " "_note" ", " "tam_tui_confirm"
+.BR "tam_tui_menu" ", " "tam_tui_menu_title" ", " "tam_tui_help"
+.BR "tam_tui_modal" ", " "tam_tui_dismiss" ", " "tam_tui_buttons" ", " "tam_tui_hit"
 .fi
 .PP
 Link with
-.BR "\-ltam\-tui \-ltam" .
+.BR "\-ltam\-tui \-ltam\-actions \-ltam\-keymap \-ltam" .
 .SH DESCRIPTION
 The parts every Tamlinux terminal program shares.
 The library is experimental and outside the 1.0 API freeze.
 It reads no input, starts no timers and keeps no copy of a program's data.
+The program reads the terminal, passes the bytes in and takes events out.
 .SS Frames
 A program draws a whole frame each time, between
 .B tam_tui_frame_begin
@@ -33,8 +44,10 @@ and
 which writes only the cells that changed and nothing at all when none did.
 With a terminal in the options,
 .B tam_tui_open
-turns on raw input, the alternate screen and bracketed paste and hides the
-cursor, and
+turns on raw input, the alternate screen, bracketed paste and the mouse
+(unless
+.I no_mouse
+is set) and hides the cursor, and
 .B tam_tui_close
 calls
 .BR tam_tty_close .
@@ -78,6 +91,77 @@ The current row of a list has
 .BR > ,
 and reverse video when the list is focused; a marked row has
 .BR * .
+.SS Actions
+A program lists what it can do once, as a table of ids, titles, keys and
+flags, and adds it to a view.
+Keys, hints, menus, the help and a
+.B \-\-binds
+listing all come from that table.
+.B tam_tui_actions_add_app
+and
+.B _add_list
+add the keys every program and every list share.
+.B tam_tui_actions_load
+with
+.I user
+set merges the shared action files (see
+.BR tam_actions (3)),
+where a view is the context
+.IR program . view
+and an id is the command:
+.PP
+.nf
+version 1
+bind demo.default Ctrl+O open
+unbind demo.default chord k
+.fi
+.PP
+When a file is at fault it returns \-1, names the file and line in
+.I err
+and keeps the built\-in keys.
+.SS Input
+.B tam_tui_feed
+takes bytes and
+.B tam_tui_next
+gives events: an action (from a key, a click or a menu), text, paste, a
+moved or scrolled list, a tab, and what a prompt or question did.
+While
+.B tam_tui_waiting
+is true, a program waits about 50 ms for more bytes and then calls
+.BR tam_tui_timeout ,
+which releases a lone Escape.
+The
+.B help
+and
+.B commands
+actions open their box without a call.
+.SS Mouse
+A click moves to a row; a click on the current row of the focused list is
+.BR open .
+A right click opens the row's menu, or pastes in a prompt.
+The wheel scrolls what is under the pointer.
+Hints, buttons, tabs, menu entries,
+.B Yes
+and
+.B No
+take a click.
+There is no middle click and no timed double click.
+In
+.B tam\-last
+and
+.BR tam\-balm ,
+Shift keeps the mouse for marking screen text.
+.SS Prompts, questions, menus and help
+These go in front of the program's frame and are drawn by
+.BR tam_tui_frame_end .
+A prompt is a line editor on the bottom row with selection, the clipboard,
+undo, history and completion.
+A question takes
+.BR y ,
+.BR n ,
+Enter for the marked answer, or Escape; pasted text never answers it, and
+keys that arrive before it is drawn are dropped.
+Its field keys are fixed and do not come from the action files.
 .SS Small windows
 .B tam_tui_split
 closes panes, lowest
@@ -118,16 +202,24 @@ tam_tui_options_t options = {.tty = &tty};
 tam_tui_t *t = tam_tui_open(&options);
 tam_tui_list_t list = {0};
 tam_tui_list_model_t model = {.count = count, .row = row};
+tam_tui_actions_t *a = tam_tui_actions_new("demo");
+char err[256];
+tam_tui_actions_add_app(a, NULL);
+tam_tui_actions_add_list(a, NULL);
+tam_tui_actions_load(a, true, NULL, err, sizeof(err));
+tam_tui_use(t, a, "default");
 
 tam_tui_frame_begin(t);
 tam_tui_title(t, "demo", NULL);
 tam_tui_list_draw(t, tam_tui_body(t), &list, &model, true);
 tam_tui_status(t, &(tam_tui_status_t){.left = "3 rows"});
 tam_tui_frame_end(t);
-/* read a key, move with tam_tui_list_move, draw again */
+/* read, tam_tui_feed, tam_tui_next; on an action,
+   tam_tui_list_action(&list, 3, ev.action); draw again */
 tam_tui_close(t);
 .fi
 .SH SEE ALSO
+.BR tam_actions (3),
 .BR tam_key (3),
 .BR tam_tty (3),
 .BR tam_uni (3),

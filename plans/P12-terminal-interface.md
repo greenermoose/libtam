@@ -1,7 +1,8 @@
 # P12: One terminal interface
 
-- **Status:** `0.44.0` built 2026-12-26 (screen, lists, status line). Next
-  is `0.45.0`. Fred approved the look on 2026-12-26.
+- **Status:** `0.44.0` (screen, lists, status line) and `0.45.0` (menus,
+  prompts, mouse) built 2026-12-26. Next is `tam-file` on them (NB06). Fred
+  approved the look on 2026-12-26.
 - **Versions:** `0.44.0` (screen, lists, status line), `0.45.0` (menus,
   prompts, mouse)
 
@@ -202,6 +203,17 @@ Rules for the code:
 - A failed allocation returns an error and leaves the screen usable.
 - User bindings come from the shared action files, with contexts named
   `<program>.<view>`. Each program says how its old settings carry over.
+
+### As built in 0.45.0
+
+- `tam_tui_feed` takes bytes and `tam_tui_next` gives events. A question
+  drops keys that arrive before it is drawn.
+- `help` and `commands` open inside the library. A prompt's editing keys
+  are fixed; the action files rebind a program's actions only.
+- The library fixes a fault in `libtam-actions` that refused a user's
+  `replace` when the built-in entries were in one order.
+- Mouse marking with `Shift`: `tam-last`'s button handler skips mouse
+  reporting while `Shift` is held. Read in its source, not tried by hand.
 
 ## What each program needs
 

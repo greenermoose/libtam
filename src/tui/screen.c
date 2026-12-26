@@ -95,6 +95,7 @@ tam_tui_t *tam_tui_open(const tam_tui_options_t *options)
     t->tty = options->tty;
     t->write = options->write;
     t->ctx = options->ctx;
+    tam_key_init(&t->keys);
     for (int set = 0; set < TUI_SETS; set++) {
         for (int role = 0; role < TAM_TUI_ROLES; role++) {
             tam_tui_style_t plain = PLAIN;
@@ -131,7 +132,8 @@ tam_tui_t *tam_tui_open(const tam_tui_options_t *options)
             tam_tty_install_restore(t->tty) < 0 ||
             tam_tty_alt_screen(t->tty, true) < 0 ||
             tam_tty_cursor_visible(t->tty, false) < 0 ||
-            tam_tty_paste(t->tty, true) < 0) {
+            tam_tty_paste(t->tty, true) < 0 ||
+            (!options->no_mouse && tam_tty_mouse(t->tty, true) < 0)) {
             int err = errno;
             tam_tui_close(t);
             errno = err;
@@ -145,6 +147,10 @@ void tam_tui_close(tam_tui_t *t)
 {
     if (t == NULL) return;
     if (t->tty != NULL) tam_tty_close(t->tty);
+    tui_modal_free(t);
+    free(t->drawing.items);
+    free(t->shown.items);
+    free(t->clipboard.data);
     free(t->back);
     free(t->front);
     free(t);
@@ -343,6 +349,41 @@ void tam_tui_frame_begin(tam_tui_t *t)
     if (t == NULL) return;
     clear_cells(t->back, (size_t)t->rows * (size_t)t->cols);
     t->cursor_wanted = false;
+    t->drawing.len = 0;
+}
+
+void tui_region(tam_tui_t *t, tui_region_t region)
+{
+    tui_hits_t *h = &t->drawing;
+    if (h->len == h->cap) {
+        size_t cap = h->cap != 0 ? h->cap * 2 : 64;
+        tui_region_t *items = realloc(h->items, cap * sizeof(*items));
+        if (items == NULL) return; /* that part cannot be clicked */
+        h->items = items;
+        h->cap = cap;
+    }
+    region.front = t->drawing_front;
+    h->items[h->len++] = region;
+}
+
+bool tam_tui_hit(const tam_tui_t *t, int row, int col, tam_tui_hit_t *out)
+{
+    if (t == NULL || out == NULL) return false;
+    memset(out, 0, sizeof(*out));
+    for (size_t i = t->shown.len; i-- > 0;) {
+        const tui_region_t *r = &t->shown.items[i];
+        if (row < r->at.row || row - r->at.row >= r->at.rows ||
+            col < r->at.col || col - r->at.col >= r->at.cols)
+            continue;
+        /* A box that has closed is still on screen until the next frame. */
+        if ((t->modal != NULL) != r->front) return false;
+        out->kind = r->kind;
+        out->target = r->target;
+        out->index = r->index;
+        out->action = r->action;
+        return true;
+    }
+    return false;
 }
 
 typedef struct {
@@ -442,7 +483,16 @@ int tam_tui_frame_end(tam_tui_t *t)
         return -1;
     }
     if (t->suspended) return 0;
-    if (tam_tui_too_small(t)) too_small(t);
+    if (tam_tui_too_small(t)) {
+        too_small(t);
+        t->drawing.len = 0;
+    } else {
+        tui_modal_draw(t);
+    }
+    tui_hits_t hits = t->shown;
+    t->shown = t->drawing;
+    t->drawing = hits;
+    t->drawing.len = 0;
 
     out_t o;
     o.t = t;

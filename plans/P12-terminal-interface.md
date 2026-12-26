@@ -150,6 +150,9 @@ not used, because it begins the terminal's own key codes.
   There is no timed double click.
 - A right click opens the row's menu. In a text field it pastes.
 - The wheel scrolls what is under the pointer.
+- From `0.46.0` a program can ask to follow the pointer (`tam_tui_hover`):
+  the row under it becomes the current row, so one click opens it. Only
+  `tam-file` asks, for Fred's column design of 2026-12-26.
 - There is no middle click. In `tam-balm`, `Shift` keeps the mouse for
   marking screen text. Check `tam-last` in `0.45.0`.
 - `tam-view` asks for the mouse only when it fills the screen. A short

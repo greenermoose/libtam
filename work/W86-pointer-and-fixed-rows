@@ -1,0 +1,33 @@
+W86 FOLLOWING THE POINTER, AND ROWS THAT STAY (0.46.0)
+
+Date: 2026-12-26
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred, redesigning tam-file during its trial: "When using the mouse,
+  moving over a folder in the left column shows the list of sub-folders
+  and files in the center column."
+
+DONE
+
+  - tam_tty_mouse_motion: mode 1003, put back on suspend, close and
+    crash. Ending it asks for mode 1002 again, because terminals keep
+    only one of the three.
+  - tam_tui_hover and TAM_TUI_EVENT_HOVER: one event for each row or view
+    the pointer moves onto. Off unless a program asks, so the other
+    programs neither wake nor change.
+  - tam_tui_list_t.fixed: the first rows stay while the others scroll.
+  - A click below a list's last row has index SIZE_MAX, so a program can
+    tell it from a click on the first row.
+  - make test (Arch), test-musl, test-void-glibc and test-void-musl pass.
+    Nothing was installed.
+
+FAILED
+
+  - Nothing left failing. Not tried by a person yet.
+
+HANDOFF
+
+  Fred tries it in tam-file 0.3.4.

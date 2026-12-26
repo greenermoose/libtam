@@ -312,6 +312,14 @@ static void user_keys(void)
     unsetenv("XDG_DATA_HOME");
 }
 
+static void blank_line(void *ctx, size_t i, tam_tui_line_t *out)
+{
+    (void)ctx;
+    (void)i;
+    out->text = "";
+    out->len = 0;
+}
+
 /* ---- The mouse -------------------------------------------------------- */
 
 static void clicks(void)
@@ -330,6 +338,11 @@ static void clicks(void)
     CHECK(click("report.pdf").type == TAM_TUI_EVENT_FOCUS);
     list_focused = true;
     draw();
+
+    /* Below the last row it is the list, but no row of it. */
+    ev = mouse(0, 9, 4);
+    CHECK(ev.type == TAM_TUI_EVENT_FOCUS && ev.target == &list &&
+          ev.index == SIZE_MAX);
 
     ev = mouse(65, 3, 4);
     CHECK(ev.type == TAM_TUI_EVENT_SCROLL && ev.target == &list);
@@ -632,6 +645,95 @@ static void random_input(void)
     tam_tui_close(t);
 }
 
+/* ---- Rows that stay ---------------------------------------------------- */
+
+static void fixed_rows(void)
+{
+    open_screen(6, 60); /* four rows for six names */
+    list.fixed = 1;
+    list.current = NAMES - 1;
+    draw();
+    int y = 0, x = 0;
+    CHECK(find("drafts/", &y, &x) && y == 1 && list.page == 3);
+    CHECK(find("budget.csv", &y, &x) && y == 2);
+    CHECK(find("> zz", &y, &x) && y == 4 && !find("notes.md", &y, &x));
+    CHECK(mouse(64, 3, 4).type == TAM_TUI_EVENT_SCROLL);
+    draw();
+    CHECK(find("drafts/", &y, &x) && y == 1);
+    CHECK(find("notes.md", &y, &x) && y == 2 && list.current == 3);
+    /* Choosing it leaves the others where they are, and clicks find rows. */
+    list.top = 3;
+    list.current = 0;
+    draw();
+    CHECK(find("> drafts/", &y, &x) && find("budget.csv", &y, &x) && y == 2);
+    CHECK(click("photo.jpg").index == 4);
+    draw();
+    CHECK(click("drafts/").index == 0 && list.current == 0);
+    /* The wheel does not move the choice off a row that stays. */
+    draw();
+    mouse(64, 3, 4);
+    CHECK(list.current == 0);
+    /* More of them than there are rows. */
+    list.fixed = NAMES + 5;
+    draw();
+    list.fixed = 0;
+    draw();
+    CHECK(list.page == 4);
+    tam_tui_close(t);
+}
+
+/* ---- The pointer ------------------------------------------------------- */
+
+static void pointer(void)
+{
+    open_screen(12, 60);
+    int y = 0, x = 0;
+    CHECK(find("report.pdf", &y, &x));
+    /* 35: motion with no button. Nothing until the program asks. */
+    CHECK(mouse(35, y, x).type == TAM_TUI_EVENT_NONE && list.current == 0);
+    CHECK(tam_tui_hover(NULL, true) == -1);
+    CHECK(tam_tui_hover(t, true) == 0);
+    tam_tui_event_t ev = mouse(35, y, x);
+    CHECK(ev.type == TAM_TUI_EVENT_HOVER && !ev.clicked && ev.index == 2);
+    CHECK(ev.target == &list && list.current == 2);
+    draw();
+    /* Once for a row, however the pointer moves along it. */
+    CHECK(mouse(35, y, x + 3).type == TAM_TUI_EVENT_NONE);
+    /* A key moves the row away; the resting pointer does not take it back. */
+    tam_tui_list_move(&list, NAMES, 1);
+    draw();
+    CHECK(list.current == 3 && mouse(35, y, x).type == TAM_TUI_EVENT_NONE);
+    /* Off the rows and on again counts, and a drag does not. */
+    CHECK(mouse(35, 0, 0).type == TAM_TUI_EVENT_NONE);
+    CHECK(mouse(32, y, x).type == TAM_TUI_EVENT_NONE);
+    CHECK(mouse(35, y, x).type == TAM_TUI_EVENT_HOVER && list.current == 2);
+    draw();
+    /* So one click opens the row under the pointer. */
+    ev = mouse(0, y, x);
+    CHECK(is_action(ev, "open") && ev.clicked && ev.target == &list);
+    /* Not while something is in front. */
+    CHECK(tam_tui_menu(t, true) == 0);
+    draw();
+    CHECK(mouse(35, 2, 2).type == TAM_TUI_EVENT_NONE && list.current == 2);
+    tam_tui_dismiss(t);
+    draw();
+
+    /* A view takes it too. */
+    static tam_tui_view_t view;
+    const tam_tui_view_model_t none = {.count = count, .line = blank_line};
+    tam_tui_frame_begin(t);
+    tam_tui_view_draw(t, tam_tui_body(t), &view, &none);
+    CHECK(tam_tui_frame_end(t) == 0);
+    ev = mouse(35, 3, 3);
+    CHECK(ev.type == TAM_TUI_EVENT_HOVER && ev.target == &view);
+    CHECK(mouse(35, 5, 9).type == TAM_TUI_EVENT_NONE);
+
+    CHECK(tam_tui_hover(t, false) == 0);
+    draw();
+    CHECK(mouse(35, 1, 1).type == TAM_TUI_EVENT_NONE);
+    tam_tui_close(t);
+}
+
 /* ---- On a terminal ---------------------------------------------------- */
 
 static size_t drain(int fd, char *buf, size_t cap)
@@ -680,13 +782,18 @@ static void on_a_pty(void)
     draw();
     CHECK(drain(master, buf, sizeof(buf)) > 0);
 
+    CHECK(strstr(buf, "\x1b[?1003h") == NULL && tam_tui_hover(t, true) == 0);
+    drain(master, buf, sizeof(buf));
+    CHECK(strstr(buf, "\x1b[?1003h") != NULL && tty.mouse_motion);
     CHECK(tam_tui_suspend(t) == 0);
     drain(master, buf, sizeof(buf));
     CHECK(strstr(buf, "\x1b[?1000l") != NULL);
+    CHECK(strstr(buf, "\x1b[?1003l") != NULL && !tty.mouse_motion);
+    CHECK(tam_tui_hover(t, false) == -1);
     CHECK(tcgetattr(slave, &after) == 0);
     CHECK(after.c_lflag == before.c_lflag && after.c_iflag == before.c_iflag);
     CHECK(tam_tui_resume(t) == 0);
-    CHECK(tty.raw && tty.mouse_on && tty.paste_on);
+    CHECK(tty.raw && tty.mouse_on && tty.paste_on && tty.mouse_motion);
     draw();
     CHECK(drain(master, buf, sizeof(buf)) > 100);
 
@@ -702,6 +809,7 @@ static void on_a_pty(void)
     CHECK(tcgetattr(slave, &after) == 0);
     CHECK(after.c_lflag == before.c_lflag && after.c_iflag == before.c_iflag &&
           after.c_oflag == before.c_oflag);
+    CHECK(strstr(buf, "\x1b[?1003l") != NULL && !tty.mouse_motion);
     CHECK(!tty.raw && !tty.mouse_on && !tty.paste_on && !tty.alt_screen &&
           !tty.cursor_hidden);
 
@@ -710,6 +818,7 @@ static void on_a_pty(void)
     const tam_tui_options_t quiet = {.tty = &tty, .no_mouse = true};
     t = tam_tui_open(&quiet);
     CHECK(t != NULL && !tty.mouse_on);
+    CHECK(tam_tui_hover(t, true) == 0 && !tty.mouse_on && !tty.mouse_motion);
     tam_tui_close(t);
     close(slave);
     close(master);
@@ -723,6 +832,8 @@ int main(void)
     hints_and_binds();
     user_keys();
     clicks();
+    fixed_rows();
+    pointer();
     line_editor();
     questions();
     menus();

@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-26, with W85
+Updated: 2026-12-26, with W86
 
 
 STATE
+
+  0.46.0 on dev (W86): libtam-tui can follow the pointer (tam_tui_hover,
+  off unless a program asks), and a list can keep its first rows in view.
+  tam-file 0.3.4 uses both. make test, test-musl, test-void-glibc and
+  test-void-musl pass. Not installed.
 
   0.45.0 on dev (W85): libtam-tui.a gains menus, prompts, questions, help,
   the mouse and one action table for keys, hints, menus and --binds. It now

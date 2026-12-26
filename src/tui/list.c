@@ -46,13 +46,29 @@ static size_t last_top(size_t count, int page)
     return count > rows ? count - rows : 0;
 }
 
+static size_t fixed_rows(const tam_tui_list_t *list, size_t count)
+{
+    return list->fixed < count ? list->fixed : count;
+}
+
+/* `top` counts from the first row that scrolls. */
+static size_t top_of(const tam_tui_list_t *list, size_t fixed)
+{
+    return list->top > fixed ? list->top - fixed : 0;
+}
+
 void tam_tui_list_scroll(tam_tui_list_t *list, size_t count, long delta)
 {
     if (list == NULL || count == 0) return;
-    list->top = moved(list->top, delta, last_top(count, list->page));
+    size_t fixed = fixed_rows(list, count);
+    list->top = fixed + moved(top_of(list, fixed), delta,
+                              last_top(count - fixed, list->page));
     size_t rows = list->page > 0 ? (size_t)list->page : 1;
-    if (list->current < list->top) list->current = list->top;
-    if (list->current - list->top >= rows) list->current = list->top + rows - 1;
+    if (list->current >= fixed) {
+        if (list->current < list->top) list->current = list->top;
+        if (list->current - list->top >= rows)
+            list->current = list->top + rows - 1;
+    }
     tam_tui_list_set(list, count, list->current);
 }
 
@@ -129,28 +145,36 @@ void tam_tui_list_draw(tam_tui_t *t, tam_tui_rect_t area, tam_tui_list_t *list,
         model->row == NULL || area.rows <= 0 || area.cols <= 0)
         return;
     size_t count = model->count(model->ctx);
-    size_t rows = (size_t)area.rows;
-    list->page = area.rows;
+    /* At least one row scrolls, however low the window. */
+    size_t fixed = fixed_rows(list, count);
+    if (fixed >= (size_t)area.rows) fixed = (size_t)area.rows - 1;
+    size_t rows = (size_t)area.rows - fixed;
+    list->page = (int)rows;
     tam_tui_list_set(list, count, list->current);
-    if (list->current < list->top) list->top = list->current;
-    if (list->current - list->top >= rows)
-        list->top = list->current - rows + 1;
-    if (list->top > last_top(count, area.rows))
-        list->top = last_top(count, area.rows);
+    if (list->top < fixed) list->top = fixed;
+    if (list->current >= fixed) {
+        if (list->current < list->top) list->top = list->current;
+        if (list->current - list->top >= rows)
+            list->top = list->current - rows + 1;
+    }
+    if (list->top > fixed + last_top(count - fixed, list->page))
+        list->top = fixed + last_top(count - fixed, list->page);
 
     tui_region(t, (tui_region_t){.at = area, .kind = TAM_TUI_HIT_LIST,
                                  .target = list, .count = count,
                                  .focused = focused});
-    for (size_t y = 0; y < rows && list->top + y < count; y++) {
+    for (size_t y = 0; y < (size_t)area.rows; y++) {
+        size_t index = y < fixed ? y : list->top + y - fixed;
+        if (index >= count) break;
         tui_region(t, (tui_region_t){
                           .at = {area.row + (int)y, area.col, 1, area.cols},
                           .kind = TAM_TUI_HIT_ROW, .target = list,
-                          .index = list->top + y, .count = count,
+                          .index = index, .count = count,
                           .focused = focused});
         tam_tui_row_t row;
         memset(&row, 0, sizeof(row));
-        model->row(model->ctx, list->top + y, &row);
-        draw_row(t, area, (int)y, &row, model, list->top + y == list->current,
+        model->row(model->ctx, index, &row);
+        draw_row(t, area, (int)y, &row, model, index == list->current,
                  focused);
     }
 }

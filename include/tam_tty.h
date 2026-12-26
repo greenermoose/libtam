@@ -33,6 +33,7 @@ typedef struct tam_tty {
     bool alt_screen;
     bool cursor_hidden;
     bool mouse_on;
+    bool mouse_motion;
     bool paste_on;
     bool saved_termios;
     bool closed;
@@ -69,6 +70,10 @@ int tam_tty_cursor_visible(tam_tty_t *t, bool visible);
  * button is held (modes 1000, 1002 and 1006). A terminal without mode 1002
  * still reports the rest. */
 int tam_tty_mouse(tam_tty_t *t, bool enable);
+/* Also report motion while no button is held (mode 1003), as events with
+ * TAM_MOUSE_NONE. Enabling turns mouse reporting on; disabling leaves it on.
+ * tam_tty_mouse(t, false) turns both off. */
+int tam_tty_mouse_motion(tam_tty_t *t, bool enable);
 int tam_tty_paste(tam_tty_t *t, bool enable); /* bracketed paste */
 
 /* Refresh rows and columns from the terminal, falling back to 24x80. */

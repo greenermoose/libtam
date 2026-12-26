@@ -118,9 +118,50 @@ static const tui_region_t *region_at(const tam_tui_t *t, int row, int col)
     return NULL;
 }
 
+int tam_tui_hover(tam_tui_t *t, bool on)
+{
+    if (t == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (t->suspended) {
+        errno = EBUSY;
+        return -1;
+    }
+    /* A program that left the mouse alone still does. */
+    if (t->tty != NULL && t->tty->mouse_on &&
+        tam_tty_mouse_motion(t->tty, on) < 0)
+        return -1;
+    t->hover = on;
+    t->over = NULL;
+    return 0;
+}
+
+static int hover_event(tam_tui_t *t, const tam_key_event_t *m,
+                       tam_tui_event_t *ev)
+{
+    if (!t->hover || m->button != TAM_MOUSE_NONE || t->modal != NULL) return 0;
+    const tui_region_t *r = region_at(t, m->row - 1, m->col - 1);
+    if (r == NULL || r->front ||
+        (r->kind != TAM_TUI_HIT_ROW && r->kind != TAM_TUI_HIT_VIEW)) {
+        t->over = NULL;
+        return 0;
+    }
+    if (t->over == r->target && t->over_index == r->index) return 0;
+    t->over = r->target;
+    t->over_index = r->index;
+    if (r->kind == TAM_TUI_HIT_ROW)
+        tam_tui_list_set(r->target, r->count, r->index);
+    ev->type = TAM_TUI_EVENT_HOVER;
+    ev->target = r->target;
+    ev->index = r->index;
+    return 1;
+}
+
 static int mouse_event(tam_tui_t *t, const tam_key_event_t *m,
                        tam_tui_event_t *ev)
 {
+    if (m->motion && !m->release) return hover_event(t, m, ev);
     if (m->release || m->motion || m->button == TAM_MOUSE_MIDDLE) return 0;
     const tui_region_t *r = region_at(t, m->row - 1, m->col - 1);
     if (t->modal != NULL) return tui_modal_click(t, r, m, ev);
@@ -147,6 +188,8 @@ static int mouse_event(tam_tui_t *t, const tam_key_event_t *m,
         tam_tui_list_t *list = r->target;
         bool again = r->focused && list->current == r->index;
         tam_tui_list_set(list, r->count, r->index);
+        t->over = r->target;
+        t->over_index = r->index;
         if (m->button == TAM_MOUSE_RIGHT) {
             if (tam_tui_menu(t, false) < 0) return 0;
             /* The program still learns that the row moved. */
@@ -160,6 +203,7 @@ static int mouse_event(tam_tui_t *t, const tam_key_event_t *m,
     case TAM_TUI_HIT_LIST:
     case TAM_TUI_HIT_VIEW:
         if (m->button != TAM_MOUSE_LEFT) return 0;
+        ev->index = SIZE_MAX;
         ev->type = TAM_TUI_EVENT_FOCUS;
         return 1;
     case TAM_TUI_HIT_TAB:

@@ -207,8 +207,9 @@ typedef struct {
 
 typedef struct {
     size_t current;
-    size_t top;
-    int    page; /* rows at the last draw */
+    size_t top;   /* the first row shown below the fixed ones */
+    int    page;  /* rows at the last draw, without the fixed ones */
+    size_t fixed; /* the first rows, if any, that stay while others scroll */
 } tam_tui_list_t; /* start zeroed */
 
 /* Each keeps current below count. set takes SIZE_MAX for the last row. */
@@ -362,14 +363,17 @@ typedef enum {
     TAM_TUI_EVENT_ACTION, /* `action`: from a key, a click or a menu */
     TAM_TUI_EVENT_TEXT,   /* `codepoint`: a key with no action */
     TAM_TUI_EVENT_PASTE,  /* `text`, `len`: pasted outside a prompt */
-    TAM_TUI_EVENT_FOCUS,  /* a click moved to a row of `target` (`index`) */
+    TAM_TUI_EVENT_FOCUS,  /* a click moved to a row of `target` (`index`), or
+                           * with index SIZE_MAX fell on no row of it */
     TAM_TUI_EVENT_SCROLL, /* the wheel moved `target` */
     TAM_TUI_EVENT_TAB,    /* a click chose tab `index` */
     TAM_TUI_EVENT_CHANGE, /* the prompt's line (`text`) changed */
     TAM_TUI_EVENT_SUBMIT, /* the prompt closed with `text` */
     TAM_TUI_EVENT_ANSWER, /* the question was answered `yes` or not */
     TAM_TUI_EVENT_CANCEL, /* the prompt, question, menu or help closed */
-    TAM_TUI_EVENT_REDRAW  /* something of the library's own changed */
+    TAM_TUI_EVENT_REDRAW, /* something of the library's own changed */
+    TAM_TUI_EVENT_HOVER   /* the pointer moved onto a row or view (`target`,
+                           * `index`); only after tam_tui_hover */
 } tam_tui_event_type_t;
 
 typedef struct {
@@ -385,6 +389,11 @@ typedef struct {
     tam_key_event_t      key; /* for ACTION from a key, and TEXT */
 } tam_tui_event_t;
 
+/* Follow the pointer while no button is held. A row the pointer moves onto
+ * becomes its list's current row, with one HOVER event; so does a view. There
+ * is none while the pointer stays on that row, or while something is in front.
+ * Off at first, for each movement wakes the program. 0, or -1 with errno. */
+int tam_tui_hover(tam_tui_t *t, bool on);
 /* Terminal bytes in, as tam_key_feed: returns how many were taken (0 when
  * full), so loop with tam_tui_next until all are in. -1 on error. */
 int tam_tui_feed(tam_tui_t *t, const void *data, size_t len);

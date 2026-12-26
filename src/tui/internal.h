@@ -95,6 +95,9 @@ struct tam_tui {
     char             pending[TUI_PENDING]; /* the first key of a sequence */
     char             hints[256];
     tui_modal_t     *modal; /* what is in front, or NULL */
+    bool             hover;
+    const void      *over;  /* the list or view under the pointer, or NULL */
+    size_t           over_index;
     char             menu_title[128];
     tui_text_t       clipboard;
     char             result[TAM_TUI_PROMPT_MAX + 1]; /* a submitted line */

@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.45.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.46.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -24,6 +24,7 @@ tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .BR "tam_tui_list_action" ", " "tam_tui_view_action" ", " "tam_tui_use" ", " "tam_tui_hints"
 .PP
 .BR "tam_tui_feed" ", " "tam_tui_next" ", " "tam_tui_waiting" ", " "tam_tui_timeout"
+.BI "int tam_tui_hover(tam_tui_t *" t ", bool " on );
 .BR "tam_tui_prompt" ", " "_text" ", " "_note" ", " "tam_tui_confirm"
 .BR "tam_tui_menu" ", " "tam_tui_menu_title" ", " "tam_tui_help"
 .BR "tam_tui_modal" ", " "tam_tui_dismiss" ", " "tam_tui_buttons" ", " "tam_tui_hit"
@@ -85,6 +86,9 @@ and other characters outside ASCII are
 .BR ? .
 .SS Lists and views
 Both ask for the rows on screen by callback, so a long list costs no memory.
+The first
+.I fixed
+rows of a list stay in view while the others scroll.
 Their state is a small structure the program owns and starts zeroed.
 A row's and a line's text need only stay valid until the next call.
 The current row of a list has
@@ -146,6 +150,14 @@ and
 .B No
 take a click.
 There is no middle click and no timed double click.
+.PP
+After
+.BR tam_tui_hover ,
+a row the pointer moves onto becomes the current row of its list, with one
+.B TAM_TUI_EVENT_HOVER
+for each row or view, so that one click opens it.
+It is off at first, because each movement wakes the program.
+.PP
 In
 .B tam\-last
 and

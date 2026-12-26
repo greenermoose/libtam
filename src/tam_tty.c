@@ -64,7 +64,7 @@ static struct {
     const tam_tty_t *owner;     /* compared, never dereferenced, here */
     volatile sig_atomic_t active;
     int in_fd, out_fd;
-    volatile sig_atomic_t have_termios, mouse, paste, cursor_hidden, alt;
+    volatile sig_atomic_t have_termios, mouse, motion, paste, cursor_hidden, alt;
     struct termios saved;
 } g_restore;
 
@@ -80,6 +80,7 @@ static void snapshot(const tam_tty_t *t)
     if (t->saved_termios) g_restore.saved = t->saved;
     g_restore.have_termios = t->saved_termios;
     g_restore.mouse = t->mouse_on;
+    g_restore.motion = t->mouse_motion;
     g_restore.paste = t->paste_on;
     g_restore.cursor_hidden = t->cursor_hidden;
     g_restore.alt = t->alt_screen;
@@ -96,6 +97,7 @@ void tam_tty_restore_now(void)
     int saved_errno = errno;
     char seq[64];
     size_t n = 0;
+    if (g_restore.motion) put(seq, &n, "\x1b[?1003l");
     if (g_restore.mouse) put(seq, &n, "\x1b[?1006l\x1b[?1002l\x1b[?1000l");
     if (g_restore.paste) put(seq, &n, "\x1b[?2004l");
     if (g_restore.cursor_hidden) put(seq, &n, "\x1b[?25h");
@@ -109,6 +111,7 @@ void tam_tty_restore_now(void)
         n -= (size_t)w;
     }
     if (g_restore.have_termios) (void)tcsetattr(g_restore.in_fd, TCSANOW, &g_restore.saved);
+    g_restore.motion = 0;
     g_restore.mouse = g_restore.paste = g_restore.cursor_hidden = g_restore.alt = 0;
     g_restore.have_termios = 0;
     errno = saved_errno;
@@ -300,8 +303,20 @@ int tam_tty_cursor_visible(tam_tty_t *t, bool visible)
     return set_flag(t, &t->cursor_hidden, !visible, "\x1b[?25l", "\x1b[?25h");
 }
 
+int tam_tty_mouse_motion(tam_tty_t *t, bool enable)
+{
+    if (enable && tam_tty_mouse(t, true) < 0) return -1;
+    /* Terminals keep one of the modes 1000, 1002 and 1003, so ending 1003
+     * asks for 1002 again. */
+    return set_flag(t, t != NULL ? &t->mouse_motion : NULL, enable,
+                    "\x1b[?1003h", "\x1b[?1003l\x1b[?1002h");
+}
+
 int tam_tty_mouse(tam_tty_t *t, bool enable)
 {
+    if (t != NULL && !enable && t->mouse_motion &&
+        set_flag(t, &t->mouse_motion, false, "", "\x1b[?1003l") < 0)
+        return -1;
     return set_flag(t, &t->mouse_on, enable,
                     "\x1b[?1000h\x1b[?1002h\x1b[?1006h",
                     "\x1b[?1006l\x1b[?1002l\x1b[?1000l");
@@ -421,7 +436,7 @@ bool tam_tty_resized(tam_tty_t *t)
 
 enum {
     RESUME_RAW = 1, RESUME_CBREAK = 2, RESUME_ALT = 4, RESUME_HIDDEN = 8,
-    RESUME_MOUSE = 16, RESUME_PASTE = 32
+    RESUME_MOUSE = 16, RESUME_PASTE = 32, RESUME_MOTION = 64
 };
 
 int tam_tty_suspend(tam_tty_t *t)
@@ -437,6 +452,7 @@ int tam_tty_suspend(tam_tty_t *t)
     if (t->alt_screen) m |= RESUME_ALT;
     if (t->cursor_hidden) m |= RESUME_HIDDEN;
     if (t->mouse_on) m |= RESUME_MOUSE;
+    if (t->mouse_motion) m |= RESUME_MOTION;
     if (t->paste_on) m |= RESUME_PASTE;
     int rc = 0;
     rc |= tam_tty_mouse(t, false);
@@ -463,6 +479,7 @@ int tam_tty_resume(tam_tty_t *t)
     if (m & RESUME_ALT) rc |= tam_tty_alt_screen(t, true);
     if (m & RESUME_HIDDEN) rc |= tam_tty_cursor_visible(t, false);
     if (m & RESUME_MOUSE) rc |= tam_tty_mouse(t, true);
+    if (m & RESUME_MOTION) rc |= tam_tty_mouse_motion(t, true);
     if (m & RESUME_PASTE) rc |= tam_tty_paste(t, true);
     t->suspended = false;
     t->resume_modes = 0;

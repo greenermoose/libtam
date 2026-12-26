@@ -1,4 +1,4 @@
-.TH TAM_TTY 3 "libtam 0.45.0" "libtam" "LIBTAM"
+.TH TAM_TTY 3 "libtam 0.46.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tty \- ANSI terminal control, key input and mode restoration
 .SH SYNOPSIS
@@ -10,7 +10,7 @@ typedef struct {
     int  rows, cols;
     int  colors;       /* 0, 16, 256 or 16777216 */
     bool truecolor, sync_output, interactive;
-    bool raw, alt_screen, cursor_hidden, mouse_on, paste_on;
+    bool raw, alt_screen, cursor_hidden, mouse_on, mouse_motion, paste_on;
     /* saved termios, resize and signal state omitted */
 } tam_tty_t;
 
@@ -25,6 +25,7 @@ int tam_tty_cbreak(tam_tty_t *t, bool enable);
 int tam_tty_alt_screen(tam_tty_t *t, bool enable);
 int tam_tty_cursor_visible(tam_tty_t *t, bool visible);
 int tam_tty_mouse(tam_tty_t *t, bool enable);
+int tam_tty_mouse_motion(tam_tty_t *t, bool enable);
 int tam_tty_paste(tam_tty_t *t, bool enable);
 int tam_tty_size(tam_tty_t *t, int *rows, int *cols);
 int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms);
@@ -62,6 +63,9 @@ while a button is held (modes 1000, 1002 and 1006). They arrive as
 .B TAM_KEY_MOUSE
 events from
 .BR tam_key (3).
+.B tam_tty_mouse_motion
+also reports motion with no button held (mode 1003), and turns mouse
+reporting on if it was off.
 .PP
 .B tam_tty_read
 waits up to

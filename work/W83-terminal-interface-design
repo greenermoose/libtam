@@ -17,6 +17,9 @@ DONE
   - Added it to ROADMAP.md and plans/README-plans.
   - Checked mock-up lines fit 80 columns. No code, so no version change.
 
+  - Recorded Fred's answers: one title and one bottom row; a click on the
+    current row opens it; q quits tam-file.
+
 FAILED
 
   - Nothing. The programs were read, not run, and the key change list is

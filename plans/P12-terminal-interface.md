@@ -94,7 +94,8 @@ the cursor leaves the screen in a long folder. The shared list fixes it.
 
 ## Decisions in this design
 
-Each is a proposal until Fred approves the look.
+Each is a proposal until Fred approves the look, except those under Decided
+by Fred.
 
 ### Screen
 
@@ -228,6 +229,7 @@ Each needs a recorded migration note when its program moves.
 | `tam-file` | `Ctrl+S` changes the sort | `s` | `Ctrl+S` is Save |
 | `tam-file` | `/` finds, `Ctrl+F` filters | both narrow the list | one meaning |
 | `tam-file` | `gg`, `G`, `h`, `l` | kept, with `Home` `End` | habit |
+| `tam-file` | `q` is not bound | `q` quits | decided 2026-12-26 |
 | `tam-view` | `Ctrl+C` cancels | `Escape` or `Ctrl+\` | `Ctrl+C` is Copy |
 | `tam-grid` | `Space` opens commands | `Ctrl+E`; `Space` pages | one meaning |
 | `tam-grid` | `Ctrl+H` opens help | `Ctrl+G` | `Ctrl+H` is Backspace |
@@ -278,9 +280,16 @@ This list comes from key tables and a partial reading. The key checker
   their tests.
 - Changed keys break habits. Fred sees the list before any program moves.
 
+## Decided by Fred
+
+2026-12-26:
+
+- One title row and one bottom row are enough. Try it, and update this
+  plan if it is not.
+- A click on the current row opens it.
+- `q` quits `tam-file`, as long as nothing else there uses the key. Nothing
+  does today. In a find, filter or prompt, `q` is typed text.
+
 ## Open points
 
-- Are one title row and one bottom row enough?
-- Should a click on the current row open it?
-- Should `q` quit `tam-file`, as it leaves other list programs? Today it
-  says to use `Ctrl+Q`.
+- None.

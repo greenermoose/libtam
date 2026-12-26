@@ -74,3 +74,7 @@ IN THIS REPOSITORY
   Supporting: P11-low-level-graphics.md
       0.41.0 onward: fonts, keymaps and the Wayland wire shared with
       tam-atom and the terminals, outside the 1.0 freeze
+
+  Supporting: P12-terminal-interface.md
+      0.44.0 to 0.45.0: one terminal interface for the Tamlinux terminal
+      programs, outside the 1.0 freeze

@@ -3,10 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-25
+Updated: 2026-12-26, with W83
 
 
 STATE
+
+  W83 (documents only): plans/P12-terminal-interface.md designs the shared
+  terminal interface, libtam-tui.a (0.44.0 and 0.45.0). Fred has not yet
+  approved the look; do not start 0.44.0 before that.
 
   0.43.5 on dev: tam.proc.run_pool uses posix_spawn, so a large Lua process
   starts programs quickly (6 ms down to under 1 ms each with 120 MB held).
@@ -459,6 +463,8 @@ NEXT
      apps have proven the 0.17-0.32 APIs in real use.
 
 WAITING FOR FRED
+
+  The look in plans/P12-terminal-interface.md, with its three open points.
 
   The dock's authorized desktop trial, to verify the 0.21.0 bus
   adapter (it passed the libtam suite and a staged dock build).

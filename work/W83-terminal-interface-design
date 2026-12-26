@@ -1,0 +1,27 @@
+W83 TERMINAL INTERFACE DESIGN
+
+Date: 2026-12-26
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice for Tamlinux 0.9", then
+  "Start the plan".
+
+DONE
+
+  - Wrote plans/P12-terminal-interface.md: mock-ups, comparison of the
+    terminal programs, proposed libtam-tui.a, key changes, and checks for
+    0.44.0, 0.45.0 and the tam-file trial.
+  - Added it to ROADMAP.md and plans/README-plans.
+  - Checked mock-up lines fit 80 columns. No code, so no version change.
+
+FAILED
+
+  - Nothing. The programs were read, not run, and the key change list is
+    from key tables and a partial reading.
+
+HANDOFF
+
+  - Fred reviews the look. Then 0.44.0.

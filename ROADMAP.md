@@ -219,6 +219,17 @@ The Wayland wire, TrueType, filling and keymaps have one copy, here, for
 | **0.43.5** | `tam.proc.run_pool` starts programs without copying the caller's memory; the suite runs side by side | Done (2026-12-25) |
 | **0.43.4** | The suite passes on Alpine and Void; goals named together no longer build the same archive twice | Done (2026-12-25) |
 
+## Terminal interface
+
+`libtam-tui.a` gives the terminal programs one set of lists, menus,
+prompts, status line, colors and mouse handling. Outside the 1.0 freeze.
+The design is [P12](plans/P12-terminal-interface.md).
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.44.0** | Screen, lists and status line | Planned; the look awaits Fred |
+| **0.45.0** | Menus, prompts and mouse | Planned |
+
 ## How a milestone is done
 
 A milestone is done when its acceptance checks in the phase plan pass

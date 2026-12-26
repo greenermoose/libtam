@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.43.5` (branch `dev`)
+- **Current version:** `0.44.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -227,7 +227,7 @@ The design is [P12](plans/P12-terminal-interface.md).
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.44.0** | Screen, lists and status line | Planned; look approved 2026-12-26 |
+| **0.44.0** | Screen, lists and status line | Done (2026-12-26) |
 | **0.45.0** | Menus, prompts and mouse | Planned |
 
 ## How a milestone is done

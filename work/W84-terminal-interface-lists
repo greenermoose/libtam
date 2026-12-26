@@ -1,0 +1,40 @@
+W84 TERMINAL INTERFACE: SCREEN, LISTS, STATUS LINE (0.44.0)
+
+Date: 2026-12-26
+AI harness: Claude Code
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: Coordinate with the other claude session. Take a work slice
+  for Tamlinux 0.9 that is available and doesn't depend on on what it is
+  doing.", then "Start the plan".
+
+DONE
+
+  - libtam-tui.a and include/tam_tui.h, as plans/P12 designs 0.44.0:
+    frames that write only changed cells, color roles in three sets, splits,
+    title, tabs, list, view and status line. Needs libc and libtam.a only.
+  - tests/test_tui.c compares cells at 80x24, 40x12 and 20x5 in every color
+    set and in ASCII, reads 3000 random frames back through libtam-vte,
+    draws a 100000-row list and hostile names, and drives a pseudo-terminal.
+  - examples/tui.c; tam_tui(3). tam_tty_t gained a struct tag.
+  - make test (Arch) and make test-musl, test-void-glibc and test-void-musl
+    pass. make uninstall removes what install put there.
+
+  Beyond the design: a STATUS role; roles of a program's own from
+  TAM_TUI_ROLE_PROGRAM; lists and views are moved by calls and read no keys
+  (keys come with the actions table in 0.45.0).
+
+FAILED
+
+  - The first test run had wrong expected column counts, fixed in the tests.
+  - The dependency check failed while it looked at the test binary, which
+    links the terminal emulator and so libm. It now checks examples/tui.
+  - The first frame writer put 4 KiB on the stack; musl's limit is in
+    FRAME_FLAGS. The buffer is 2 KiB.
+  - Not tried: a real terminal or the Linux console by eye.
+
+HANDOFF
+
+  - Next is 0.45.0 (NB04).

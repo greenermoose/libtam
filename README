@@ -184,6 +184,13 @@ CAPABILITIES & MODULES
   mouse, bracketed paste, OSC 52 copy and DEC 2026 synchronized frames.
   ANSI/xterm only; no terminfo.
 
+  Module: tam_tui (libtam-tui.a)
+  Header / Symbol: tam_tui_* in <tam_tui.h>
+  Description: The shared terminal interface (plans/P12): frames that write
+  only changed cells, color roles, splits, title and tabs, lists and views
+  that ask for rows by callback, and the status line. Experimental. Link
+  libtam-tui.a before libtam.a.
+
   Module: tam_render (libtam-render.a)
   Header / Symbol: tam_source_*, tam_position_*, tam_render_* in
   <tam_render.h>

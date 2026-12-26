@@ -20,7 +20,7 @@ extern "C" {
 /* ANSI/xterm terminal control. There is no terminfo dependency: output uses
  * portable escape sequences and input is decoded by tam_key. */
 
-typedef struct {
+typedef struct tam_tty {
     int  in_fd;
     int  out_fd;
     int  rows;

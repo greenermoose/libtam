@@ -1,7 +1,7 @@
 # P12: One terminal interface
 
-- **Status:** look approved by Fred on 2026-12-26. No code yet. The newest
-  release is `0.43.5`.
+- **Status:** `0.44.0` built 2026-12-26 (screen, lists, status line). Next
+  is `0.45.0`. Fred approved the look on 2026-12-26.
 - **Versions:** `0.44.0` (screen, lists, status line), `0.45.0` (menus,
   prompts, mouse)
 
@@ -165,9 +165,12 @@ not used, because it begins the terminal's own key codes.
 
 ## The library
 
-A new archive, `libtam-tui.a`, with `include/tam_tui.h`. It needs libc,
-`libtam.a`, `libtam-actions.a` and `libtam-keymap.a`, and stays outside
-the 1.0 freeze so it can change while programs move to it.
+A new archive, `libtam-tui.a`, with `include/tam_tui.h`. It needs libc and
+`libtam.a`; from `0.45.0` also `libtam-actions.a` and `libtam-keymap.a`.
+It stays outside the 1.0 freeze so it can change while programs move to
+it. `0.44.0` adds a role the design did not list, for the status line, lets
+a program define roles of its own, and reads no keys: a list or view is
+moved by calls.
 
 The program keeps its own event loop. It passes input bytes in and takes
 events out: an action, an opened row, a finished prompt. The library

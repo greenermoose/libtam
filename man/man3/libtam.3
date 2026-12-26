@@ -1,4 +1,4 @@
-.TH LIBTAM 3 "libtam 0.43.5" "libtam" "LIBTAM"
+.TH LIBTAM 3 "libtam 0.44.0" "libtam" "LIBTAM"
 .SH NAME
 libtam \- the Tamlinux C foundation library
 .SH SYNOPSIS
@@ -130,6 +130,13 @@ pseudo-terminal and drawing. It is not frozen at 1.0 and needs
 libc and libm. See
 .BR tam_vte (3).
 .TP
+.B libtam-tui.a
+Experimental shared terminal interface: screen, color roles, splits, tabs,
+lists, views and the status line. It is not frozen at 1.0 and needs
+.BR libtam.a .
+See
+.BR tam_tui (3).
+.TP
 .B libtam-session.a
 Experimental libc-only logind D-Bus wire client for compositor device
 access. It is not frozen at 1.0 and needs libc only. See
@@ -232,6 +239,7 @@ installs the pages under
 .BR tam_font (3),
 .BR tam_vte (3),
 .BR tam_tty (3),
+.BR tam_tui (3),
 .BR tam_pager (3),
 .BR tam_render (3),
 .BR tam_dbus (3),

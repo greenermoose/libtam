@@ -134,3 +134,8 @@ P07 pre-freeze review (`R6`), added `tam_keymap(3)` and `tam_session(3)`,
 updated `man3`/README/dependency/plan docs, fixed a parallel-Make race on
 `build/.*flags.tmp`, and verified all four target distributions (`0.32.1`).
 [Record](work/W64-p07-review-and-docs).
+
+2026-12-26: Claude Code `2.1.358` (`claude-sonnet-5-6`) built `libtam-tui.a`,
+the screen, lists and status line of P12 (`0.44.0`), with its tests, man page
+and example, and verified `make test-distros`.
+[Record](work/W84-terminal-interface-lists).

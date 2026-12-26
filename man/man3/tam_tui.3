@@ -1,0 +1,134 @@
+.TH TAM_TUI 3 "libtam 0.44.0" "libtam" "LIBTAM"
+.SH NAME
+tam_tui \- one terminal interface: screen, lists, views and status line
+.SH SYNOPSIS
+.nf
+.B #include <tam_tui.h>
+.PP
+.BI "tam_tui_t *tam_tui_open(const tam_tui_options_t *" options );
+.BI "void tam_tui_close(tam_tui_t *" t );
+.BI "int tam_tui_suspend(tam_tui_t *" t ), " tam_tui_resume(tam_tui_t *" t );
+.BI "int tam_tui_resize(tam_tui_t *" t ", int " rows ", int " cols );
+.PP
+.BI "void tam_tui_frame_begin(tam_tui_t *" t );
+.BI "int tam_tui_frame_end(tam_tui_t *" t );
+.BR "tam_tui_put" ", " "tam_tui_fill" ", " "tam_tui_cursor" ", " "tam_tui_cell"
+.BR "tam_tui_split" ", " "tam_tui_title" ", " "tam_tui_tabs"
+.BR "tam_tui_list_set" ", " "_move" ", " "_page" ", " "_scroll" ", " "_draw"
+.BR "tam_tui_view_set" ", " "_scroll" ", " "_page" ", " "_sideways" ", " "_match" ", " "_draw"
+.BR "tam_tui_status" ", " "tam_tui_status_format" ", " "tam_tui_style"
+.fi
+.PP
+Link with
+.BR "\-ltam\-tui \-ltam" .
+.SH DESCRIPTION
+The parts every Tamlinux terminal program shares.
+The library is experimental and outside the 1.0 API freeze.
+It reads no input, starts no timers and keeps no copy of a program's data.
+.SS Frames
+A program draws a whole frame each time, between
+.B tam_tui_frame_begin
+and
+.BR tam_tui_frame_end ,
+which writes only the cells that changed and nothing at all when none did.
+With a terminal in the options,
+.B tam_tui_open
+turns on raw input, the alternate screen and bracketed paste and hides the
+cursor, and
+.B tam_tui_close
+calls
+.BR tam_tty_close .
+Without one, frames are drawn in memory, passed to the
+.I write
+function when there is one, and read back with
+.BR tam_tui_cell .
+The program watches for resizes with
+.B tam_tty_watch_resize
+and passes the new size to
+.BR tam_tui_resize .
+.SS Text
+Rows and columns in a drawing call are relative to its rectangle, and text is
+cut to it.
+Control characters, characters that reorder a line and invalid UTF\-8 are
+drawn as
+.BR ? ,
+so file names and messages cannot act on the terminal.
+.SS Colors and characters
+A program names a role
+.RB ( TAM_TUI_ROLE_TEXT ,
+DIM, TITLE, CURRENT, MARKED, ACCENT, WARNING, ERROR, MATCH, BORDER, STATUS),
+never a color.
+There are sets for 256 colors, the eight of the Linux console, and none,
+where only reverse, bold and underline are used.
+.B tam_tui_style
+changes a role, or defines one of the program's own from
+.BR TAM_TUI_ROLE_PROGRAM .
+Where the locale does not name UTF\-8, lines are
+.BR | ,
+.B \-
+and
+.BR + ,
+and other characters outside ASCII are
+.BR ? .
+.SS Lists and views
+Both ask for the rows on screen by callback, so a long list costs no memory.
+Their state is a small structure the program owns and starts zeroed.
+A row's and a line's text need only stay valid until the next call.
+The current row of a list has
+.BR > ,
+and reverse video when the list is focused; a marked row has
+.BR * .
+.SS Small windows
+.B tam_tui_split
+closes panes, lowest
+.I keep
+first, before any open pane gets less than its
+.IR min .
+Below 20 columns by 5 rows,
+.B tam_tui_frame_end
+shows that the window is too small in place of the frame.
+.SH RETURN VALUE
+.B tam_tui_open
+returns NULL, and the functions returning
+.I int
+return \-1 (except
+.BR tam_tui_put ,
+which returns the columns used, and
+.BR tam_tui_split ,
+the panes open), with
+.I errno
+set.
+A failed
+.B tam_tui_resize
+keeps the old size.
+After a failed
+.B tam_tui_frame_end
+the next frame is written in full.
+.SH EXAMPLE
+.nf
+static size_t count(void *ctx) { return 3; }
+static void row(void *ctx, size_t i, tam_tui_row_t *out) {
+    static const char *const names[] = {"one", "two", "three"};
+    out\->cells[0] = names[i];
+}
+
+tam_tty_t tty;
+tam_tty_open(&tty, 0, 1);
+tam_tui_options_t options = {.tty = &tty};
+tam_tui_t *t = tam_tui_open(&options);
+tam_tui_list_t list = {0};
+tam_tui_list_model_t model = {.count = count, .row = row};
+
+tam_tui_frame_begin(t);
+tam_tui_title(t, "demo", NULL);
+tam_tui_list_draw(t, tam_tui_body(t), &list, &model, true);
+tam_tui_status(t, &(tam_tui_status_t){.left = "3 rows"});
+tam_tui_frame_end(t);
+/* read a key, move with tam_tui_list_move, draw again */
+tam_tui_close(t);
+.fi
+.SH SEE ALSO
+.BR tam_key (3),
+.BR tam_tty (3),
+.BR tam_uni (3),
+.BR libtam (3)

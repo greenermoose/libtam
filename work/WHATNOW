@@ -3,14 +3,18 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-26, with W83
+Updated: 2026-12-26, with W84
 
 
 STATE
 
+  0.44.0 on dev (W84): libtam-tui.a, the screen, lists and status line of
+  plans/P12. make test-distros passes. No program uses it yet; 0.45.0
+  (menus, prompts, mouse) is next. Not installed.
+
   W83 (documents only): plans/P12-terminal-interface.md designs the shared
   terminal interface, libtam-tui.a (0.44.0 and 0.45.0). Fred approved the look on
-  2026-12-26, so 0.44.0 can start.
+  2026-12-26.
 
   0.43.5 on dev: tam.proc.run_pool uses posix_spawn, so a large Lua process
   starts programs quickly (6 ms down to under 1 ms each with 120 MB held).
@@ -457,6 +461,8 @@ STATE
 
 
 NEXT
+
+  0. P12 0.45.0 (menus, prompts, mouse): slice NB04 of Tamlinux 0.9.
 
   1. P07: 1.0.0 API freeze of libtam.a, libtam-render.a, and
      libtam-portal.a — awaits Fred's decision once tam-atom and fred.*

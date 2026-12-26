@@ -188,6 +188,15 @@ VTE_OBJS = $(patsubst src/vte/%.c,build/vte/%.o,$(VTE_SRCS))
 VTE_SAN_OBJS = $(patsubst src/vte/%.c,build/vte-asan/%.o,$(VTE_SRCS))
 VTE_LIB = build/libtam-vte.a
 VTE_TEST_BINS = build/test_vte_term build/test_vte_font build/test_vte_keys build/test_vte_render
+# libtam-tui.a: the shared terminal interface (plans/P12): screen, color
+# roles, splits, tabs, lists, views and the status line. Needs libc and
+# libtam.a.
+TUI_SRCS = src/tui/screen.c src/tui/text.c src/tui/layout.c src/tui/list.c \
+           src/tui/view.c src/tui/status.c
+TUI_OBJS = $(patsubst src/tui/%.c,build/tui/%.o,$(TUI_SRCS))
+TUI_SAN_OBJS = $(patsubst src/tui/%.c,build/tui-asan/%.o,$(TUI_SRCS))
+TUI_LIB = build/libtam-tui.a
+TUI_TEST_BIN = build/test_tui
 # Extension protocols, as <name in our files>:<file in protocols/>.
 WIRE_EXT = xdg:xdg-shell viewporter:viewporter fractional:fractional-scale-v1 \
            cursor_shape:cursor-shape-v1 tablet:tablet-v2 \
@@ -224,13 +233,14 @@ SAN_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 .PHONY: dbus _dbus install-dbus uninstall-dbus
 .PHONY: vte _vte test-vte install-vte uninstall-vte
+.PHONY: tui _tui test-tui install-tui uninstall-tui
 .PHONY: font _font test-font install-font uninstall-font
 .PHONY: all _all core _core portal _portal render _render display _display kms _kms keymap _keymap actions _actions tam-session _tam-session wire _wire test _test test-c _test-c test-lua _test-lua test-musl test-void-glibc test-void-musl test-distros coverage test-display test-kms test-keymap test-actions test-tam-session test-wire test-wire-interop test-wire-protocol check-wire-protocol wire-tables test-terminal check-man examples run-examples check-examples clean _clean install _install install-core install-portal install-render install-display install-kms install-keymap install-actions install-tam-session install-wire install-man install-lua uninstall _uninstall uninstall-core uninstall-portal uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-tam-session uninstall-wire uninstall-man uninstall-lua FORCE
 
 # These goals each start a sub-make, which cannot see what the others are
 # building. Named together under -j, they would write the same archives at
 # once, so run them one after another. Each still builds in parallel.
-SUBMAKE_GOALS = all core portal dbus render display kms keymap actions tam-session wire font vte test test-%
+SUBMAKE_GOALS = all core portal dbus render display kms keymap actions tam-session wire font vte tui test test-%
 ifneq ($(word 2,$(MAKECMDGOALS)),)
 ifneq ($(filter $(SUBMAKE_GOALS),$(MAKECMDGOALS)),)
 .NOTPARALLEL:
@@ -245,6 +255,7 @@ _all:
 	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) $(PAR) --no-print-directory $(PORTAL_LIB)
 	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) $(PAR) --no-print-directory $(DBUS_LIB)
 	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) $(PAR) --no-print-directory $(RENDER_LIB)
+	@$(RUN_STAGE) "Build libtam-tui.a" $(MAKE) $(PAR) --no-print-directory $(TUI_LIB)
 
 dbus:
 	+@$(RUN_SESSION) "libtam: dbus" $(MAKE) --no-print-directory _dbus
@@ -299,6 +310,12 @@ vte:
 
 _vte:
 	@$(RUN_STAGE) "Build libtam-vte.a" $(MAKE) $(PAR) --no-print-directory $(VTE_LIB)
+
+tui:
+	+@$(RUN_SESSION) "libtam: tui" $(MAKE) --no-print-directory _tui
+
+_tui:
+	@$(RUN_STAGE) "Build libtam-tui.a" $(MAKE) $(PAR) --no-print-directory $(TUI_LIB)
 
 actions:
 	+@$(RUN_SESSION) "libtam: actions" $(MAKE) --no-print-directory _actions
@@ -493,6 +510,26 @@ build/test_session: tests/test_session.c $(TAM_SESSION_SAN_OBJS) include/tam_ses
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(TAM_SESSION_SAN_OBJS) -o $@
 
 test-tam-session: build/test_session
+	$(LUA) tests/run-native.lua bins $^
+
+build/tui build/tui-asan:
+	mkdir -p $@
+
+build/tui/%.o: src/tui/%.c src/tui/internal.h $(wildcard include/*.h) build/.flags | build/tui
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -MMD -MP -c $< -o $@
+
+build/tui-asan/%.o: src/tui/%.c src/tui/internal.h $(wildcard include/*.h) build/.san-flags | build/tui-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
+
+$(TUI_LIB): $(TUI_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+# The terminal core reads back what a frame writes.
+$(TUI_TEST_BIN): tests/test_tui.c tests/check.h $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) $(FONT_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -lm -Wl,--wrap=malloc -o $@
+
+test-tui: $(TUI_TEST_BIN)
 	$(LUA) tests/run-native.lua bins $^
 
 build/wire build/wire-asan:
@@ -719,12 +756,12 @@ test-c:
 	+@$(RUN_SESSION) "libtam: test-c" $(MAKE) --no-print-directory _test-c
 
 _test-c:
-	@$(RUN_STAGE) "Build C test binaries" $(MAKE) $(PAR) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) build/test_font $(VTE_TEST_BINS)
-	@$(RUN_EACH) "C, source and D-Bus tests" $(foreach b,$(UNIT_TEST_BINS) build/test_font $(VTE_TEST_BINS),./$(b)) \
+	@$(RUN_STAGE) "Build C test binaries" $(MAKE) $(PAR) --no-print-directory $(CORE_TEST_BINS) $(PORTAL_TEST_BIN) $(DBUS_TEST_BIN) build/test_font $(VTE_TEST_BINS) $(TUI_TEST_BIN) $(EXAMPLE_DIR)/tui
+	@$(RUN_EACH) "C, source and D-Bus tests" $(foreach b,$(UNIT_TEST_BINS) build/test_font $(VTE_TEST_BINS) $(TUI_TEST_BIN),./$(b)) \
 		"$(MAKE) --no-print-directory check-man" "$(LUA) tests/tam_test/run.lua tests/test_framework.lua" \
 		"$(LUA) tests/run-native.lua bus ./$(PORTAL_TEST_BIN) ./$(DBUS_TEST_BIN)" \
 		$(foreach c,c17 c23,"env CC='$(CC)' $(LUA) tests/check-source.lua headers $(c) $(DBUS_CFLAGS) $(SESSION_CFLAGS)") \
-		"$(LUA) tests/check-source.lua deps $(CORE_TEST_BINS)"
+		"$(LUA) tests/check-source.lua deps $(CORE_TEST_BINS) $(EXAMPLE_DIR)/tui"
 
 test:
 	+@$(RUN_SESSION) "libtam: test" $(MAKE) --no-print-directory _test
@@ -752,6 +789,9 @@ $(EXAMPLE_DIR)/system: examples/system.c $(CORE_LIB) | $(EXAMPLE_DIR)
 $(EXAMPLE_DIR)/terminal: examples/terminal.c $(CORE_LIB) | $(EXAMPLE_DIR)
 	$(CC) $(EXAMPLE_CFLAGS) $< $(CORE_LIB) -o $@
 
+$(EXAMPLE_DIR)/tui: examples/tui.c $(TUI_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
+	$(CC) $(EXAMPLE_CFLAGS) $< $(TUI_LIB) $(CORE_LIB) -o $@
+
 $(EXAMPLE_DIR)/render: examples/render.c $(RENDER_LIB) $(CORE_LIB) | $(EXAMPLE_DIR)
 	$(CC) $(EXAMPLE_CFLAGS) $(RENDER_CFLAGS) $< $(RENDER_LIB) $(CORE_LIB) -o $@
 
@@ -769,7 +809,7 @@ $(EXAMPLE_DIR)/session: examples/session.c $(SESSION_LIB) $(DISPLAY_LIB) $(CORE_
 
 CORE_EXAMPLE_BINS = $(EXAMPLE_DIR)/data $(EXAMPLE_DIR)/containers \
                     $(EXAMPLE_DIR)/files $(EXAMPLE_DIR)/system \
-                    $(EXAMPLE_DIR)/terminal
+                    $(EXAMPLE_DIR)/terminal $(EXAMPLE_DIR)/tui
 OPTIONAL_EXAMPLE_BINS = $(EXAMPLE_DIR)/render $(EXAMPLE_DIR)/portal \
                         $(EXAMPLE_DIR)/display $(EXAMPLE_DIR)/session
 EXAMPLE_BINS = $(CORE_EXAMPLE_BINS) $(OPTIONAL_EXAMPLE_BINS)
@@ -890,7 +930,7 @@ _clean:
 # A sub-make cannot see what this make is already building, so under -j two
 # of them rebuild the same archives at once. Use one only when "install" is
 # the sole goal; otherwise keep every goal in this make.
-INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-font install-wire install-vte install-man install-lua
+INSTALL_GOALS = install-core install-portal install-dbus install-render install-keymap install-actions install-font install-wire install-vte install-tui install-man install-lua
 
 ifeq ($(MAKECMDGOALS),install)
 install:
@@ -900,7 +940,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, wire, vte, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
+	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, wire, vte, tui, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
@@ -1018,6 +1058,17 @@ install-vte: install-core install-font install-keymap $(VTE_LIB)
 		'Libs: -L$${libdir} -ltam-vte -lm' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 
+install-tui: install-core $(TUI_LIB)
+	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
+	install -m 644 include/tam_tui.h $(DESTDIR)$(PREFIX)/include/
+	install -m 644 $(TUI_LIB) $(DESTDIR)$(PREFIX)/lib/
+	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
+		'libdir=$${prefix}/lib' '' 'Name: libtam-tui' \
+		'Description: Tamlinux shared terminal interface' 'Version: $(VERSION)' \
+		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
+		'Libs: -L$${libdir} -ltam-tui' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
+	chmod 644 $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
+
 install-actions: install-core install-keymap $(ACTIONS_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_actions.h $(DESTDIR)$(PREFIX)/include/
@@ -1055,7 +1106,7 @@ uninstall:
 	+@$(RUN_SESSION) "libtam: uninstall" $(MAKE) --no-print-directory _uninstall
 
 _uninstall:
-	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-font uninstall-vte uninstall-tam-session uninstall-wire uninstall-session uninstall-man uninstall-lua
+	@$(RUN_STAGE) "Uninstall libtam" $(MAKE) --no-print-directory uninstall-core uninstall-portal uninstall-dbus uninstall-render uninstall-display uninstall-kms uninstall-keymap uninstall-actions uninstall-font uninstall-vte uninstall-tui uninstall-tam-session uninstall-wire uninstall-session uninstall-man uninstall-lua
 
 uninstall-wire:
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/,$(WIRE_HEADERS) lib/libtam-wire.a)
@@ -1072,6 +1123,10 @@ uninstall-font:
 uninstall-vte:
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/,$(VTE_HEADERS)) $(DESTDIR)$(PREFIX)/lib/libtam-vte.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
+
+uninstall-tui:
+	rm -f $(DESTDIR)$(PREFIX)/include/tam_tui.h $(DESTDIR)$(PREFIX)/lib/libtam-tui.a
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
 
 uninstall-keymap:
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_keymap.h $(DESTDIR)$(PREFIX)/include/tam_kbd.h $(DESTDIR)$(PREFIX)/lib/libtam-keymap.a

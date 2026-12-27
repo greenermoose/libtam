@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-27, with W91
+Updated: 2026-12-27, with W92
 
 
 STATE
+
+  0.51.1 on dev (W92): shorter rebuilds. The library is unchanged. Each
+  pkg-config file now lists its static archives. Not installed.
 
   0.51.0 on dev (W91): tam_link carries messages between two programs, and
   tam_jtree is the JSON tree that was in tam-dock. The dock and tam-lets

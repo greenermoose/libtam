@@ -310,6 +310,11 @@ make install also writes pkg-config files for the archives in
 $(PREFIX)/lib/pkgconfig/. Programs that use libtam, such as tam, find it with
 pkg-config libtam; programs that use the portal, such as tamlinux-tools'
 tam-file-select, use pkg-config libtam-portal, which adds libtam and D-Bus.
+Each file also lists its static libraries, so that a Makefile can relink
+a program when one of them changes:
+
+    LIBTAM_ARCHIVES := $(shell pkg-config --variable=archives libtam-tui)
+
 For a prefix outside pkg-config's default search path, add it once in your
 shell profile:
 

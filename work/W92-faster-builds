@@ -1,0 +1,32 @@
+W92 FASTER BUILDS (0.51.1)
+
+Date: 2026-12-27
+AI harness: codex 0.180.0, then Claude Code 2.1.358
+AI model: gpt-6.3-astra, then claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Reduce duplicated code, shorten clean Grow builds and everyday
+  rebuilds, and make libtam the common foundation for functionality shared
+  across Tamlinux."
+
+  The plan is tamlinux plans/P41-faster-builds.md.
+  Codex began the work and Claude finished it.
+
+DONE
+
+  - The compiler records which headers each object uses, for the normal,
+    sanitizer and coverage builds. A header edit rebuilds only its users;
+    before, it rebuilt everything.
+  - make and make install build all archives in one parallel stage. The
+    install step used to compile its extra archives one file at a time.
+  - Each pkg-config file has an "archives" variable. It names the static
+    libraries a program links, so its Makefile can relink when one changes:
+      pkg-config --variable=archives libtam-tui
+  - test_wire_cap uses objects that another build already made.
+
+CHECKED
+
+  make test, test-wire, test-wire-protocol and test-wire-interop pass.
+
+The measurements are in tamlinux work/W145-faster-builds.

@@ -1,9 +1,10 @@
-# Default libtam build is four static libraries (display/session are optional):
+# Default libtam build is five static libraries (display/session are optional):
 #   libtam.a         the core; needs only libc
 #   libtam-dbus.a    asynchronous D-Bus on tam_loop (pkg-config dbus-1)
 #   libtam-portal.a  desktop portals; needs D-Bus (pkg-config dbus-1)
 #   libtam-render.a  document source, layout and Markdown/HTML/Mermaid
 #                    rendering; needs only libtam.a
+#   libtam-tui.a     terminal widgets and input
 # Programs link them statically, so each carries only the objects it uses and
 # only users of the D-Bus archives load D-Bus.
 
@@ -259,11 +260,8 @@ all:
 	+@$(RUN_SESSION) "libtam: all" $(MAKE) --no-print-directory _all
 
 _all:
-	@$(RUN_STAGE) "Build libtam.a (core)" $(MAKE) $(PAR) --no-print-directory $(CORE_LIB)
-	@$(RUN_STAGE) "Build libtam-portal.a" $(MAKE) $(PAR) --no-print-directory $(PORTAL_LIB)
-	@$(RUN_STAGE) "Build libtam-dbus.a" $(MAKE) $(PAR) --no-print-directory $(DBUS_LIB)
-	@$(RUN_STAGE) "Build libtam-render.a" $(MAKE) $(PAR) --no-print-directory $(RENDER_LIB)
-	@$(RUN_STAGE) "Build libtam-tui.a" $(MAKE) $(PAR) --no-print-directory $(TUI_LIB)
+	+@$(RUN_STAGE) "Build default archives" $(MAKE) $(PAR) --no-print-directory \
+		$(CORE_LIB) $(PORTAL_LIB) $(DBUS_LIB) $(RENDER_LIB) $(TUI_LIB)
 
 dbus:
 	+@$(RUN_SESSION) "libtam: dbus" $(MAKE) --no-print-directory _dbus
@@ -366,7 +364,7 @@ build/display build/display-asan build/kms build/kms-asan:
 # Track compiler/flags as well as source/header dependencies, without forcing
 # unchanged objects to rebuild. Shell variables here contain build flags only.
 build/.flags: FORCE | build
-	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
+	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
 
 build/.display-flags: FORCE | build
 	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
@@ -523,10 +521,10 @@ test-tam-session: build/test_session
 build/tui build/tui-asan:
 	mkdir -p $@
 
-build/tui/%.o: src/tui/%.c src/tui/internal.h $(wildcard include/*.h) build/.flags | build/tui
+build/tui/%.o: src/tui/%.c include/tam.h build/.flags | build/tui
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -MMD -MP -c $< -o $@
 
-build/tui-asan/%.o: src/tui/%.c src/tui/internal.h $(wildcard include/*.h) build/.san-flags | build/tui-asan
+build/tui-asan/%.o: src/tui/%.c include/tam.h build/.san-flags | build/tui-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
 $(TUI_LIB): $(TUI_OBJS)
@@ -549,10 +547,10 @@ test-tui: $(TUI_TEST_BINS)
 build/wire build/wire-asan:
 	mkdir -p $@
 
-build/wire/%.o: src/%.c include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire
+build/wire/%.o: src/%.c build/.flags include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) -Isrc $(WIRE_IMPORTS) -MMD -MP -c $< -o $@
 
-build/wire-asan/%.o: src/%.c include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire-asan
+build/wire-asan/%.o: src/%.c build/.san-flags include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h | build/wire-asan
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc $(WIRE_IMPORTS) -MMD -MP -c $< -o $@
 
 $(WIRE_LIB): $(WIRE_OBJS)
@@ -579,8 +577,15 @@ wire-tables:
 build/test_wire: tests/test_wire.c $(WIRE_SAN_OBJS) include/tam_wire.h src/tam_wire_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
 
-build/test_wire_cap: tests/test_wire.c $(WIRE_SRCS) include/tam_wire.h src/tam_wire_internal.h | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -DTAM_WIRE_MAP_MAX_TEST=64 -Isrc $(WIRE_IMPORTS) tests/test_wire.c $(WIRE_SRCS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
+# The smaller limit changes only the map and its test. Use the same
+# instrumented protocol and transport objects as the ordinary wire tests.
+WIRE_CAP_OBJS = $(filter-out build/wire-asan/tam_wire_map.o,$(WIRE_SAN_OBJS)) build/wire-asan/map-cap.o
+
+build/wire-asan/map-cap.o: src/tam_wire_map.c build/.san-flags | build/wire-asan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -Isrc $(WIRE_IMPORTS) -DTAM_WIRE_MAP_MAX_TEST=64 -MMD -MP -c $< -o $@
+
+build/test_wire_cap: tests/test_wire.c $(WIRE_CAP_OBJS) include/tam_wire.h src/tam_wire_internal.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -DTAM_WIRE_MAP_MAX_TEST=64 -Isrc $(WIRE_IMPORTS) $< $(WIRE_CAP_OBJS) $(foreach s,$(WIRE_WRAPS),-Wl,--wrap=$(s)) -o $@
 
 build/test_wire_protocol: tests/test_wire_protocol.c $(WIRE_SAN_OBJS) include/tam_wire.h include/tam_wire_protocol.h src/tam_wire_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Isrc $< $(WIRE_SAN_OBJS) -o $@
@@ -604,24 +609,33 @@ test-wire-interop:
 		echo "test-wire-interop: skipped (wayland-client/wayland-server not found via pkg-config)"; \
 	fi
 
--include $(DISPLAY_OBJS:.o=.d) $(DISPLAY_SAN_OBJS:.o=.d) $(KMS_OBJS:.o=.d) $(KMS_SAN_OBJS:.o=.d) $(KEYMAP_OBJS:.o=.d) $(KEYMAP_SAN_OBJS:.o=.d) $(ACTIONS_OBJS:.o=.d) $(ACTIONS_SAN_OBJS:.o=.d) $(TAM_SESSION_OBJS:.o=.d) $(TAM_SESSION_SAN_OBJS:.o=.d) $(WIRE_OBJS:.o=.d) $(WIRE_SAN_OBJS:.o=.d)
+# Include only dependencies for objects we actually build. Keep generated
+# inputs explicit as well so a first parallel build has everything it needs.
+DEP_OBJS = $(OBJS) $(SAN_OBJS) $(RENDER_OBJS) $(RENDER_SAN_OBJS) \
+	$(DISPLAY_OBJS) $(DISPLAY_SAN_OBJS) $(KMS_OBJS) $(KMS_SAN_OBJS) \
+	$(KEYMAP_OBJS) $(KEYMAP_SAN_OBJS) $(ACTIONS_OBJS) $(ACTIONS_SAN_OBJS) \
+	$(TAM_SESSION_OBJS) $(TAM_SESSION_SAN_OBJS) $(WIRE_OBJS) $(WIRE_SAN_OBJS) \
+	$(FONT_OBJS) $(FONT_SAN_OBJS) $(VTE_OBJS) $(VTE_SAN_OBJS) \
+	$(TUI_OBJS) $(TUI_SAN_OBJS) build/wire-asan/map-cap.o \
+	build/tam_dbus.o build/tam_portal.o build/display-asan/tam_parse.o
+-include $(DEP_OBJS:.o=.d)
 
 build:
 	mkdir -p build
 
-build/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.flags | build
-	$(CC) $(CFLAGS) $(FRAME_FLAGS) -c $< -o $@
+build/%.o: src/%.c include/tam.h build/.flags | build
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) -MMD -MP -c $< -o $@
 
 build/tam_uni.o: src/tam_uni_tables.h
 
 build/tam_dbus.o: src/tam_dbus.c include/tam_dbus.h include/tam_loop.h build/.flags | build
-	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -MMD -MP -c $< -o $@
 
 $(DBUS_LIB): build/tam_dbus.o
 	$(AR) rcs $@ $^
 
 build/tam_portal.o: src/tam_portal.c include/tam.h include/tam_portal.h build/.flags | build
-	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(DBUS_CFLAGS) -MMD -MP -c $< -o $@
 
 $(CORE_LIB): $(OBJS)
 	rm -f $@
@@ -636,8 +650,8 @@ build/render:
 
 build/render/render_html.o build/render-san/render_html.o build/cov-render/render_html.o: src/render/html_entities.inc
 
-build/render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h build/.flags | build/render
-	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) -c $< -o $@
+build/render/%.o: src/render/%.c include/tam.h build/.flags | build/render
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) -MMD -MP -c $< -o $@
 
 $(RENDER_LIB): $(RENDER_OBJS)
 	rm -f $@
@@ -647,10 +661,10 @@ build/san build/render-san:
 	mkdir -p $@
 
 build/.san-flags: FORCE | build
-	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
+	@tmp="$@.tmp.$$$$"; printf '%s\n' '$(CC) $(CPPFLAGS) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS)' > "$$tmp" && { cmp -s "$$tmp" $@ && rm -f "$$tmp" || mv -f "$$tmp" $@; }
 
-build/san/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build/san
-	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -c $< -o $@
+build/san/%.o: src/%.c include/tam.h build/.san-flags | build/san
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
 build/san/tam_uni.o: src/tam_uni_tables.h
 
@@ -658,8 +672,8 @@ $(SAN_LIB): $(SAN_OBJS)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-build/render-san/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h build/.san-flags | build/render-san
-	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) -c $< -o $@
+build/render-san/%.o: src/render/%.c include/tam.h build/.san-flags | build/render-san
+	$(CC) $(CFLAGS) $(FRAME_FLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS) -MMD -MP -c $< -o $@
 
 $(RENDER_SAN_LIB): $(RENDER_SAN_OBJS)
 	rm -f $@
@@ -883,19 +897,20 @@ test-distros: test test-musl test-void-glibc test-void-musl
 COV_CFLAGS = -O0 -g -U_FORTIFY_SOURCE -fPIC -Iinclude -std=c17 -D_GNU_SOURCE -Wall -Wextra -Wpedantic --coverage
 COV_OBJS = $(patsubst src/%.c,build/cov/%.o,$(SRCS))
 COV_RENDER_OBJS = $(patsubst src/render/%.c,build/cov-render/%.o,$(RENDER_SRCS))
+-include $(COV_OBJS:.o=.d) $(COV_RENDER_OBJS:.o=.d)
 COV_LIB = build/cov/libtam.a
 COV_RENDER_LIB = build/cov/libtam-render.a
 
 build/cov build/cov-render:
 	mkdir -p $@
 
-build/cov/%.o: src/%.c $(wildcard include/*.h) src/tam_internal.h | build/cov
-	$(CC) $(COV_CFLAGS) -c $< -o $@
+build/cov/%.o: src/%.c include/tam.h | build/cov
+	$(CC) $(COV_CFLAGS) -MMD -MP -c $< -o $@
 
 build/cov/tam_uni.o: src/tam_uni_tables.h
 
-build/cov-render/%.o: src/render/%.c $(wildcard include/*.h) src/render/render_internal.h src/tam_internal.h | build/cov-render
-	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) -c $< -o $@
+build/cov-render/%.o: src/render/%.c include/tam.h | build/cov-render
+	$(CC) $(COV_CFLAGS) $(RENDER_CFLAGS) -MMD -MP -c $< -o $@
 
 $(COV_LIB): $(COV_OBJS)
 	rm -f $@
@@ -958,7 +973,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, wire, vte, tui, man, lua" $(MAKE) --no-print-directory $(INSTALL_GOALS)
+	+@$(RUN_STAGE) "Install libtam core, portal, dbus, render, keymap, actions, font, wire, vte, tui, man, lua" $(MAKE) $(PAR) --no-print-directory $(INSTALL_GOALS)
 
 install-lua:
 	install -d $(DESTDIR)$(LUADIR)/tam
@@ -980,7 +995,8 @@ install-core: $(CORE_LIB)
 	rm -f $(DESTDIR)$(PREFIX)/lib/libtam.so
 	install -d $(DESTDIR)$(PKGCONFIGDIR)
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam.a' '' 'Name: libtam' \
 		'Description: Tamlinux C foundation library' 'Version: $(VERSION)' \
 		'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam' > $(DESTDIR)$(PKGCONFIGDIR)/libtam.pc
@@ -990,7 +1006,8 @@ install-portal: install-core $(PORTAL_LIB)
 	install -m 644 include/tam_portal.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(PORTAL_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-portal' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-portal.a $${libdir}/libtam.a' '' 'Name: libtam-portal' \
 		'Description: Tamlinux desktop portal library' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION), dbus-1' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-portal' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-portal.pc
@@ -1000,7 +1017,8 @@ install-dbus: install-core $(DBUS_LIB)
 	install -m 644 include/tam_dbus.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(DBUS_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-dbus' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-dbus.a $${libdir}/libtam.a' '' 'Name: libtam-dbus' \
 		'Description: D-Bus integration for tam_loop' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION), dbus-1' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-dbus' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-dbus.pc
@@ -1010,7 +1028,8 @@ install-render: install-core $(RENDER_LIB)
 	install -m 644 include/tam_render.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(RENDER_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-render' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-render.a $${libdir}/libtam.a' '' 'Name: libtam-render' \
 		'Description: Tamlinux document source, layout and Markdown/HTML/Mermaid rendering' \
 		'Version: $(VERSION)' 'Requires: libtam = $(VERSION)' \
 		'Cflags: -I$${includedir} -D_FILE_OFFSET_BITS=64' \
@@ -1026,7 +1045,8 @@ install-display: install-core $(DISPLAY_LIB)
 	install -m 644 include/tam_display.h include/tam_vt.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(DISPLAY_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-display' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-display.a $${libdir}/libtam.a' '' 'Name: libtam-display' \
 		'Description: Tamlinux experimental owned DRM display operations' 'Version: $(DISPLAY_VERSION)' \
 		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-display' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display.pc
@@ -1037,7 +1057,8 @@ install-kms: install-core $(KMS_LIB)
 	install -m 644 include/tam_kms.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(KMS_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-kms' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-kms.a $${libdir}/libtam.a' '' 'Name: libtam-kms' \
 		'Description: Tamlinux compositor-mode atomic KMS library' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-kms' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-kms.pc
@@ -1048,7 +1069,8 @@ install-keymap: install-core $(KEYMAP_LIB)
 	install -m 644 include/tam_keymap.h include/tam_kbd.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(KEYMAP_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-keymap' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-keymap.a $${libdir}/libtam.a' '' 'Name: libtam-keymap' \
 		'Description: Tamlinux compiled keymaps, XKB_V1 export and Compose sequences' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-keymap' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-keymap.pc
@@ -1059,7 +1081,8 @@ install-font: install-core $(FONT_LIB)
 	install -m 644 include/tam_font.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(FONT_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-font' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-font.a' '' 'Name: libtam-font' \
 		'Description: Tamlinux TrueType parsing, kerning and antialiased filling' 'Version: $(VERSION)' \
 		'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-font -lm' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-font.pc
@@ -1071,7 +1094,8 @@ install-vte: install-core install-font install-keymap $(VTE_LIB)
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_vte_ttf.h
 	install -m 644 $(VTE_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-vte' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-vte.a $${libdir}/libtam-keymap.a $${libdir}/libtam.a' '' 'Name: libtam-vte' \
 		'Description: Tamlinux terminal core: parser, grid, fonts, keys and drawing' 'Version: $(VERSION)' \
 		'Requires: libtam-keymap = $(VERSION), libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-vte -lm' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
@@ -1084,7 +1108,9 @@ install-tui: install-core install-actions install-keymap $(TUI_LIB)
 	install -m 644 src/tui/standard.keys $(DESTDIR)$(PREFIX)/share/tamlinux/keys/
 	install -m 644 $(TUI_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-tui' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-tui.a $${libdir}/libtam-actions.a $${libdir}/libtam-keymap.a $${libdir}/libtam.a' \
+		'' 'Name: libtam-tui' \
 		'Description: Tamlinux shared terminal interface' 'Version: $(VERSION)' \
 		'Requires: libtam-actions = $(VERSION), libtam-keymap = $(VERSION), libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-tui' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
@@ -1095,7 +1121,8 @@ install-actions: install-core install-keymap $(ACTIONS_LIB)
 	install -m 644 include/tam_actions.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(ACTIONS_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-actions' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-actions.a $${libdir}/libtam.a $${libdir}/libtam-keymap.a' '' 'Name: libtam-actions' \
 		'Description: Tamlinux keyboard action file parser, validator, lookup and writer' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION), libtam-keymap = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-actions' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-actions.pc
@@ -1106,7 +1133,8 @@ install-tam-session: install-core $(TAM_SESSION_LIB)
 	install -m 644 include/tam_session.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(TAM_SESSION_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-session' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-session.a $${libdir}/libtam.a' '' 'Name: libtam-session' \
 		'Description: Tamlinux libc-only logind device session library' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-session' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-session.pc
@@ -1117,7 +1145,8 @@ install-wire: install-core $(WIRE_LIB)
 	install -m 644 $(WIRE_HEADERS) $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(WIRE_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-wire' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-wire.a $${libdir}/libtam.a' '' 'Name: libtam-wire' \
 		'Description: Tamlinux experimental Wayland wire protocol library' 'Version: $(VERSION)' \
 		'Requires: libtam = $(VERSION)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-wire' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-wire.pc
@@ -1200,7 +1229,8 @@ install-session: install-display $(SESSION_LIB)
 	install -m 644 include/tam_display_session.h $(DESTDIR)$(PREFIX)/include/
 	install -m 644 $(SESSION_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
-		'libdir=$${prefix}/lib' '' 'Name: libtam-display-session' \
+		'libdir=$${prefix}/lib' \
+		'archives=$${libdir}/libtam-display-session.a $${libdir}/libtam-display.a' '' 'Name: libtam-display-session' \
 		'Description: Tamlinux optional seat access and session observation' 'Version: $(DISPLAY_VERSION)' \
 		'Requires: libtam-display = $(DISPLAY_VERSION), $(SESSION_PC)' 'Cflags: -I$${includedir}' \
 		'Libs: -L$${libdir} -ltam-display-session' > $(DESTDIR)$(PKGCONFIGDIR)/libtam-display-session.pc

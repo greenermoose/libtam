@@ -18,6 +18,7 @@ typedef struct {
 
 struct tui_modal {
     tam_tui_modal_t kind;
+    tui_modal_t    *under; /* what the help covers, or NULL */
     bool            drawn; /* it has been on the screen */
     char            label[256]; /* prompt label, question or menu title */
 
@@ -54,10 +55,12 @@ tam_tui_modal_t tam_tui_modal(const tam_tui_t *t)
 
 void tui_modal_free(tam_tui_t *t)
 {
-    if (t->modal == NULL) return;
-    tui_field_free(&t->modal->field);
-    free(t->modal);
-    t->modal = NULL;
+    while (t->modal != NULL) {
+        tui_modal_t *under = t->modal->under;
+        tui_field_free(&t->modal->field);
+        free(t->modal);
+        t->modal = under;
+    }
 }
 
 void tam_tui_dismiss(tam_tui_t *t)
@@ -100,17 +103,25 @@ int tam_tui_prompt(tam_tui_t *t, const tam_tui_prompt_options_t *options)
     return 0;
 }
 
+/* The prompt, also while the help covers it. */
+static tui_modal_t *open_prompt(const tam_tui_t *t)
+{
+    tui_modal_t *m = t != NULL ? t->modal : NULL;
+    if (m != NULL && m->under != NULL) m = m->under;
+    return m != NULL && m->kind == TAM_TUI_MODAL_PROMPT ? m : NULL;
+}
+
 const char *tam_tui_prompt_text(const tam_tui_t *t)
 {
-    return tam_tui_modal(t) == TAM_TUI_MODAL_PROMPT ? t->modal->field.text
-                                                    : "";
+    const tui_modal_t *m = open_prompt(t);
+    return m != NULL ? m->field.text : "";
 }
 
 void tam_tui_prompt_note(tam_tui_t *t, const char *note)
 {
-    if (tam_tui_modal(t) == TAM_TUI_MODAL_PROMPT)
-        snprintf(t->modal->note, sizeof(t->modal->note), "%s",
-                 note != NULL ? note : "");
+    tui_modal_t *m = open_prompt(t);
+    if (m != NULL)
+        snprintf(m->note, sizeof(m->note), "%s", note != NULL ? note : "");
 }
 
 int tam_tui_confirm(tam_tui_t *t, const char *question, bool default_yes)
@@ -193,11 +204,92 @@ void tam_tui_menu_title(tam_tui_t *t, const char *title)
                  title != NULL ? title : "");
 }
 
+/* The keys of what the help covers. They are fixed, so not in the table. */
+typedef struct {
+    const char *key, *title;
+} fixed_key_t;
+
+static const fixed_key_t prompt_keys[] = {
+    {"Enter", "Accept"},
+    {"Escape", "Cancel"},
+    {"Up", "Earlier text"},
+    {"Down", "Later text"},
+    {"Tab", "Complete"},
+    {"Ctrl+Left", "Word left"},
+    {"Ctrl+Right", "Word right"},
+    {"Ctrl+A", "Select all"},
+    {"Ctrl+C", "Copy"},
+    {"Ctrl+X", "Cut"},
+    {"Ctrl+V", "Paste"},
+    {"Ctrl+Z", "Undo"},
+    {"Ctrl+Y", "Redo"},
+    {"Ctrl+K", "Clear the line"},
+    {"Ctrl+G", "Help"},
+};
+
+static const fixed_key_t question_keys[] = {
+    {"y", "Yes"},
+    {"n", "No"},
+    {"Enter", "The marked answer"},
+    {"Escape", "Cancel"},
+    {"g", "Help"},
+};
+
+static const fixed_key_t menu_keys[] = {
+    {"Letters", "Narrow the list"},
+    {"Up", "Up"},
+    {"Down", "Down"},
+    {"PageUp", "Page up"},
+    {"PageDown", "Page down"},
+    {"Enter", "Choose"},
+    {"Escape", "Close"},
+    {"Ctrl+G", "Help"},
+};
+
+static void collect_fixed(tui_modal_t *m, const fixed_key_t *keys, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        /* Not every prompt has history or completion. */
+        if (keys == prompt_keys &&
+            ((m->under->nhistory == 0 && (strcmp(keys[i].key, "Up") == 0 ||
+                                          strcmp(keys[i].key, "Down") == 0)) ||
+             (m->under->complete == NULL && strcmp(keys[i].key, "Tab") == 0)))
+            continue;
+        item_t *item = &m->items[m->nitems++];
+        item->id = "";
+        item->title = keys[i].title;
+        snprintf(item->key, sizeof(item->key), "%s", keys[i].key);
+    }
+}
+
+#define FIXED(m, keys) collect_fixed(m, keys, sizeof(keys) / sizeof((keys)[0]))
+
 int tam_tui_help(tam_tui_t *t)
 {
+    if (tam_tui_modal(t) == TAM_TUI_MODAL_HELP) return 0;
+    /* A prompt, question or menu waits underneath, as it was left. */
+    tui_modal_t *under = t != NULL ? t->modal : NULL;
+    if (under != NULL) t->modal = NULL;
     tui_modal_t *m = open_modal(t, TAM_TUI_MODAL_HELP, "Help");
-    if (m == NULL) return -1;
-    collect(t, m, false, true);
+    if (m == NULL) {
+        if (under != NULL) t->modal = under;
+        return -1;
+    }
+    m->under = under;
+    switch (under != NULL ? under->kind : TAM_TUI_MODAL_NONE) {
+    case TAM_TUI_MODAL_PROMPT:
+        FIXED(m, prompt_keys);
+        break;
+    case TAM_TUI_MODAL_CONFIRM:
+        FIXED(m, question_keys);
+        break;
+    case TAM_TUI_MODAL_MENU:
+        FIXED(m, menu_keys);
+        break;
+    default:
+        collect(t, m, false, true);
+        break;
+    }
     return 0;
 }
 
@@ -429,13 +521,10 @@ static void draw_help(tam_tui_t *t, tui_modal_t *m)
         t->drawing.items[i].kind = TAM_TUI_HIT_NONE;
 }
 
-void tui_modal_draw(tam_tui_t *t)
+static void draw_modal(tam_tui_t *t, tui_modal_t *m)
 {
-    tui_modal_t *m = t->modal;
-    if (m == NULL) return;
     t->cursor_wanted = false;
     m->drawn = true;
-    t->drawing_front = true;
     tam_tui_rect_t bottom = {t->rows - 1, 0, 1, t->cols};
     switch (m->kind) {
     case TAM_TUI_MODAL_PROMPT:
@@ -455,6 +544,15 @@ void tui_modal_draw(tam_tui_t *t)
     default:
         break;
     }
+}
+
+void tui_modal_draw(tam_tui_t *t)
+{
+    if (t->modal == NULL) return;
+    /* What the help covers still shows, but takes no click. */
+    if (t->modal->under != NULL) draw_modal(t, t->modal->under);
+    t->drawing_front = true;
+    draw_modal(t, t->modal);
     t->drawing_front = false;
 }
 
@@ -463,8 +561,12 @@ void tui_modal_draw(tam_tui_t *t)
 static int finished(tam_tui_t *t, tam_tui_event_t *ev,
                     tam_tui_event_type_t type)
 {
+    tui_modal_t *under = t->modal->under;
+    t->modal->under = NULL;
     tui_modal_free(t);
-    ev->type = type;
+    t->modal = under;
+    /* Closing the help goes back to a prompt; that cancels nothing. */
+    ev->type = under != NULL ? TAM_TUI_EVENT_REDRAW : type;
     return 1;
 }
 
@@ -658,7 +760,7 @@ static int help_key(tam_tui_t *t, const tam_key_event_t *key,
         tam_tui_view_set(v, m->nitems, SIZE_MAX);
         return redraw(ev);
     case TAM_KEY_CHAR:
-        if ((plain && key->codepoint == 'q') ||
+        if ((plain && (key->codepoint == 'q' || key->codepoint == 'g')) ||
             (key->mods == TAM_MOD_CTRL && key->codepoint == 'g'))
             return finished(t, ev, TAM_TUI_EVENT_CANCEL);
         return 0;
@@ -667,9 +769,21 @@ static int help_key(tam_tui_t *t, const tam_key_event_t *key,
     }
 }
 
+/* Ctrl+G opens the help from anywhere, and g where it is not typed text. */
+static bool wants_help(const tui_modal_t *m, const tam_key_event_t *key)
+{
+    if (m->kind == TAM_TUI_MODAL_HELP || key->type != TAM_KEY_CHAR ||
+        key->codepoint != 'g')
+        return false;
+    return key->mods == TAM_MOD_CTRL ||
+           (key->mods == 0 && m->kind == TAM_TUI_MODAL_CONFIRM && m->drawn);
+}
+
 int tui_modal_key(tam_tui_t *t, const tam_key_event_t *key,
                   tam_tui_event_t *ev)
 {
+    if (wants_help(t->modal, key))
+        return tam_tui_help(t) == 0 ? redraw(ev) : 0;
     switch (t->modal->kind) {
     case TAM_TUI_MODAL_PROMPT:
         return prompt_key(t, key, ev);

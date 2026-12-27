@@ -1,0 +1,34 @@
+W87 PLAIN g OPENS THE HELP (0.47.0)
+
+Date: 2026-12-27
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "yes, make plain g and q the rule. g g should go aay. We're not
+  replicating vim. We're developing our own set of keybindings that is
+  more intuitive."
+  Fred: "g should always mean "get help" or "guide me". If we can do
+  plain g, do that. If we need to add a modifier key (such as when plain
+  g would type a "g") then do Ctrl + G."
+
+DONE
+
+  - The shared table has g and Ctrl+G for help, q and Ctrl+Q for quit.
+    Both show on the bottom row by their plain key. g also closes help.
+  - Ctrl+G did nothing in a prompt or menu. Help now opens over a
+    prompt, question or menu with the keys that work there. Closing it
+    goes back, with the text, selection and undo as they were, and gives
+    TAM_TUI_EVENT_REDRAW, not CANCEL.
+  - tam_tui_prompt_text and _note still reach a prompt under the help.
+  - make test, test-musl, test-void-glibc and test-void-musl pass.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  A program with its own g key must move it when it takes this version:
+  tam-dump (go to offset) and tam-clif (first message).

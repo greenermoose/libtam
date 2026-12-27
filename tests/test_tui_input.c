@@ -38,7 +38,7 @@ static const tam_tui_action_t own[] = {
     {"copy", "Copy", {"Ctrl+C"}, TAM_TUI_MENU},
     {"delete", "Delete", {"Delete"}, TAM_TUI_MENU},
     {"sort", "Sort", {"s"}, 0},
-    {"top", "Top", {"g g"}, 0},
+    {"top", "Top", {"z z"}, 0},
     {"bottom", "Bottom", {"G"}, 0},
 };
 
@@ -210,10 +210,17 @@ static void every_action_by_key(void)
     CHECK(is_action(escape(), "cancel"));
 
     /* A sequence, and a first key that nothing follows. */
-    CHECK(send("g").type == TAM_TUI_EVENT_NONE);
-    CHECK(is_action(send("g"), "top"));
-    CHECK(send("g").type == TAM_TUI_EVENT_NONE);
+    CHECK(send("z").type == TAM_TUI_EVENT_NONE);
+    CHECK(is_action(send("z"), "top"));
+    CHECK(send("z").type == TAM_TUI_EVENT_NONE);
     CHECK(is_action(send("s"), "sort"));
+    CHECK(is_action(send("\x11"), "quit"));
+
+    /* g is the help at once, and closes it too. */
+    CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
+    CHECK(send("g").type == TAM_TUI_EVENT_CANCEL);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_NONE);
 
     /* A key with no action is text; a control key with none is nothing. */
     tam_tui_event_t ev = send("x");
@@ -238,23 +245,25 @@ static void every_action_by_key(void)
 static void hints_and_binds(void)
 {
     open_screen(12, 60);
-    CHECK(strcmp(tam_tui_hints(t), "Ctrl+G Help  Ctrl+E Commands") == 0);
+    CHECK(strcmp(tam_tui_hints(t),
+                 "g Help  q Quit  Ctrl+E Commands") == 0);
     CHECK(strstr(screen_row(11), "Ctrl+E Commands") != NULL);
     char key[64];
     CHECK(tam_tui_actions_key(actions, "browse", "up", key, sizeof(key)));
     CHECK(strcmp(key, "Up") == 0);
     CHECK(tam_tui_actions_key(actions, "browse", "top", key, sizeof(key)));
-    CHECK(strcmp(key, "g g") == 0);
+    CHECK(strcmp(key, "z z") == 0);
     CHECK(!tam_tui_actions_key(actions, "browse", "none", key, sizeof(key)));
 
     static out_t o;
     CHECK(tam_tui_actions_binds(actions, gather, &o) == 0);
+    CHECK(strstr(o.text, "default\tg\thelp\tHelp\n") != NULL);
     CHECK(strstr(o.text, "default\tCtrl+G\thelp\tHelp\n") != NULL);
     CHECK(strstr(o.text, "browse\tCtrl+C\tcopy\tCopy\n") != NULL);
     CHECK(strstr(o.text, "browse\t/\tfind\tFind\n") != NULL);
     CHECK(strstr(o.text, "browse\tShift+n\tfind-previous\t") != NULL ||
           strstr(o.text, "browse\tShift+N\tfind-previous\t") != NULL);
-    CHECK(strstr(o.text, "browse\tg g\ttop\tTop\n") != NULL);
+    CHECK(strstr(o.text, "browse\tz z\ttop\tTop\n") != NULL);
     tam_tui_close(t);
 }
 
@@ -351,7 +360,7 @@ static void clicks(void)
     CHECK(send(release).type == TAM_TUI_EVENT_NONE);
 
     /* Hints are clickable. */
-    ev = click("Ctrl+G Help");
+    ev = click("g Help");
     CHECK(ev.type == TAM_TUI_EVENT_REDRAW);
     CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
     tam_tui_dismiss(t);
@@ -403,6 +412,57 @@ static void prompt(const char *initial)
 }
 
 #define IS_LINE(want) CHECK(strcmp(tam_tui_prompt_text(t), want) == 0)
+
+/* The help goes over what is in front, and leaves it as it was. */
+static void help_over(void)
+{
+    int y = 0, x = 0;
+    open_screen(24, 70);
+    prompt(NULL);
+    send("bag");
+    IS_LINE("bag"); /* g is text here */
+    CHECK(send("\x07").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
+    IS_LINE("bag");
+    draw();
+    CHECK(find("Clear the line", &y, &x) && !find("Page up", &y, &x));
+    CHECK(strstr(screen_row(23), "Find: bag") != NULL);
+    CHECK(tam_tui_help(t) == 0); /* already open */
+    CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_PROMPT);
+    IS_LINE("bag");
+    send("s\x1a"); /* its undo is kept too */
+    IS_LINE("");
+    /* A click elsewhere closes the help, not the prompt under it. */
+    send("\x07");
+    draw();
+    CHECK(click("Esc Cancel").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_PROMPT);
+    send("\x07");
+    tam_tui_dismiss(t);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_NONE);
+
+    CHECK(tam_tui_confirm(t, "Delete it?", false) == 0);
+    CHECK(send("g").type == TAM_TUI_EVENT_NONE); /* not shown yet */
+    draw();
+    CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    draw();
+    CHECK(find("The marked answer", &y, &x));
+    CHECK(send("y").type == TAM_TUI_EVENT_NONE); /* answers nothing */
+    CHECK(escape().type == TAM_TUI_EVENT_REDRAW);
+    tam_tui_event_t ev = send("y");
+    CHECK(ev.type == TAM_TUI_EVENT_ANSWER && ev.yes);
+
+    send("\x05" "sor");
+    draw();
+    CHECK(send("\x07").type == TAM_TUI_EVENT_REDRAW);
+    draw();
+    CHECK(find("Narrow the list", &y, &x));
+    CHECK(send("q").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_MENU);
+    CHECK(is_action(send("\r"), "sort"));
+    tam_tui_close(t);
+}
 
 static void line_editor(void)
 {
@@ -588,7 +648,7 @@ static void menus(void)
     CHECK(send("\r").type == TAM_TUI_EVENT_REDRAW);
     CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
     draw();
-    CHECK(find("Ctrl+G", &y, &x));
+    CHECK(find("Help", &y, &x));
     CHECK(send("\x1b[F").type == TAM_TUI_EVENT_REDRAW);
     draw();
     CHECK(find("Bottom", &y, &x));
@@ -834,6 +894,7 @@ int main(void)
     clicks();
     fixed_rows();
     pointer();
+    help_over();
     line_editor();
     questions();
     menus();

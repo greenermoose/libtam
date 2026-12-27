@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.46.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.47.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -139,6 +139,15 @@ The
 and
 .B commands
 actions open their box without a call.
+Help is on
+.B g
+and
+.BR Ctrl+G .
+In a prompt or menu, where
+.B g
+is text,
+.B Ctrl+G
+opens it over them with the keys that work there, and closing it goes back.
 .SS Mouse
 A click moves to a row; a click on the current row of the focused list is
 .BR open .

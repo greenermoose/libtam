@@ -29,7 +29,7 @@ Browsing. The row under `>` is also shown in reverse video.
    Music/         │   photo.jpg          │
    Pictures/      │                      │ Bring the drawings.
                   │                      │
- 2 marked   2/5   sort: name            Ctrl+G Help  Ctrl+E Commands   v0.3.0
+ 2 marked   2/5   sort: name         g Help  q Quit  Ctrl+E Commands   v0.3.0
 ```
 
 The menu for one row, from a right click or `Ctrl+E`.
@@ -44,7 +44,7 @@ The menu for one row, from a right click or `Ctrl+E`.
    Pictures/      │            │   Cut                 Ctrl+X │
                   │            │   Mark                     v │
                   │            └──────────────────────────────┘
- 2 marked   2/5   sort: name            Ctrl+G Help  Ctrl+E Commands   v0.3.0
+ 2 marked   2/5   sort: name         g Help  q Quit  Ctrl+E Commands   v0.3.0
 ```
 
 A prompt takes the bottom row. A list being searched stays visible.
@@ -102,7 +102,7 @@ Fred approved the look, and these with it, on 2026-12-26.
 - One title row: program name, then the location or tabs.
 - One bottom row: state on the left, hints and version on the right.
   Prompts, questions and errors take this row. There is no second hint
-  row; `Ctrl+G` holds the rest.
+  row; the help (`g`) holds the rest.
 - Panes are divided by one line, not boxed. Boxes are only for menus and
   help.
 - The focused pane's current row is reverse video with `>`. In other
@@ -134,9 +134,10 @@ every list and view:
 | `Ctrl+F`, `/`, then `n` `N` | find; next and previous |
 | `Tab`, `Shift+Tab` or `Alt+I` | next or previous pane |
 | `Alt+1` to `Alt+0`, `Alt+P` `Alt+N` | choose a tab |
-| `Ctrl+E`, `Ctrl+G` | commands, help |
+| `g`; `Ctrl+G` where `g` is typed text | help, and nothing else |
+| `Ctrl+E` | commands |
 | `Escape` | close the overlay, prompt or search. Never quits |
-| `q` | leave the view in front; quit from the first one |
+| `q`; `Ctrl+Q` where `q` is typed text | leave the view in front; quit from the first one |
 
 Plain letters work only where no text is being typed. In a find, lists
 narrow to the matching rows and documents jump to the match. `Alt+[` is
@@ -245,15 +246,18 @@ Each needs a recorded migration note when its program moves.
 | `tam-file` | `Ctrl+O` opens the entry | `Enter` only | `Ctrl+O` asks what to open |
 | `tam-file` | `Ctrl+S` changes the sort | `s` | `Ctrl+S` is Save |
 | `tam-file` | `/` finds, `Ctrl+F` filters | both narrow the list | one meaning |
-| `tam-file` | `gg`, `G`, `h`, `l` | kept, with `Home` `End` | habit |
+| `tam-file` | `g g` goes to the first row | `Home`; `g` opens help | one meaning |
+| `tam-file` | `G`, `h`, `l` | kept, with `End` and the arrows | habit |
 | `tam-file` | `q` is not bound | `q` quits | decided 2026-12-26 |
 | `tam-view` | `Ctrl+C` cancels | `Escape` or `Ctrl+\` | `Ctrl+C` is Copy |
 | `tam-grid` | `Space` opens commands | `Ctrl+E`; `Space` pages | one meaning |
-| `tam-grid` | `Ctrl+H` opens help | `Ctrl+G` | `Ctrl+H` is Backspace |
+| `tam-grid` | `Ctrl+H` opens help | `g`, `Ctrl+G` | `Ctrl+H` is Backspace |
 | `tam-grid` | `Ctrl+U` clears a prompt | `Ctrl+K` | `Ctrl+U` is Update |
 | `tam-grid` | `Ctrl+W` deletes a word | `Ctrl+Backspace` | reserved key |
 | `tam-grid` | `Ctrl+A`, `Ctrl+E` in a prompt | `Home`, `End` | standard |
-| `tam-knox` | `g` opens help | `Ctrl+G` | `g` means go to |
+| `tam-knox` | `g` opens help | kept | one meaning |
+| `tam-dump` | `g` goes to an offset | another key | `g` is help |
+| `tam-clif` | `g` goes to the first message | `Home` | `g` is help |
 | `tam-edit` | `Alt+T` changes tabs | `Alt+P` `Alt+N` as well | one meaning |
 
 This list comes from key tables and a partial reading. The key checker
@@ -298,6 +302,10 @@ This list comes from key tables and a partial reading. The key checker
 - Changed keys break habits. Fred sees the list before any program moves.
 
 ## Decided by Fred
+
+2026-12-27: `g` always means help. A plain `g` opens it wherever letters
+are not typed, and `Ctrl+G` where they are. `q` quits the same way. These
+are our own keys, not Vim's, so `g g` is gone.
 
 2026-12-26:
 

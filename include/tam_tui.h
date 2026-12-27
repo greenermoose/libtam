@@ -268,7 +268,7 @@ void tam_tui_view_draw(tam_tui_t *t, tam_tui_rect_t area, tam_tui_view_t *view,
 typedef struct {
     const char *left;      /* state, or an error */
     int         left_role; /* 0 for the status line's own */
-    const char *hints;     /* "Ctrl+G Help  Ctrl+E Commands": two spaces between */
+    const char *hints;     /* "g Help  Ctrl+E Commands": two spaces between */
     const char *version;   /* "0.3.0", shown as v0.3.0 */
 } tam_tui_status_t;
 
@@ -314,7 +314,8 @@ void tam_tui_actions_free(tam_tui_actions_t *a);
 int tam_tui_actions_add(tam_tui_actions_t *a, const char *view,
                         const tam_tui_action_t *table, size_t count);
 
-/* The keys every program shares: help, commands, cancel, quit and pause. */
+/* The keys every program shares: help, quit, commands, cancel and pause.
+ * Help is g and Ctrl+G, quit q and Ctrl+Q. Give g no other meaning. */
 int tam_tui_actions_add_app(tam_tui_actions_t *a, const char *view);
 /* The keys every list and view shares: moving, open, mark, find, panes and
  * tabs. */
@@ -332,7 +333,7 @@ const char *tam_tui_actions_lookup(const tam_tui_actions_t *a,
                                    const char *view,
                                    const tam_key_event_t *key);
 
-/* The first key in effect for an id, as shown to people ("Ctrl+G"). Returns
+/* The first key in effect for an id, as shown to people ("Ctrl+E"). Returns
  * false, with "" in buf, when no key is bound. */
 bool tam_tui_actions_key(const tam_tui_actions_t *a, const char *view,
                          const char *id, char *buf, size_t cap);
@@ -452,7 +453,9 @@ int tam_tui_menu(tam_tui_t *t, bool all);
 /* The title of menus opened from now on, such as the current row's name. */
 void tam_tui_menu_title(tam_tui_t *t, const char *title);
 
-/* The keys of the view in use. The "help" action opens it without a call. */
+/* The keys of the view in use. The "help" action opens it without a call, and
+ * so does Ctrl+G over a prompt, question or menu, with the keys that work
+ * there. Closing it goes back to them with TAM_TUI_EVENT_REDRAW. */
 int tam_tui_help(tam_tui_t *t);
 
 /* ---- Buttons and hit tests ------------------------------------------- */

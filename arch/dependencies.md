@@ -50,7 +50,7 @@ dynamic linker and active sanitizer runtimes) appears in `NEEDED`.
 - **`gcov` (from `gcc`) and `lua`** for `make coverage` branch-coverage
   reports (`tools/coverage-report.lua`). Not required for plain `make test`.
 - **AFL++ (`extra/afl++`, optional)** for manual fuzzing against
-  `tests/fuzz.c --target=<ini|rec|key|b64|parse|uni|json|time|md|html|mmd> @@` using
+  `tests/fuzz.c --target=<ini|rec|key|b64|parse|uni|json|time|jtree|link|md|html|mmd> @@` using
   `tests/fuzz-corpus/`. Not required for `make test`.
 - **`wayland-client` and `wayland-server` (optional, test-only)** for
   `make test-wire-interop` (`tests/test_wire_interop.c`), which verifies

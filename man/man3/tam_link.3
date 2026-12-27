@@ -1,0 +1,76 @@
+.TH TAM_LINK 3 "libtam 0.51.0" "libtam" "LIBTAM"
+.SH NAME
+tam_link \- messages between two programs over a connected socket
+.SH SYNOPSIS
+.nf
+.B #include <tam_link.h>
+
+typedef void (*tam_link_msg_fn)(tam_link_t *link, const tam_link_msg_t *msg,
+                                void *data);
+typedef void (*tam_link_end_fn)(tam_link_t *link, int error, void *data);
+
+tam_link_t *tam_link_new(tam_loop_t *loop, int fd, tam_link_msg_fn msg,
+                         tam_link_end_fn end, void *data);
+void tam_link_free(tam_link_t *link);
+int tam_link_send(tam_link_t *link, const char *name, ...);
+size_t tam_link_waiting(const tam_link_t *link);
+const char *tam_link_get(const tam_link_msg_t *msg, const char *key);
+long tam_link_long(const tam_link_msg_t *msg, const char *key, long min,
+                   long max, long fallback);
+int tam_link_parse(char *line, size_t len, tam_link_msg_t *out);
+.fi
+.SH DESCRIPTION
+A message is one line: a name, then key=value fields separated by tabs. In a
+value, a backslash, tab, newline and carriage return are written \e\e, \et,
+\en and \er. Text is UTF-8 without other control characters. A line is at
+most TAM_LINK_LINE bytes with its newline and holds at most TAM_LINK_FIELDS
+fields. tam-dock and its applets talk this way.
+.PP
+.B tam_link_new
+watches
+.B fd
+on
+.B loop
+and calls
+.B msg
+for each message, whose text is valid until the callback returns. It calls
+.B end
+once, after every whole message that arrived. The error is 0 when the other
+side closed, EPROTO when it broke the rules, ENOBUFS when it stopped reading,
+or another errno. The link takes over the descriptor, and
+.B tam_link_free
+closes it; that is safe inside either callback.
+.PP
+.B tam_link_send
+takes const char * keys and values in pairs, ended by NULL. It never waits:
+what the socket does not take is kept, up to TAM_LINK_QUEUE bytes, and
+.B tam_link_waiting
+tells how much. There is no timer and nothing runs while both sides are quiet.
+.PP
+.B tam_link_get
+gives a field's value, and
+.B tam_link_long
+a whole number within the limits.
+.B tam_link_parse
+splits one line in place.
+.SH RETURN VALUE
+.B tam_link_new
+returns NULL with
+.B errno
+on failure and leaves the descriptor open.
+.B tam_link_send
+and
+.B tam_link_parse
+return 0, or \-1 with
+.BR errno .
+.SH ERRORS
+.B tam_link_send
+uses EINVAL for text that cannot be sent, EMSGSIZE for a line that is too
+long, ENOBUFS when the other side does not read (the end callback follows),
+EPIPE when the connection has ended, and ENOMEM.
+.B tam_link_parse
+uses EPROTO.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_loop (3),
+.BR tam_sock (3)

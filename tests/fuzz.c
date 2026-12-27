@@ -304,6 +304,35 @@ static void fuzz_json(const uint8_t *data, size_t len) {
     fuzz_json_one(data, len, TAM_JSON_JSONC, true);
 }
 
+/* A tree written out and read again is the same tree. */
+static void fuzz_jtree(const uint8_t *data, size_t len) {
+    tam_jtree *a = tam_jtree_parse_n((const char *)data, len, 0);
+    if (a == NULL) return;
+    const char *text = tam_jtree_format(a, TAM_JTREE_PRETTY);
+    if (text != NULL) {
+        tam_jtree *b = tam_jtree_parse(text);
+        assert(b != NULL && tam_jtree_equal(a, b));
+        tam_jtree_put(b);
+    }
+    tam_jtree_put(a);
+}
+
+static void fuzz_link(const uint8_t *data, size_t len) {
+    char *line = malloc(len + 1);
+    assert(line != NULL);
+    memcpy(line, data, len);
+    line[len] = '\0';
+    tam_link_msg_t msg;
+    if (tam_link_parse(line, len, &msg) == 0) {
+        assert(*msg.name != '\0' && msg.count <= TAM_LINK_FIELDS);
+        for (size_t i = 0; i < msg.count; i++) {
+            assert(tam_link_get(&msg, msg.keys[i]) != NULL);
+            assert(tam_utf8_valid(msg.values[i], strlen(msg.values[i])));
+        }
+    }
+    free(line);
+}
+
 static void fuzz_time(const uint8_t *data, size_t len) {
     tam_datetime_t dt = { .year = -7777 };
     tam_instant_t inst = { .sec = -7777, .nsec = -1 };
@@ -552,6 +581,8 @@ int main(int argc, char **argv) {
         else if (strcmp(t, "uni") == 0) fuzz_uni((const uint8_t *)buf, len);
         else if (strcmp(t, "json") == 0) fuzz_json((const uint8_t *)buf, len);
         else if (strcmp(t, "time") == 0) fuzz_time((const uint8_t *)buf, len);
+        else if (strcmp(t, "jtree") == 0) fuzz_jtree((const uint8_t *)buf, len);
+        else if (strcmp(t, "link") == 0) fuzz_link((const uint8_t *)buf, len);
         else if (strcmp(t, "md") == 0) fuzz_md((const uint8_t *)buf, len);
         else if (strcmp(t, "html") == 0) fuzz_html((const uint8_t *)buf, len);
         else if (strcmp(t, "mmd") == 0) fuzz_mmd((const uint8_t *)buf, len);
@@ -574,6 +605,8 @@ int main(int argc, char **argv) {
     run_target("uni", fuzz_uni, rounds);
     run_target("json", fuzz_json, rounds);
     run_target("time", fuzz_time, rounds);
+    run_target("jtree", fuzz_jtree, rounds);
+    run_target("link", fuzz_link, rounds);
     run_target("md", fuzz_md, rounds);
     run_target("html", fuzz_html, rounds);
     run_target("mmd", fuzz_mmd, rounds);

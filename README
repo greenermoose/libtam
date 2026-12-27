@@ -152,6 +152,18 @@ CAPABILITIES & MODULES
   only a stale socket, the peer's user id, connect with a timeout, and a line
   reader with one deadline for the whole line.
 
+  Module: tam_link
+  Header / Symbol: tam_link_* in <tam_link.h>
+  Description: Messages between two programs over a connected socket, as lines
+  of tab-separated key=value fields with size limits. Never waits; ends when
+  the other side breaks the rules, stops reading or closes. tam-dock and its
+  applets use it.
+
+  Module: tam_jtree
+  Header / Symbol: tam_jtree_* in <tam_jtree.h>
+  Description: JSON documents as a tree with counted references, to read,
+  change and write back; tam_json reads without building a tree.
+
   Module: tam_b64
   Header / Symbol: tam_b64_* in <tam_b64.h>
   Description: Base64 encode and decode, as OSC 52 clipboard copies use

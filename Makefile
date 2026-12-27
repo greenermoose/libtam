@@ -97,6 +97,8 @@ SRCS = src/tam_version.c \
        src/tam_parse.c \
        src/tam_loop.c \
        src/tam_watch.c \
+       src/tam_link.c \
+       src/tam_jtree.c \
        src/tam_exec_async.c
 
 OBJS = $(patsubst src/%.c,build/%.o,$(SRCS))
@@ -123,6 +125,8 @@ VEC_TEST_BIN = build/test_vec
 MAP_TEST_BIN = build/test_map
 JSON_TEST_BIN = build/test_json
 TIME_TEST_BIN = build/test_time
+JTREE_TEST_BIN = build/test_jtree
+LINK_TEST_BIN = build/test_link
 OOM_TEST_BIN = build/test_oom
 FUZZ_TEST_BIN = build/test_fuzz
 OOM_WRAPS = malloc calloc realloc strdup strndup
@@ -739,6 +743,10 @@ $(JSON_TEST_BIN): tests/test_json.c $(SAN_LIB) include/tam_json.h include/tam_ar
 $(TIME_TEST_BIN): tests/test_time.c $(SAN_LIB) include/tam_time.h include/tam_sv.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/test_time.c $(SAN_LIB) -o $@
 
+# JSON tree, and messages between two programs.
+$(JTREE_TEST_BIN) $(LINK_TEST_BIN): build/%: tests/%.c $(SAN_LIB) include/tam_jtree.h include/tam_link.h build/.san-flags | build
+	$(CC) $(CFLAGS) $(SAN_FLAGS) $< $(SAN_LIB) -o $@
+
 # OOM fault-injection harness wrapping heap allocators via -Wl,--wrap.
 $(OOM_TEST_BIN): tests/oom.c $(SAN_LIB) $(wildcard include/*.h) src/tam_internal.h build/.san-flags | build
 	$(CC) $(CFLAGS) $(SAN_FLAGS) tests/oom.c $(SAN_LIB) $(foreach s,$(OOM_WRAPS),-Wl,--wrap=$(s)) -o $@
@@ -751,7 +759,7 @@ $(FUZZ_TEST_BIN): tests/fuzz.c $(RENDER_SAN_LIB) $(SAN_LIB) $(wildcard include/*
 CORE_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) \
                  $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) \
                  $(LOOP_TEST_BIN) $(WATCH_TEST_BIN) $(ARENA_TEST_BIN) $(SV_TEST_BIN) \
-                 $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) \
+                 $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) $(JTREE_TEST_BIN) $(LINK_TEST_BIN) \
                  $(RENDER_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test-lua:
@@ -760,7 +768,7 @@ test-lua:
 _test-lua:
 	@$(RUN_STAGE) "Lua library tests" $(LUA) tests/tam_test/run.lua tests/test_lua_lib.lua
 
-UNIT_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(PORTAL_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) $(LOOP_TEST_BIN) $(WATCH_TEST_BIN) $(ARENA_TEST_BIN) $(SV_TEST_BIN) $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(RENDER_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
+UNIT_TEST_BINS = $(TEST_BIN) $(FILES_TEST_BIN) $(PORTAL_TEST_BIN) $(CULTIVAR_TEST_BIN) $(TERMINAL_TEST_BIN) $(PRIMITIVES_TEST_BIN) $(CHK_TEST_BIN) $(PARSE_TEST_BIN) $(UNI_TEST_BIN) $(LOOP_TEST_BIN) $(WATCH_TEST_BIN) $(ARENA_TEST_BIN) $(SV_TEST_BIN) $(VEC_TEST_BIN) $(MAP_TEST_BIN) $(JSON_TEST_BIN) $(TIME_TEST_BIN) $(JTREE_TEST_BIN) $(LINK_TEST_BIN) $(RENDER_LAYOUT_TEST_BIN) $(RENDER_TEST_BIN) $(OOM_TEST_BIN) $(FUZZ_TEST_BIN)
 
 test-c:
 	+@$(RUN_SESSION) "libtam: test-c" $(MAKE) --no-print-directory _test-c
@@ -902,7 +910,7 @@ COV_TEST_SRCS = tests/test_tam.c tests/test_tam_files.c tests/test_cultivar.c \
                 tests/test_parse.c tests/test_uni.c tests/test_loop.c \
                 tests/test_watch.c tests/test_arena.c tests/test_sv.c \
                 tests/test_vec.c tests/test_map.c tests/test_json.c \
-                tests/test_time.c tests/fuzz.c
+                tests/test_time.c tests/test_jtree.c tests/test_link.c tests/fuzz.c
 COV_RENDER_TEST_SRCS = tests/test_render_layout.c tests/test_render.c
 COV_BINS = $(patsubst tests/%.c,build/cov/%,$(COV_TEST_SRCS)) \
            $(patsubst tests/%.c,build/cov/%,$(COV_RENDER_TEST_SRCS)) \
@@ -965,6 +973,7 @@ install-core: $(CORE_LIB)
 		include/tam_vec.h include/tam_map.h include/tam_json.h include/tam_time.h include/tam_parse.h include/tam_uni.h \
 		include/tam_key.h include/tam_tty.h include/tam_pager.h include/tam_io.h \
 		include/tam_loop.h include/tam_watch.h include/tam_proc.h include/tam_sock.h include/tam_b64.h \
+		include/tam_link.h include/tam_jtree.h \
 		$(DESTDIR)$(PREFIX)/include/
 	install -d $(DESTDIR)$(PREFIX)/lib
 	install -m 644 $(CORE_LIB) $(DESTDIR)$(PREFIX)/lib/
@@ -1165,6 +1174,7 @@ uninstall-core:
 		$(DESTDIR)$(PREFIX)/include/tam_pager.h $(DESTDIR)$(PREFIX)/include/tam_io.h \
 		$(DESTDIR)$(PREFIX)/include/tam_loop.h $(DESTDIR)$(PREFIX)/include/tam_watch.h $(DESTDIR)$(PREFIX)/include/tam_proc.h \
 		$(DESTDIR)$(PREFIX)/include/tam_sock.h $(DESTDIR)$(PREFIX)/include/tam_b64.h \
+		$(DESTDIR)$(PREFIX)/include/tam_link.h $(DESTDIR)$(PREFIX)/include/tam_jtree.h \
 		$(DESTDIR)$(PREFIX)/lib/libtam.a
 	rm -f $(DESTDIR)$(PREFIX)/lib/libtam.so
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam.pc

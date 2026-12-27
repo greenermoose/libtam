@@ -21,9 +21,9 @@ extern "C" {
 /* ========================================================================= */
 
 #define TAM_VERSION_MAJOR 0
-#define TAM_VERSION_MINOR 50
+#define TAM_VERSION_MINOR 51
 #define TAM_VERSION_PATCH 0
-#define TAM_VERSION_STRING "0.50.0"
+#define TAM_VERSION_STRING "0.51.0"
 
 const char *tam_version(void);
 
@@ -196,6 +196,9 @@ bool   tam_fs_file_exists(const char *path);
  * end of file, so /proc and sysfs files work. `max` caps the size in bytes
  * (0: no cap; over it: EFBIG). NULL with errno on failure. */
 char  *tam_fs_read(const char *path, size_t max, size_t *out_len);
+/* Whether two results of stat(2) describe one file whose content has not
+ * changed: device, inode, size and both change times. */
+bool   tam_fs_unchanged(const struct stat *a, const struct stat *b);
 
 /* Read an open descriptor (a pipe, stdin or a socket) until end of file, with
  * the same buffer, cap and errors as tam_fs_read. The descriptor stays open. */
@@ -431,6 +434,8 @@ int tam_ini_parse_string(const char *string, tam_ini_handler_t handler, void *us
 #include "tam_map.h"
 #include "tam_json.h"
 #include "tam_time.h"
+#include "tam_jtree.h"
+#include "tam_link.h"
 #include "tam_parse.h"
 #include "tam_io.h"
 #include "tam_loop.h"

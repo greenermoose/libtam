@@ -269,3 +269,14 @@ bool tam_fs_mkdir_p(const char *path, mode_t mode) {
     if (!ok) errno = saved;
     return ok;
 }
+
+bool tam_fs_unchanged(const struct stat *a, const struct stat *b)
+{
+    return a != NULL && b != NULL &&
+        a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
+        a->st_size == b->st_size &&
+        a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
+        a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
+        a->st_ctim.tv_sec == b->st_ctim.tv_sec &&
+        a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
+}

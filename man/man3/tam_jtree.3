@@ -1,0 +1,66 @@
+.TH TAM_JTREE 3 "libtam 0.51.0" "libtam" "LIBTAM"
+.SH NAME
+tam_jtree \- JSON documents as a tree to read, change and write
+.SH SYNOPSIS
+.nf
+.B #include <tam_jtree.h>
+
+tam_jtree *tam_jtree_parse(const char *text);
+tam_jtree *tam_jtree_parse_strict(const char *text, size_t size,
+    enum tam_jtree_kind expected);
+tam_jtree *tam_jtree_read_file(const char *path, size_t limit,
+    enum tam_jtree_kind expected, struct stat *stamp);
+tam_jtree *tam_jtree_new_object(void);
+tam_jtree *tam_jtree_get(tam_jtree *node);
+void tam_jtree_put(tam_jtree *node);
+tam_jtree *tam_jtree_object_get(const tam_jtree *node, const char *key);
+int tam_jtree_object_add(tam_jtree *node, const char *key, tam_jtree *value);
+const char *tam_jtree_str(const tam_jtree *node, const char *key,
+    const char *fallback);
+double tam_jtree_num(const tam_jtree *node, const char *key, double fallback);
+const char *tam_jtree_format(tam_jtree *node, enum tam_jtree_style style);
+.fi
+.SH DESCRIPTION
+.BR tam_json (3)
+reads a document without building anything; use it when the shape is known.
+A tree is for documents that are passed around, changed or written back. The
+header lists every function; these are the main ones.
+.PP
+Each node counts its references:
+.B tam_jtree_get
+adds one and
+.B tam_jtree_put
+drops one, freeing the node and its children with the last. Adding a node to
+an object or array hands over the caller's reference when it succeeds. A NULL
+node reads as JSON null, so a chain of lookups needs one check at its end.
+Reading a node as another type gives zero, false or NULL.
+.PP
+Parsing takes one document of at most 16 MiB and 64 levels, in strict JSON. A
+repeated key keeps the last value. Numbers keep their written form.
+.B tam_jtree_parse_strict
+also refuses another type than
+.B expected
+(TAM_JTREE_NULL allows any).
+.B tam_jtree_read_file
+does this for a regular file; with a
+.B stamp
+it returns NULL when the file has not changed since the last read, so a
+caller can ask often and parse rarely.
+.PP
+.B tam_jtree_str
+and
+.B tam_jtree_num
+give a member of an object, or
+.B fallback
+when it is missing or has another type.
+.PP
+The text from
+.B tam_jtree_format
+belongs to the node until it is written again or freed.
+.SH RETURN VALUE
+Functions that return a node or text give NULL on failure. Functions that
+return int give 0, or \-1 when nothing was changed.
+.SH SEE ALSO
+.BR libtam (3),
+.BR tam_json (3),
+.BR tam_map (3)

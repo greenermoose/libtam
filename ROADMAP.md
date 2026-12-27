@@ -238,6 +238,15 @@ The design is [P12](plans/P12-terminal-interface.md).
 | --- | --- | --- |
 | **0.47.1** | `tam_tty_job_stop` pauses the whole job, so a program run by another gives the shell back ([B8](bugs/B8-pause-stops-one-program.md)) | Done in source (2026-12-27) |
 
+## Shared by the dock and its applets
+
+The code that `tam-dock` and `tam-lets` both need lives here, so neither keeps
+a copy.
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.51.0** | `tam_link`, messages between two programs; `tam_jtree`, the JSON tree that was in the dock | Done in source (2026-12-27) |
+
 ## How a milestone is done
 
 A milestone is done when its acceptance checks in the phase plan pass

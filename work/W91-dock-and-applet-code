@@ -1,0 +1,31 @@
+W91 CODE THE DOCK AND ITS APPLETS SHARE (0.51.0)
+
+Date: 2026-12-27
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Continues: W90
+
+GUIDANCE
+
+  Fred: "Approved, create the tam-lets repo and start with tides"
+
+  The approved design (tam-twig plans/P15-applets.md) puts what the dock and
+  its applets both need here, so neither keeps a copy.
+
+DONE
+
+  - tam_link: messages over a connected socket. Every limit ends the
+    connection; nothing waits and there is no timer.
+  - tam_jtree: the dock's JSON tree, moved with its tests. New here: strict
+    parsing, reading a file only when it changed, and members with a
+    fallback, which were in the dock's helpers.
+  - tam_fs_unchanged compares two results of stat.
+  - Both have tests with the sanitizers, a fuzz target and a man page.
+
+CHECKED
+
+  make test, test-musl, test-void-glibc and test-void-musl pass.
+
+NOT TRIED
+
+  - Not installed. Fred meets it in the dock and tam-lets.

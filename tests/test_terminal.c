@@ -807,6 +807,37 @@ static void test_tty_job_stop_and_restore(void)
     close(slave);
     close(master);
 
+    /* A program run by another in the same job (tam-open runs tam-view)
+     * stops both, once, so the shell sees the job stop. The alarm only ends
+     * a failed run. */
+    master = open_pty(&slave);
+    pid = fork();
+    if (pid == 0) {
+        setpgid(0, 0);
+        pid_t inner = fork();
+        if (inner == 0) {
+            tam_tty_t t;
+            tam_tty_open(&t, slave, slave);
+            tam_tty_raw(&t, true);
+            tam_tty_job_stop(&t);
+            int ok = t.raw && !t.suspended;
+            tam_tty_close(&t);
+            _exit(ok ? 0 : 1);
+        }
+        int inner_status;
+        while (waitpid(inner, &inner_status, 0) < 0 && errno == EINTR)
+            ;
+        _exit(WIFEXITED(inner_status) ? WEXITSTATUS(inner_status) : 1);
+    }
+    (void)alarm(20);
+    assert(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+    kill(-pid, SIGCONT);
+    assert(waitpid(pid, &status, WUNTRACED) == pid && WIFEXITED(status) &&
+           WEXITSTATUS(status) == 0);
+    (void)alarm(0);
+    close(slave);
+    close(master);
+
     /* A session leader (its process group is orphaned, so the kernel
      * discards SIGTSTP) still pauses, and resumes intact. */
     master = open_pty(&slave);

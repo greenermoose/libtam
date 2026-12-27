@@ -502,7 +502,7 @@ int tam_tty_job_stop(tam_tty_t *t)
     sigemptyset(&tstp);
     sigaddset(&tstp, SIGTSTP);
     int have_old = sigaction(SIGTSTP, &dfl, &old) == 0;
-    (void)sigprocmask(SIG_UNBLOCK, &tstp, &oldmask);
+    (void)sigprocmask(SIG_BLOCK, &tstp, &oldmask);
     /* The kernel discards SIGTSTP for an orphaned process group, which is
      * what a program has when its parent is outside its session (started
      * directly as a session leader, as a terminal starts its first
@@ -511,7 +511,18 @@ int tam_tty_job_stop(tam_tty_t *t)
     pid_t parent = getppid();
     bool orphaned = parent <= 1 || getsid(parent) != getsid(0) ||
                     getpgid(0) == getsid(0);
-    (void)raise(orphaned ? SIGSTOP : SIGTSTP); /* stops here until SIGCONT */
+    if (orphaned) {
+        (void)raise(SIGSTOP); /* stops here until SIGCONT */
+    } else {
+        /* The whole job, as the terminal's own suspend key: a program that
+         * runs this one and waits for it must stop too, or the shell never
+         * gets its terminal back. Raised while blocked, so that this thread
+         * stops once, inside the unblocking call; SIGCONT discards what is
+         * left pending. */
+        (void)raise(SIGTSTP);
+        (void)kill(0, SIGTSTP);
+        (void)sigprocmask(SIG_UNBLOCK, &tstp, NULL);
+    }
     (void)sigprocmask(SIG_SETMASK, &oldmask, NULL);
     if (have_old) (void)sigaction(SIGTSTP, &old, NULL);
     return tam_tty_resume(t);

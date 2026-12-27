@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
 Linux.
 
-- **Current version:** `0.47.0` (branch `dev`)
+- **Current version:** `0.47.1` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -231,6 +231,12 @@ The design is [P12](plans/P12-terminal-interface.md).
 | **0.45.0** | Menus, prompts and mouse | Done (2026-12-26) |
 | **0.46.0** | Following the pointer (hover events) and rows that stay at the top of a list, for `tam-file` | Done (2026-12-26) |
 | **0.47.0** | Plain `g` opens the help and `q` quits; `Ctrl+G` opens the help over a prompt, question or menu | Done (2026-12-27) |
+
+## Fixes
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.47.1** | `tam_tty_job_stop` pauses the whole job, so a program run by another gives the shell back ([B8](bugs/B8-pause-stops-one-program.md)) | Done in source (2026-12-27) |
 
 ## How a milestone is done
 

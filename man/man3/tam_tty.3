@@ -1,4 +1,4 @@
-.TH TAM_TTY 3 "libtam 0.47.0" "libtam" "LIBTAM"
+.TH TAM_TTY 3 "libtam 0.47.1" "libtam" "LIBTAM"
 .SH NAME
 tam_tty \- ANSI terminal control, key input and mode restoration
 .SH SYNOPSIS
@@ -93,8 +93,9 @@ leave the terminal as the shell expects it around another program;
 resume turns back on exactly what was on, and both are no-ops when
 repeated.
 .B tam_tty_job_stop
-stops the program as a shell's suspend key would, using SIGTSTP or
-SIGSTOP for an orphaned process group.
+stops the program as a shell's suspend key would: SIGTSTP to its whole
+process group, so a program that runs it and waits stops too, or SIGSTOP
+to itself in an orphaned process group.
 .B tam_tty_install_restore
 puts the terminal back at exit or on common fatal signals; a program
 with its own handlers calls

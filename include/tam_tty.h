@@ -107,7 +107,8 @@ int tam_tty_resume(tam_tty_t *t);
 /* Pause: stop the program as a shell's suspend key would (in raw mode that
  * key arrives as a keystroke; the Tamlinux keys put Pause on Ctrl+P, as
  * Ctrl+Z is Undo): suspend, stop, and resume when continued. Under a shell
- * it stops with SIGTSTP; when the program's parent is outside its session
+ * it stops its whole process group with SIGTSTP, as the terminal does, so a
+ * program that runs this one and waits for it stops too; when the program's parent is outside its session
  * (its process group is orphaned, and the kernel would discard SIGTSTP) it
  * stops with SIGSTOP, so the pause always happens. */
 int tam_tty_job_stop(tam_tty_t *t);

@@ -1,0 +1,26 @@
+W88 PAUSE THE WHOLE JOB (0.47.1)
+
+Date: 2026-12-27
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred approved the plan for tam-file to open files, with this fix in it
+  if the fault was real.
+
+DONE
+
+  - Confirmed: Ctrl+P in tam-view under tam-open left the shell with no
+    prompt. bugs/B8 has the cause.
+  - tam_tty_job_stop signals the whole process group. The new test hangs
+    on 0.47.0 and passes on 0.47.1.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  tam-view, tam-dump, tam-edit, tam-clif and tam-knox get the fix when
+  they are next rebuilt.

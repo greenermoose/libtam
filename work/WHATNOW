@@ -3,10 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-27, with W87
+Updated: 2026-12-27, with W88
 
 
 STATE
+
+  0.47.1 on dev (W88): Ctrl+P in a program that another one runs pauses
+  the whole job (bugs/B8). Programs get it when they are rebuilt.
+  Not installed.
 
   0.47.0 on dev (W87): plain g opens the help and q quits, by Fred's rule.
   Ctrl+G opens the help over a prompt, question or menu, and closing it

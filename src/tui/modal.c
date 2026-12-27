@@ -224,15 +224,16 @@ static const fixed_key_t prompt_keys[] = {
     {"Ctrl+Z", "Undo"},
     {"Ctrl+Y", "Redo"},
     {"Ctrl+K", "Clear the line"},
-    {"Ctrl+G", "Help"},
+    {"Ctrl+G", "Guide"},
 };
 
 static const fixed_key_t question_keys[] = {
     {"y", "Yes"},
     {"n", "No"},
+    {"Tab", "Mark the other answer (arrows too)"},
     {"Enter", "The marked answer"},
     {"Escape", "Cancel"},
-    {"g", "Help"},
+    {"g", "Guide"},
 };
 
 static const fixed_key_t menu_keys[] = {
@@ -243,7 +244,7 @@ static const fixed_key_t menu_keys[] = {
     {"PageDown", "Page down"},
     {"Enter", "Choose"},
     {"Escape", "Close"},
-    {"Ctrl+G", "Help"},
+    {"Ctrl+G", "Guide"},
 };
 
 static void collect_fixed(tui_modal_t *m, const fixed_key_t *keys, size_t n)
@@ -270,7 +271,7 @@ int tam_tui_help(tam_tui_t *t)
     /* A prompt, question or menu waits underneath, as it was left. */
     tui_modal_t *under = t != NULL ? t->modal : NULL;
     if (under != NULL) t->modal = NULL;
-    tui_modal_t *m = open_modal(t, TAM_TUI_MODAL_HELP, "Help");
+    tui_modal_t *m = open_modal(t, TAM_TUI_MODAL_HELP, "Guide");
     if (m == NULL) {
         if (under != NULL) t->modal = under;
         return -1;
@@ -677,6 +678,14 @@ static int confirm_key(tam_tui_t *t, const tam_key_event_t *key,
     if (!t->modal->drawn) return 0;
     if (key->type == TAM_KEY_ENTER && key->mods == 0)
         return answer(t, ev, t->modal->default_yes);
+    /* There are two answers, so Tab and any arrow move to the other one. */
+    if ((key->type == TAM_KEY_TAB || key->type == TAM_KEY_LEFT ||
+         key->type == TAM_KEY_RIGHT || key->type == TAM_KEY_UP ||
+         key->type == TAM_KEY_DOWN) &&
+        (key->mods & (TAM_MOD_CTRL | TAM_MOD_ALT)) == 0) {
+        t->modal->default_yes = !t->modal->default_yes;
+        return redraw(ev);
+    }
     if (key->type != TAM_KEY_CHAR ||
         (key->mods & (TAM_MOD_CTRL | TAM_MOD_ALT)) != 0)
         return 0; /* pasted text among them */

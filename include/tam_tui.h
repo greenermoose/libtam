@@ -271,11 +271,11 @@ typedef struct {
     const char *hints;     /* "g Help  Ctrl+E Commands": two spaces between */
     const char *version;   /* "0.3.0", shown as v0.3.0 */
     const char *name;      /* shown before the version, or NULL */
-    bool        hints_left; /* hints at the left edge, `left` after them */
 } tam_tui_status_t;
 
-/* Draw on the bottom row. When it is too narrow, hints go from the last one,
- * then the version, then the end of `left`. */
+/* Draw on the bottom row: the hints, then `left`, and at the right edge the
+ * name and version. When it is too narrow, the name goes, then hints from the
+ * last one, then the version, then the end of `left`. */
 void tam_tui_status(tam_tui_t *t, const tam_tui_status_t *status);
 
 /* The same line as safe plain text of `width` columns, for a pager that draws
@@ -457,7 +457,8 @@ const char *tam_tui_prompt_text(const tam_tui_t *t);
 /* Text beside the line, such as "1 of 5". */
 void tam_tui_prompt_note(tam_tui_t *t, const char *note);
 
-/* A question on the bottom row. It takes y, n, Enter for the marked answer
+/* A question on the bottom row. Tab and the arrows move the mark between Yes
+ * and No. It takes y, n, Enter for the marked answer
  * or Escape; pasted text never answers it. Mark No (default_yes false) where
  * data can be lost or mail sent. */
 int tam_tui_confirm(tam_tui_t *t, const char *question, bool default_yes);

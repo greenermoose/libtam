@@ -219,8 +219,8 @@ static void sizes_and_colors(void)
 				 "> Documents/     %s* report.pdf          %s",
 				 bar, bar);
 			ROW(t, 3, want);
-			ROW(t, 23, " 2 marked   2/4   sort: name"
-				   "               Ctrl+G Help  Ctrl+E Commands  v0.3.0");
+			ROW(t, 23, " Ctrl+G Help  Ctrl+E Commands  2 marked   2/4"
+				   "   sort: name               v0.3.0");
 			CHECK(role(t, 2, 20) == TAM_TUI_ROLE_CURRENT);
 			CHECK(role(t, 3, 0) == TAM_TUI_ROLE_TEXT); /* not focused */
 			CHECK(role(t, 3, 20) == TAM_TUI_ROLE_MARKED);
@@ -252,8 +252,8 @@ static void sizes_and_colors(void)
 			ROW(t, 1, want);
 			snprintf(want, sizeof(want), "  Desktop/       %s> notes.md", bar);
 			ROW(t, 2, want);
-			ROW(t, 11, ascii ? " 2 marked   2/4   sort: n~  Ctrl+G Help"
-					 : " 2 marked   2/4   sort: n\xe2\x80\xa6  Ctrl+G Help");
+			ROW(t, 11, ascii ? " Ctrl+G Help  2 marked   2/4   sort: n~"
+					 : " Ctrl+G Help  2 marked   2/4   sort: n\xe2\x80\xa6");
 			shows_frame(t);
 			tam_tui_close(t);
 
@@ -667,13 +667,13 @@ static void status_line(void)
 	char out[1024];
 	CHECK(tam_tui_status_format(out, sizeof(out), 50, &s,
 				    TAM_TUI_CHARS_UNICODE) == 50);
-	CHECK(strcmp(out, " Find: rep_   1 of 5       Enter Keep  Esc Cancel ") == 0);
+	CHECK(strcmp(out, " Enter Keep  Esc Cancel  Find: rep_   1 of 5      ") == 0);
 	CHECK(tam_tui_status_format(out, sizeof(out), 36, &s,
 				    TAM_TUI_CHARS_UNICODE) == 36);
-	CHECK(strcmp(out, " Find: rep_   1 of 5     Enter Keep ") == 0);
+	CHECK(strcmp(out, " Enter Keep  Find: rep_   1 of 5    ") == 0);
 	CHECK(tam_tui_status_format(out, sizeof(out), 30, &e,
 				    TAM_TUI_CHARS_ASCII) == 30);
-	CHECK(strcmp(out, " Cannot open secr~  Esc Close ") == 0);
+	CHECK(strcmp(out, " Esc Close  Cannot open secr~ ") == 0);
 	for (int width = 1; width <= 90; width++) {
 		for (int k = 0; k < 2; k++) {
 			size_t n = tam_tui_status_format(out, sizeof(out), width,
@@ -683,8 +683,7 @@ static void status_line(void)
 		}
 	}
 	tam_tui_status_t k = {.left = "", .hints = "y Sync  q Quit",
-			      .version = "1.2.1", .name = "tam-knox",
-			      .hints_left = true};
+			      .version = "1.2.1", .name = "tam-knox"};
 	CHECK(tam_tui_status_format(out, sizeof(out), 40, &k,
 				    TAM_TUI_CHARS_ASCII) == 40);
 	CHECK(strcmp(out, " y Sync  q Quit         tam-knox v1.2.1 ") == 0);
@@ -694,7 +693,7 @@ static void status_line(void)
 	CHECK(strcmp(out, " y Sync  q Quit  Saved  tam-knox v1.2.1 ") == 0);
 	CHECK(tam_tui_status_format(out, sizeof(out), 32, &k,
 				    TAM_TUI_CHARS_ASCII) == 32);
-	CHECK(strcmp(out, " y Sync  Saved  tam-knox v1.2.1 ") == 0);
+	CHECK(strcmp(out, " y Sync  q Quit  Saved   v1.2.1 ") == 0);
 	for (int width = 1; width <= 90; width++) {
 		size_t n = tam_tui_status_format(out, sizeof(out), width, &k,
 						 TAM_TUI_CHARS_UNICODE);

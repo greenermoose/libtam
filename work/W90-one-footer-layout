@@ -1,0 +1,22 @@
+W90   one footer layout (0.50.0)
+
+Date: 2026-12-27
+Branch: dev
+Version: 0.50.0
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  "Make this footer layout the rule for all terminal programs"
+  "y should just sync to dev branches in tam-knox without requiring
+  answering a Yes No question. Where Yes No is required (for main
+  branches), allow Tab or arrow keys to toggle between Yes and No."
+
+DONE
+
+  - The status line always puts hints at the left; hints_left is gone.
+    A narrow window loses the name before any hint.
+  - "Help" reads "Guide" in the shared keys and the guide's box.
+  - Tab and the arrows move the mark in a Yes or No question.
+  - make test passes.

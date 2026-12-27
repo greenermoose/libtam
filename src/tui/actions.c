@@ -31,7 +31,7 @@ struct tam_tui_actions {
 /* ---- The shared keys -------------------------------------------------- */
 
 static const tam_tui_action_t app_keys[] = {
-    {"help", "Help", {"g", "Ctrl+G"}, TAM_TUI_HINT},
+    {"help", "Guide", {"g", "Ctrl+G"}, TAM_TUI_HINT},
     {"quit", "Quit", {"q", "Ctrl+Q"}, TAM_TUI_HINT},
     {"commands", "Commands", {"Ctrl+E"}, TAM_TUI_HINT},
     {"cancel", "Cancel", {"Escape"}, 0},

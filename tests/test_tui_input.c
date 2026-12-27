@@ -246,7 +246,7 @@ static void hints_and_binds(void)
 {
     open_screen(12, 60);
     CHECK(strcmp(tam_tui_hints(t),
-                 "g Help  q Quit  Ctrl+E Commands") == 0);
+                 "g Guide  q Quit  Ctrl+E Commands") == 0);
     CHECK(strstr(screen_row(11), "Ctrl+E Commands") != NULL);
     char key[64];
     CHECK(tam_tui_actions_key(actions, "browse", "up", key, sizeof(key)));
@@ -257,8 +257,8 @@ static void hints_and_binds(void)
 
     static out_t o;
     CHECK(tam_tui_actions_binds(actions, gather, &o) == 0);
-    CHECK(strstr(o.text, "default\tg\thelp\tHelp\n") != NULL);
-    CHECK(strstr(o.text, "default\tCtrl+G\thelp\tHelp\n") != NULL);
+    CHECK(strstr(o.text, "default\tg\thelp\tGuide\n") != NULL);
+    CHECK(strstr(o.text, "default\tCtrl+G\thelp\tGuide\n") != NULL);
     CHECK(strstr(o.text, "browse\tCtrl+C\tcopy\tCopy\n") != NULL);
     CHECK(strstr(o.text, "browse\t/\tfind\tFind\n") != NULL);
     CHECK(strstr(o.text, "browse\tShift+n\tfind-previous\t") != NULL ||
@@ -360,7 +360,7 @@ static void clicks(void)
     CHECK(send(release).type == TAM_TUI_EVENT_NONE);
 
     /* Hints are clickable. */
-    ev = click("g Help");
+    ev = click("g Guide");
     CHECK(ev.type == TAM_TUI_EVENT_REDRAW);
     CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
     tam_tui_dismiss(t);
@@ -600,6 +600,17 @@ static void questions(void)
     tam_tui_dismiss(t);
 
     /* Keys and clicks before the question shows do not answer it. */
+    /* Tab and the arrows move the mark; Enter takes the one marked. */
+    static const char *const moves[] = {"\t", "\033[C", "\033[D", "\033[A",
+                                        "\033[B", "\033[Z"};
+    for (size_t i = 0; i < sizeof(moves) / sizeof(moves[0]); i++) {
+        CHECK(tam_tui_confirm(t, "Move it?", false) == 0);
+        draw();
+        CHECK(send(moves[i]).type == TAM_TUI_EVENT_REDRAW);
+        draw();
+        tam_tui_event_t moved = send("\r");
+        CHECK(moved.type == TAM_TUI_EVENT_ANSWER && moved.yes);
+    }
     CHECK(tam_tui_confirm(t, "Send it?", true) == 0);
     CHECK(send("y\r").type == TAM_TUI_EVENT_NONE);
     CHECK(mouse(0, 11, 50).type == TAM_TUI_EVENT_NONE);
@@ -648,7 +659,7 @@ static void menus(void)
     CHECK(send("\r").type == TAM_TUI_EVENT_REDRAW);
     CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
     draw();
-    CHECK(find("Help", &y, &x));
+    CHECK(find("Guide", &y, &x));
     CHECK(send("\x1b[F").type == TAM_TUI_EVENT_REDRAW);
     draw();
     CHECK(find("Bottom", &y, &x));

@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.49.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.50.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -189,12 +189,25 @@ These go in front of the program's frame and are drawn by
 .BR tam_tui_frame_end .
 A prompt is a line editor on the bottom row with selection, the clipboard,
 undo, history and completion.
-A question takes
+A question marks Yes or No; Tab and the arrows move the mark.
+It takes
 .BR y ,
 .BR n ,
 Enter for the marked answer, or Escape; pasted text never answers it, and
 keys that arrive before it is drawn are dropped.
 Its field keys are fixed and do not come from the action files.
+.SS Status line
+.B tam_tui_status
+draws the hints at the left edge,
+.I left
+after them, and
+.I name
+and
+.I version
+at the right edge.
+In a narrow window the name goes first, then hints from the last one,
+then the version, then the end of
+.IR left .
 .SS Small windows
 .B tam_tui_split
 closes panes, lowest

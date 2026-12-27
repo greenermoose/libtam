@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The bottom row: state on the left, hints and version on the right,
- * or the hints first, then the state, then the name and version. */
+/* The bottom row: hints at the left, then the state, and the program's name
+ * and version at the right. */
 #include "internal.h"
 
 #include <stdio.h>
@@ -44,12 +44,20 @@ static plan_t plan(const tam_tui_status_t *s, int width, bool ascii)
                  s->name != NULL ? s->name : "", s->name != NULL ? " " : "",
                  s->version);
     int version = tui_width(p.version, TAM_TUI_NUL, ascii);
+    bool named = s->name != NULL && version > 0;
     int gap = left > 0 ? 2 : 0;
 
     int hint_w = tui_width(s->hints, hints, ascii);
     for (;;) {
         int right = hint_w + version + (hint_w && version ? 2 : 0);
         if (!right || left + gap + right <= inner) break;
+        if (named) {
+            /* The name goes first: every key is worth more. */
+            named = false;
+            snprintf(p.version, sizeof(p.version), "v%s", s->version);
+            version = tui_width(p.version, TAM_TUI_NUL, ascii);
+            continue;
+        }
         size_t fewer = drop_hint(s->hints != NULL ? s->hints : "", hints);
         if (fewer > 0) {
             hints = fewer;
@@ -72,14 +80,8 @@ static plan_t plan(const tam_tui_status_t *s, int width, bool ascii)
     }
     p.hints_len = hints;
     p.version_col = version > 0 ? 1 + inner - version : -1;
-    p.hints_col = hint_w > 0
-                      ? 1 + inner - hint_w - (version > 0 ? version + 2 : 0)
-                      : -1;
-    p.left_col = 1;
-    if (s->hints_left && hint_w > 0) {
-        p.hints_col = 1;
-        p.left_col = 1 + hint_w + 2;
-    }
+    p.hints_col = hint_w > 0 ? 1 : -1;
+    p.left_col = hint_w > 0 ? 1 + hint_w + 2 : 1;
     return p;
 }
 
@@ -197,17 +199,12 @@ size_t tam_tui_status_format(char *out, size_t cap, int width,
     if (status == NULL || width < 1 || width > TUI_MAX_SIDE) return 0;
     line_t l = {out, cap, 0, 0, chars == TAM_TUI_CHARS_ASCII, false};
     plan_t p = plan(status, width, l.ascii);
-    /* Text is added from the left, so the order follows the layout. */
-    bool first = status->hints_left && p.hints_col >= 0;
-    if (first)
+    if (p.hints_col >= 0)
         add_text(&l, p.hints_col, tui_width(status->hints, p.hints_len, l.ascii),
                  status->hints, p.hints_len);
     if (status->left != NULL)
         add_text(&l, p.left_col, p.left_cols, status->left,
                  strlen(status->left));
-    if (!first && p.hints_col >= 0)
-        add_text(&l, p.hints_col, tui_width(status->hints, p.hints_len, l.ascii),
-                 status->hints, p.hints_len);
     if (p.version_col >= 0)
         add_text(&l, p.version_col, width - p.version_col, p.version,
                  strlen(p.version));

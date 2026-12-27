@@ -247,7 +247,7 @@ Each needs a recorded migration note when its program moves.
 | `tam-file` | `Ctrl+S` changes the sort | `s` | `Ctrl+S` is Save |
 | `tam-file` | `/` finds, `Ctrl+F` filters | both narrow the list | one meaning |
 | `tam-file` | `g g` goes to the first row | `Home`; `g` opens help | one meaning |
-| `tam-file` | `G`, `h`, `l` | kept, with `End` and the arrows | habit |
+| `tam-file` | `G`, `h`, `l` move | `End`, `Left`, `Enter` | not copying Vim |
 | `tam-file` | `q` is not bound | `q` quits | decided 2026-12-26 |
 | `tam-view` | `Ctrl+C` cancels | `Escape` or `Ctrl+\` | `Ctrl+C` is Copy |
 | `tam-grid` | `Space` opens commands | `Ctrl+E`; `Space` pages | one meaning |
@@ -257,7 +257,7 @@ Each needs a recorded migration note when its program moves.
 | `tam-grid` | `Ctrl+A`, `Ctrl+E` in a prompt | `Home`, `End` | standard |
 | `tam-knox` | `g` opens help | kept | one meaning |
 | `tam-dump` | `g` goes to an offset | another key | `g` is help |
-| `tam-clif` | `g` goes to the first message | `Home` | `g` is help |
+| `tam-clif` | `g`, `G` go to the first and last message | `Home`, `End` | `g` is help |
 | `tam-edit` | `Alt+T` changes tabs | `Alt+P` `Alt+N` as well | one meaning |
 
 This list comes from key tables and a partial reading. The key checker
@@ -305,7 +305,8 @@ This list comes from key tables and a partial reading. The key checker
 
 2026-12-27: `g` always means help. A plain `g` opens it wherever letters
 are not typed, and `Ctrl+G` where they are. `q` quits the same way. These
-are our own keys, not Vim's, so `g g` is gone.
+are our own keys, not Vim's, so `g g`, `G`, `h` and `l` are gone. `j` and
+`k` stay.
 
 2026-12-26:
 

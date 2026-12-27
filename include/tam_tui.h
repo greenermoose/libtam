@@ -270,6 +270,8 @@ typedef struct {
     int         left_role; /* 0 for the status line's own */
     const char *hints;     /* "g Help  Ctrl+E Commands": two spaces between */
     const char *version;   /* "0.3.0", shown as v0.3.0 */
+    const char *name;      /* shown before the version, or NULL */
+    bool        hints_left; /* hints at the left edge, `left` after them */
 } tam_tui_status_t;
 
 /* Draw on the bottom row. When it is too narrow, hints go from the last one,

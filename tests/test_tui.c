@@ -682,6 +682,24 @@ static void status_line(void)
 			CHECK(tam_uni_str_width(out, n) == width);
 		}
 	}
+	tam_tui_status_t k = {.left = "", .hints = "y Sync  q Quit",
+			      .version = "1.2.1", .name = "tam-knox",
+			      .hints_left = true};
+	CHECK(tam_tui_status_format(out, sizeof(out), 40, &k,
+				    TAM_TUI_CHARS_ASCII) == 40);
+	CHECK(strcmp(out, " y Sync  q Quit         tam-knox v1.2.1 ") == 0);
+	k.left = "Saved";
+	CHECK(tam_tui_status_format(out, sizeof(out), 40, &k,
+				    TAM_TUI_CHARS_ASCII) == 40);
+	CHECK(strcmp(out, " y Sync  q Quit  Saved  tam-knox v1.2.1 ") == 0);
+	CHECK(tam_tui_status_format(out, sizeof(out), 32, &k,
+				    TAM_TUI_CHARS_ASCII) == 32);
+	CHECK(strcmp(out, " y Sync  Saved  tam-knox v1.2.1 ") == 0);
+	for (int width = 1; width <= 90; width++) {
+		size_t n = tam_tui_status_format(out, sizeof(out), width, &k,
+						 TAM_TUI_CHARS_UNICODE);
+		CHECK(tam_uni_str_width(out, n) == width);
+	}
 	const tam_tui_status_t tabbed = {.left = "a\tb"};
 	CHECK(tam_tui_status_format(out, sizeof(out), 14, &tabbed,
 				    TAM_TUI_CHARS_ASCII) == 14);

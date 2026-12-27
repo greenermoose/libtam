@@ -8,6 +8,10 @@ Updated: 2026-12-27, with W88
 
 STATE
 
+  0.49.0 on dev (W89): the status line can put the hints at the left and
+  name the program before the version. make test passes. Installed in
+  ~/.local.
+
   0.47.1 on dev (W88): Ctrl+P in a program that another one runs pauses
   the whole job (bugs/B8). Programs get it when they are rebuilt.
   Not installed.

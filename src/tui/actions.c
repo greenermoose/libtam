@@ -24,6 +24,8 @@ struct tam_tui_actions {
     entry_t       *entries;
     size_t         len, cap;
     tam_actions_t *set; /* the keys in effect; NULL before load */
+    bool           user; /* as last loaded, for reload */
+    char          *prefix;
 };
 
 /* ---- The shared keys -------------------------------------------------- */
@@ -96,6 +98,7 @@ void tam_tui_actions_free(tam_tui_actions_t *a)
 {
     if (a == NULL) return;
     tam_actions_free(a->set);
+    free(a->prefix);
     free(a->entries);
     free(a);
 }
@@ -335,22 +338,50 @@ int tam_tui_actions_load(tam_tui_actions_t *a, bool user, const char *prefix,
     } else if (user) {
         tam_actions_t *merged = NULL;
         struct tam_action_diag_list more = {0};
-        if (tam_actions_load_default_over(&base, prefix, &merged, &more) < 0) {
+        const char **commands = malloc((a->len + 1) * sizeof(*commands));
+        for (size_t i = 0; commands != NULL && i < a->len; i++)
+            commands[i] = a->entries[i].action.id;
+        if (tam_actions_load_program(a->program, &base, prefix, commands,
+                                     a->len, &merged, &more) < 0) {
             report(&more, err, cap);
-            rc = -1; /* the built-in keys stay */
+            rc = -1; /* the built-in keys, or those already loaded, stay */
+            if (a->set != NULL) {
+                tam_actions_free(set);
+                set = NULL;
+            }
         } else {
             tam_actions_free(set);
             set = merged;
         }
+        free(commands);
         tam_action_diag_list_free(&more);
     }
     tam_action_diag_list_free(&diags);
     free(b.data);
+    a->user = user;
+    if (prefix != a->prefix) {
+        free(a->prefix);
+        a->prefix = prefix != NULL ? strdup(prefix) : NULL;
+    }
     if (set != NULL) {
         tam_actions_free(a->set);
         a->set = set;
     }
     return rc;
+}
+
+int tam_tui_actions_reload(tam_tui_actions_t *a, char *err, size_t cap)
+{
+    if (a == NULL || a->set == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+    return tam_tui_actions_load(a, a->user, a->prefix, err, cap);
+}
+
+const char *tui_actions_program(const tam_tui_actions_t *a)
+{
+    return a != NULL ? a->program : NULL;
 }
 
 /* ---- Looking up ------------------------------------------------------- */
@@ -562,12 +593,13 @@ typedef struct {
     void            *ctx;
     const char      *view;
     int              rc;
+    bool             no_default;
 } binds_t;
 
 static bool print_key(void *ctx, const bound_t *b)
 {
     binds_t *p = ctx;
-    if (!b->own) return true;
+    if (!b->own && !p->no_default) return true;
     char line[512];
     int n = snprintf(line, sizeof(line), "%s\t%s\t%s\t%s\n", p->view, b->key,
                      b->action->id, b->action->title);
@@ -583,7 +615,9 @@ int tam_tui_actions_binds(const tam_tui_actions_t *a, tam_tui_write_fn write,
         errno = EINVAL;
         return -1;
     }
-    binds_t p = {write, ctx, NULL, 0};
+    binds_t p = {write, ctx, NULL, 0, true};
+    for (size_t i = 0; i < a->len; i++)
+        if (strcmp(a->entries[i].view, "default") == 0) p.no_default = false;
     const char *seen[VIEWS_MAX];
     size_t nseen = 0;
     for (size_t i = 0; i < a->len && p.rc == 0; i++) {

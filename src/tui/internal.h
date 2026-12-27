@@ -149,6 +149,7 @@ int tui_modal_click(tam_tui_t *t, const tui_region_t *r,
 
 /* The name of a key event in the form action files use; false when it has
  * none. */
+const char *tui_actions_program(const tam_tui_actions_t *a);
 bool tui_key_spec(const tam_key_event_t *key, char *out, size_t cap);
 /* The action for a key, or for the sequence `pending` then the key. Sets
  * `prefix` when the key only starts a sequence. */

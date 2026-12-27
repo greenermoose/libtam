@@ -1,4 +1,4 @@
-.TH TAM_ACTIONS 3 "libtam 0.47.1" "libtam" "LIBTAM"
+.TH TAM_ACTIONS 3 "libtam 0.48.0" "libtam" "LIBTAM"
 .SH NAME
 tam_actions \- experimental keyboard action file parser, validator, lookup and writer
 .SH SYNOPSIS
@@ -24,6 +24,10 @@ int tam_actions_load_default(const char *prefix, tam_actions_t **out,
 int tam_actions_load_default_over(const struct tam_action_source *base,
     const char *prefix, tam_actions_t **out,
     struct tam_action_diag_list *diags);
+int tam_actions_load_program(const char *program,
+    const struct tam_action_source *base, const char *prefix,
+    const char *const *commands, size_t command_count,
+    tam_actions_t **out, struct tam_action_diag_list *diags);
 void tam_actions_free(tam_actions_t *set);
 
 void tam_actions_sha256_hex(const tam_actions_t *set, char hex_out[65]);
@@ -203,6 +207,35 @@ loads the same files over a program's built\-in bindings, given as
 (a file in memory, in the system layer) with a name that sorts first.
 .BR tam_tui (3)
 uses it.
+.SH KEY FILES
+.B tam_actions_load_program
+layers a program's key files over
+.I base
+and under the action files.
+They are
+.IR prefix /share/tamlinux/keys/ name .keys
+and, read after it,
+.IR $XDG_CONFIG_HOME/tamlinux/keys/ name .keys.
+The loader reads the program's name, or
+.B standard
+when there is no such file.
+.PP
+.nf
+include standard
+bind demo Ctrl+O open
+unbind any Ctrl+U
+.fi
+.PP
+The last definition of a key wins.
+.B any
+means this program and
+.IB program . view
+one view. Your key for a whole program also takes that key from its views.
+A line for
+.B any
+naming a command not in
+.I commands
+is skipped.
 .SH RETURN VALUE
 Functions returning
 .B int

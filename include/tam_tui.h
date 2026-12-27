@@ -328,6 +328,20 @@ int tam_tui_actions_add_list(tam_tui_actions_t *a, const char *view);
 int tam_tui_actions_load(tam_tui_actions_t *a, bool user, const char *prefix,
                          char *err, size_t cap);
 
+/* Read the key files again, as tam_tui_actions_load last did. On a bad file
+ * returns -1 with the problem in `err` and keeps the keys in effect. */
+int tam_tui_actions_reload(tam_tui_actions_t *a, char *err, size_t cap);
+
+/* Watch for tam_tui_keys_signal: a descriptor to poll (give it to
+ * tam_tty_watch_fd), or -1 with errno, as when XDG_RUNTIME_DIR is unset.
+ * The caller closes it. */
+int tam_tui_keys_watch(const tam_tui_actions_t *a);
+/* Drain the watch. True when this program was told to read its keys again. */
+bool tam_tui_keys_signaled(const tam_tui_actions_t *a, int fd);
+/* Tell running programs to read their keys again; NULL means all of them.
+ * 0, or -1 with errno. */
+int tam_tui_keys_signal(const char *program);
+
 /* The id bound to a key in a view, or NULL. */
 const char *tam_tui_actions_lookup(const tam_tui_actions_t *a,
                                    const char *view,

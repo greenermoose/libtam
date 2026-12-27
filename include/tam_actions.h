@@ -259,6 +259,24 @@ int tam_actions_load_default_over(const struct tam_action_source *base,
 	const char *prefix, tam_actions_t **out,
 	struct tam_action_diag_list *diags);
 
+/* A program's keys: `base` (its built-in bindings, or NULL), then its key
+ * files, then the action files as tam_actions_load_default reads them.
+ *
+ * Key files are <prefix>/share/tamlinux/keys/<name>.keys and, read after it,
+ * $XDG_CONFIG_HOME/tamlinux/keys/<name>.keys. The loader reads <program>, or
+ * "standard" when the program has no file. Their lines are "include NAME",
+ * "bind PROGRAM KEY COMMAND" and "unbind PROGRAM KEY"; PROGRAM may be "any",
+ * and "program.view" names one view. The last definition of a key wins, and
+ * one of yours for a whole program also takes the key from its views.
+ *
+ * `commands` lists the program's command names, or is NULL. A line for "any"
+ * that names another command is skipped; a line naming the program is an
+ * error. */
+int tam_actions_load_program(const char *program,
+	const struct tam_action_source *base, const char *prefix,
+	const char *const *commands, size_t command_count,
+	tam_actions_t **out, struct tam_action_diag_list *diags);
+
 void tam_actions_free(tam_actions_t *set);
 
 /* Lowercase 64-char SHA-256 hex digest over the effective loaded files. */

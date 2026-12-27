@@ -1,0 +1,21 @@
+# Tamlinux standard keys, shared by every program.
+#
+# Change them in ~/.config/tamlinux/keys/standard.keys. That file is read
+# after this one, so it needs only your changes. For one program, write
+# ~/.config/tamlinux/keys/PROGRAM.keys, starting with: include standard
+#
+#   bind any KEY COMMAND      add a key to a command
+#   unbind any KEY            take a key away
+#   bind tam-file KEY COMMAND one program only; tam-file.browser, one view
+#
+# The last line for a key wins. A program skips "any" lines naming a command
+# it does not have. After editing: tam-keys reload
+version 1
+
+bind any g guidance
+bind any Ctrl+G guidance
+bind any q quit
+bind any Ctrl+Q quit
+bind any Ctrl+E execute
+bind any Escape cancel
+bind any Ctrl+P pause

@@ -192,6 +192,7 @@ int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd)
     }
     memset(t, 0, sizeof(*t));
     t->winch_fd = -1;
+    t->watch_fd = -1;
 
     if (in_fd < 0 || out_fd < 0) {
         errno = EINVAL;
@@ -364,16 +365,18 @@ int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms)
         return n == 0 ? TAM_TTY_EOF : (int)n;
     }
 
-    struct pollfd pfd[2] = {
+    struct pollfd pfd[3] = {
         { .fd = t->in_fd, .events = POLLIN, .revents = 0 },
         { .fd = t->winch_fd, .events = POLLIN, .revents = 0 },
+        { .fd = t->watch_fd, .events = POLLIN, .revents = 0 },
     };
-    nfds_t nfds = t->winch_fd >= 0 ? 2 : 1;
-    int ready = poll(pfd, nfds, timeout_ms);
+    /* poll skips a negative descriptor. */
+    int ready = poll(pfd, 3, timeout_ms);
 
     if (ready < 0) return errno == EINTR ? 0 : -1;
     if (ready == 0) return 0;
-    if (nfds == 2 && pfd[1].revents != 0 && tam_tty_resized(t)) return TAM_TTY_RESIZED;
+    if (pfd[1].revents != 0 && tam_tty_resized(t)) return TAM_TTY_RESIZED;
+    if (pfd[2].revents != 0) return TAM_TTY_WOKEN;
     if (pfd[0].revents == 0) return 0;
 
     ssize_t n;
@@ -397,6 +400,11 @@ static void winch_handler(int sig)
     ssize_t w = write(g_winch_pipe[1], "w", 1);
     (void)w;
     errno = saved;
+}
+
+void tam_tty_watch_fd(tam_tty_t *t, int fd)
+{
+    if (t != NULL) t->watch_fd = fd;
 }
 
 int tam_tty_watch_resize(tam_tty_t *t)

@@ -1,4 +1,4 @@
-.TH TAM_TTY 3 "libtam 0.47.1" "libtam" "LIBTAM"
+.TH TAM_TTY 3 "libtam 0.48.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tty \- ANSI terminal control, key input and mode restoration
 .SH SYNOPSIS
@@ -16,7 +16,8 @@ typedef struct {
 
 enum tam_tty_read_result {
     TAM_TTY_EOF = \-2,
-    TAM_TTY_RESIZED = \-3
+    TAM_TTY_RESIZED = \-3,
+    TAM_TTY_WOKEN = \-4
 };
 
 int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd);
@@ -30,6 +31,7 @@ int tam_tty_paste(tam_tty_t *t, bool enable);
 int tam_tty_size(tam_tty_t *t, int *rows, int *cols);
 int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms);
 int tam_tty_watch_resize(tam_tty_t *t);
+void tam_tty_watch_fd(tam_tty_t *t, int fd);
 bool tam_tty_resized(tam_tty_t *t);
 int tam_tty_suspend(tam_tty_t *t);
 int tam_tty_resume(tam_tty_t *t);
@@ -75,7 +77,11 @@ timeout or interruption,
 .B TAM_TTY_EOF
 at end of input, or
 .B TAM_TTY_RESIZED
-when a resize was watched (rows and columns are already updated).
+when a resize was watched (rows and columns are already updated), or
+.B TAM_TTY_WOKEN
+when the descriptor given to
+.B tam_tty_watch_fd
+is readable; the caller drains it.
 .B tam_tty_watch_resize
 returns the read end of a pipe written by SIGWINCH, for programs with
 their own poll loop or a

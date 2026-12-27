@@ -42,13 +42,15 @@ typedef struct tam_tty {
     bool suspended;            /* between tam_tty_suspend and resume */
     unsigned resume_modes;     /* what tam_tty_resume turns back on */
     int  winch_fd;             /* tam_tty_watch_resize's descriptor, or -1 */
+    int  watch_fd;             /* tam_tty_watch_fd's descriptor, or -1 */
     struct sigaction old_winch;
 } tam_tty_t;
 
 /* tam_tty_read results besides a byte count, 0 (timeout) and -1 (error). */
 enum tam_tty_read_result {
     TAM_TTY_EOF = -2,          /* end of input: the terminal hung up */
-    TAM_TTY_RESIZED = -3       /* the window changed size (tam_tty_watch_resize) */
+    TAM_TTY_RESIZED = -3,      /* the window changed size (tam_tty_watch_resize) */
+    TAM_TTY_WOKEN = -4         /* tam_tty_watch_fd's descriptor is readable */
 };
 
 /* Record the descriptors and capabilities. Does not change terminal modes.
@@ -92,6 +94,10 @@ int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms);
  * SIGWINCH is currently blocked, e.g. for tam_loop_add_signal). One terminal
  * per process; tam_tty_close puts the old SIGWINCH action back. */
 int tam_tty_watch_resize(tam_tty_t *t);
+
+/* Also wake tam_tty_read, with TAM_TTY_WOKEN, when `fd` is readable; the
+ * caller drains it. -1 stops. Interactive terminals only. */
+void tam_tty_watch_fd(tam_tty_t *t, int fd);
 
 /* Drain the resize pipe. True, with rows and cols refreshed, when the window
  * changed since the last call. */

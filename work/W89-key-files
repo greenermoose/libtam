@@ -1,0 +1,27 @@
+W89 KEY FILES AND RELOAD (0.48.0)
+
+Date: 2026-12-27
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Every Tamlinux program should have a standard way to define
+  keybindings in a config file. Each program's config file should be able
+  to load the system-wide standard keybindings and then define
+  keybindings for the program. [...] The last definition in a config file
+  is the one that takes effect. A program will read its keybinding config
+  once when it launches. While it is running, you should be able to
+  command a program to re-parse its keybinding config to change
+  keybindings."
+  Fred, on the plan: "this belongs in 0.9. Plan looks good. proceed"
+
+DONE
+
+  tam_actions_load_program, key files with include and last-wins,
+  tam_tui_actions_reload, the reload watch, tam_tty_watch_fd and the
+  shipped standard.keys. make test passes.
+
+FAILED
+
+  Nothing outstanding.

@@ -519,8 +519,9 @@ static int apply_unbinds(struct tam_act_entry_buf *merged, size_t merged_count,
 	return 0;
 }
 
-int tam_actions_load_sources(const struct tam_action_source *sources,
-	size_t count, tam_actions_t **out, struct tam_action_diag_list *diags)
+static int load_sources(const struct tam_action_source *sources,
+	size_t count, const struct tam_act_cut *cut, tam_actions_t **out,
+	struct tam_action_diag_list *diags)
 {
 	struct eff_source *dropins = NULL;
 	size_t dropin_count = 0;
@@ -717,6 +718,30 @@ int tam_actions_load_sources(const struct tam_action_source *sources,
 	if (dlist->error_count > initial_errors)
 		goto fail;
 
+	/* A key set for the whole program leaves no earlier view key. */
+	for (i = 0; cut != NULL && i < eff_count; i++) {
+		size_t n = strlen(cut->program);
+		if (eff[i].src->path == NULL ||
+		    strcmp(eff[i].src->path, cut->path) != 0)
+			continue;
+		for (j = 0; j < merged_count; j++) {
+			struct tam_act_entry_buf *e = &merged[j];
+			if (strncmp(e->context, cut->program, n) != 0 ||
+			    e->context[n] != '.' ||
+			    strcmp(e->context + n + 1, "default") == 0)
+				continue;
+			for (size_t t = 0; t < e->trigger_count; t++) {
+				struct tam_act_trig_buf *tb = &e->triggers[t];
+				if (tb->kind != TAM_ACTION_TRIGGER_CHORD ||
+				    tb->file_idx >= i)
+					continue;
+				for (size_t k = 0; k < cut->count; k++)
+					if (tam_act_key_eq(&tb->chord, &cut->keys[k]))
+						tb->removed = true;
+			}
+		}
+	}
+
 	/* Step 4: Cross-entry trigger conflict and ambiguous-prefix validation */
 	for (i = 0; i < merged_count; i++) {
 		struct tam_act_entry_buf *e1 = &merged[i];
@@ -754,6 +779,10 @@ int tam_actions_load_sources(const struct tam_action_source *sources,
 								t0->removed = true;
 						} else if (t1->replace && t0->file_idx == t1->file_idx &&
 						           is_subcontext_of(e1->context, e0->context)) {
+							allowed = true;
+						} else if (t0->replace && t0->file_idx == t1->file_idx &&
+						           is_subcontext_of(e0->context, e1->context)) {
+							/* The same, met in the other order. */
 							allowed = true;
 						} else if (t0->replace && t1->file_idx < t0->file_idx) {
 							/* The replacing trigger belongs to an
@@ -936,6 +965,12 @@ fail:
 	return -1;
 }
 
+int tam_actions_load_sources(const struct tam_action_source *sources,
+	size_t count, tam_actions_t **out, struct tam_action_diag_list *diags)
+{
+	return load_sources(sources, count, NULL, out, diags);
+}
+
 static int collect_dir_sources(const char *dir_path,
 	enum tam_action_layer_kind layer,
 	struct tam_action_source **srcs, char ***paths,
@@ -993,10 +1028,10 @@ static int collect_dir_sources(const char *dir_path,
 	return 0;
 }
 
-static int load_dirs(const struct tam_action_source *base,
+static int load_dirs(const struct tam_action_source *base, size_t bases,
 	const char *sys_dir, const char *local_dir,
-	const char *user_file, tam_actions_t **out,
-	struct tam_action_diag_list *diags)
+	const char *user_file, const struct tam_act_cut *cut,
+	tam_actions_t **out, struct tam_action_diag_list *diags)
 {
 	struct tam_action_source *srcs = NULL;
 	char **paths = NULL;
@@ -1005,21 +1040,19 @@ static int load_dirs(const struct tam_action_source *base,
 	int rc = -1;
 	size_t i;
 
-	if (base != NULL) {
-		srcs = malloc(sizeof(*srcs));
-		paths = malloc(sizeof(*paths));
-		if (srcs == NULL || paths == NULL) {
+	for (i = 0; i < bases; i++) {
+		struct tam_action_source *ns = realloc(srcs, (count + 1) * sizeof(*ns));
+		char **np = realloc(paths, (count + 1) * sizeof(*np));
+		if (ns != NULL) srcs = ns;
+		if (np != NULL) paths = np;
+		if (ns == NULL || np == NULL ||
+		    (paths[count] = strdup(base[i].path)) == NULL) {
 			errno = ENOMEM;
 			goto cleanup;
 		}
-		paths[0] = strdup(base->path);
-		if (paths[0] == NULL) {
-			errno = ENOMEM;
-			goto cleanup;
-		}
-		srcs[0] = *base;
-		srcs[0].path = paths[0];
-		count = cap = 1;
+		srcs[count] = base[i];
+		srcs[count].path = paths[count];
+		cap = ++count;
 	}
 
 	if (collect_dir_sources(sys_dir, TAM_ACTION_LAYER_SYSTEM,
@@ -1060,7 +1093,7 @@ static int load_dirs(const struct tam_action_source *base,
 		}
 	}
 
-	rc = tam_actions_load_sources(srcs, count, out, diags);
+	rc = load_sources(srcs, count, cut, out, diags);
 
 cleanup:
 	for (i = 0; i < count; i++)
@@ -1074,7 +1107,8 @@ int tam_actions_load_dirs(const char *sys_dir, const char *local_dir,
 	const char *user_file, tam_actions_t **out,
 	struct tam_action_diag_list *diags)
 {
-	return load_dirs(NULL, sys_dir, local_dir, user_file, out, diags);
+	return load_dirs(NULL, 0, sys_dir, local_dir, user_file, NULL, out,
+		diags);
 }
 
 int tam_actions_load_default(const char *prefix, tam_actions_t **out,
@@ -1083,8 +1117,8 @@ int tam_actions_load_default(const char *prefix, tam_actions_t **out,
 	return tam_actions_load_default_over(NULL, prefix, out, diags);
 }
 
-int tam_actions_load_default_over(const struct tam_action_source *base,
-	const char *prefix, tam_actions_t **out,
+static int load_default(const struct tam_action_source *base, size_t bases,
+	const char *prefix, const struct tam_act_cut *cut, tam_actions_t **out,
 	struct tam_action_diag_list *diags)
 {
 	const char *pfx = (prefix != NULL && prefix[0] != '\0')
@@ -1115,10 +1149,60 @@ int tam_actions_load_default_over(const struct tam_action_source *base,
 	else
 		user_file[0] = '\0';
 
-	return load_dirs(base, sys_dir,
+	return load_dirs(base, bases, sys_dir,
 		local_dir[0] != '\0' ? local_dir : NULL,
 		user_file[0] != '\0' ? user_file : NULL,
-		out, diags);
+		cut, out, diags);
+}
+
+int tam_actions_load_default_over(const struct tam_action_source *base,
+	const char *prefix, tam_actions_t **out,
+	struct tam_action_diag_list *diags)
+{
+	return load_default(base, base != NULL ? 1 : 0, prefix, NULL, out,
+		diags);
+}
+
+int tam_actions_load_program(const char *program,
+	const struct tam_action_source *base, const char *prefix,
+	const char *const *commands, size_t command_count,
+	tam_actions_t **out, struct tam_action_diag_list *diags)
+{
+	const char *pfx = (prefix != NULL && prefix[0] != '\0')
+		? prefix : "/usr/lib/tamlinux/current";
+	const char *home = getenv("HOME");
+	const char *xdg_cfg = getenv("XDG_CONFIG_HOME");
+	char shipped[512];
+	char user[512] = "";
+	struct tam_act_keys keys;
+	struct tam_action_source layers[2];
+	size_t n = 0;
+
+	snprintf(shipped, sizeof(shipped), "%s/share/tamlinux/keys", pfx);
+	if (xdg_cfg != NULL && xdg_cfg[0] == '/')
+		snprintf(user, sizeof(user), "%s/tamlinux/keys", xdg_cfg);
+	else if (home != NULL && home[0] != '\0')
+		snprintf(user, sizeof(user), "%s/.config/tamlinux/keys", home);
+	if (tam_act_keys_fold(program, shipped, user[0] != '\0' ? user : NULL,
+	    commands, command_count, &keys, diags) != 0)
+		return -1;
+
+	if (base != NULL)
+		layers[n++] = *base;
+	/* Sorts after "00-builtin-*", so it is layered over the built-in keys. */
+	memset(&layers[n], 0, sizeof(layers[n]));
+	layers[n].layer = TAM_ACTION_LAYER_SYSTEM;
+	layers[n].path = "01-keys.actions";
+	layers[n].data = keys.data;
+	layers[n].len = keys.len;
+	n++;
+	struct tam_act_cut cut = {program, "01-keys.actions", keys.broad,
+		keys.broad_count};
+	int rc = load_default(layers, n, prefix, &cut, out, diags);
+	if (rc != 0)
+		tam_act_keys_remap(&keys, "01-keys.actions", diags);
+	tam_act_keys_free(&keys);
+	return rc;
 }
 
 void tam_actions_sha256_hex(const tam_actions_t *set, char hex_out[65])

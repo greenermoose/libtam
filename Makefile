@@ -158,7 +158,8 @@ KEYMAP_SAN_OBJS = $(patsubst src/%.c,build/keymap-asan/%.o,$(KEYMAP_SRCS)) build
 KEYMAP_LIB = build/libtam-keymap.a
 ACTIONS_SRCS = src/tam_actions_key.c src/tam_actions_parse.c \
                src/tam_actions_check.c src/tam_actions_write.c \
-               src/tam_actions_compose.c src/tam_actions_expand.c
+               src/tam_actions_compose.c src/tam_actions_expand.c \
+               src/tam_actions_keys.c
 ACTIONS_OBJS = $(patsubst src/%.c,build/actions/%.o,$(ACTIONS_SRCS))
 ACTIONS_SAN_OBJS = $(patsubst src/%.c,build/actions-asan/%.o,$(ACTIONS_SRCS))
 ACTIONS_LIB = build/libtam-actions.a
@@ -192,14 +193,14 @@ VTE_TEST_BINS = build/test_vte_term build/test_vte_font build/test_vte_keys buil
 # roles, splits, tabs, lists, views and the status line, menus, prompts and
 # the mouse. Needs libc, libtam.a, libtam-actions.a and libtam-keymap.a.
 TUI_SRCS = src/tui/screen.c src/tui/text.c src/tui/layout.c src/tui/list.c \
-           src/tui/view.c src/tui/status.c src/tui/actions.c \
+           src/tui/view.c src/tui/status.c src/tui/actions.c src/tui/reload.c \
            src/tui/input.c src/tui/field.c src/tui/modal.c
 TUI_OBJS = $(patsubst src/tui/%.c,build/tui/%.o,$(TUI_SRCS))
 TUI_SAN_OBJS = $(patsubst src/tui/%.c,build/tui-asan/%.o,$(TUI_SRCS))
 TUI_LIB = build/libtam-tui.a
 TUI_TEST_BIN = build/test_tui
 TUI_INPUT_TEST_BIN = build/test_tui_input
-TUI_TEST_BINS = $(TUI_TEST_BIN) $(TUI_INPUT_TEST_BIN)
+TUI_TEST_BINS = $(TUI_TEST_BIN) $(TUI_INPUT_TEST_BIN) build/test_keys
 # Extension protocols, as <name in our files>:<file in protocols/>.
 WIRE_EXT = xdg:xdg-shell viewporter:viewporter fractional:fractional-scale-v1 \
            cursor_shape:cursor-shape-v1 tablet:tablet-v2 \
@@ -534,6 +535,9 @@ $(TUI_TEST_BIN): tests/test_tui.c tests/check.h $(TUI_SAN_OBJS) $(VTE_SAN_OBJS) 
 
 $(TUI_INPUT_TEST_BIN): tests/test_tui_input.c tests/check.h $(TUI_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) -Itests $< $(TUI_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -o $@
+
+build/test_keys: tests/test_keys.c $(TUI_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) build/.san-flags | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $< $(TUI_SAN_OBJS) $(ACTIONS_SAN_OBJS) $(KEYMAP_SAN_OBJS) $(SAN_LIB) -o $@
 
 test-tui: $(TUI_TEST_BINS)
 	$(LUA) tests/run-native.lua bins $^
@@ -1067,6 +1071,8 @@ install-vte: install-core install-font install-keymap $(VTE_LIB)
 install-tui: install-core install-actions install-keymap $(TUI_LIB)
 	install -d $(DESTDIR)$(PREFIX)/include $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PKGCONFIGDIR)
 	install -m 644 include/tam_tui.h $(DESTDIR)$(PREFIX)/include/
+	install -d $(DESTDIR)$(PREFIX)/share/tamlinux/keys
+	install -m 644 src/tui/standard.keys $(DESTDIR)$(PREFIX)/share/tamlinux/keys/
 	install -m 644 $(TUI_LIB) $(DESTDIR)$(PREFIX)/lib/
 	printf '%s\n' 'prefix=$(PREFIX)' 'includedir=$${prefix}/include' \
 		'libdir=$${prefix}/lib' '' 'Name: libtam-tui' \
@@ -1131,6 +1137,7 @@ uninstall-vte:
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-vte.pc
 
 uninstall-tui:
+	rm -f $(DESTDIR)$(PREFIX)/share/tamlinux/keys/standard.keys
 	rm -f $(DESTDIR)$(PREFIX)/include/tam_tui.h $(DESTDIR)$(PREFIX)/lib/libtam-tui.a
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/libtam-tui.pc
 

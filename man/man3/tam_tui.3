@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.47.1" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.48.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -123,6 +123,18 @@ unbind demo.default chord k
 When a file is at fault it returns \-1, names the file and line in
 .I err
 and keeps the built\-in keys.
+It also reads the program's key files (see
+.BR tam_actions (3)).
+.PP
+.B tam_tui_actions_reload
+reads the files again and, on a bad file, keeps the keys in effect.
+.B tam_tui_keys_watch
+returns a descriptor to poll,
+.B tam_tui_keys_signaled
+drains it and says whether this program was told to reload, and
+.B tam_tui_keys_signal
+tells one program, or with NULL all of them, through a file in
+.IR $XDG_RUNTIME_DIR/tamlinux/keys\-reload .
 .SS Input
 .B tam_tui_feed
 takes bytes and

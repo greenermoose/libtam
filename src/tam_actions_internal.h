@@ -72,6 +72,37 @@ struct tam_act_parsed_file {
 	size_t unbind_cap;
 };
 
+/* Key files folded into one action source (tam_actions_keys.c). */
+struct tam_act_keys_origin {
+	char file[256];
+	uint32_t line;
+};
+
+struct tam_act_keys {
+	char *data;
+	size_t len;
+	struct tam_act_keys_origin *origin; /* of line i + 2 of `data` */
+	size_t count;
+	struct tam_action_key *broad; /* keys set for the whole program */
+	size_t broad_count;
+};
+
+/* Built-in view bindings that such keys take over. */
+struct tam_act_cut {
+	const char *program;
+	const char *path; /* the folded source */
+	const struct tam_action_key *keys;
+	size_t count;
+};
+
+int tam_act_keys_fold(const char *program, const char *shipped_dir,
+	const char *user_dir, const char *const *commands,
+	size_t command_count, struct tam_act_keys *out,
+	struct tam_action_diag_list *diags);
+void tam_act_keys_remap(const struct tam_act_keys *keys, const char *path,
+	struct tam_action_diag_list *diags);
+void tam_act_keys_free(struct tam_act_keys *keys);
+
 struct tam_act_suppression {
 	char *context; /* e.g. "tam-clif.prompt" */
 	enum tam_action_trigger_kind kind;

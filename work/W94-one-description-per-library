@@ -41,8 +41,8 @@ FAULTS FOUND
   - 0.51.2 changed VERSION but not tam.h or the manual pages. A fresh clone
     installed a tam.h that said 0.51.1, and make test failed. The build now
     updates the copies, and make check-man compares tam.h too.
-  - A changed compiler flag did not rebuild the keymap, wire (tests) and
-    tam-session objects. It does now.
+  - A changed compiler flag did not rebuild the keymap and tam-session
+    objects. It does now.
 
 CHECKED
 

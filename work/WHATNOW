@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-27, with W94
+Updated: 2026-12-28, with W95
 
 
 STATE
+
+  0.52.0 on dev (W95): tam_env_closed, tam_env_free and tam_plugin_helper,
+  moved from tam-dock so that tam-lets shares them.
 
   0.51.3 on dev (W94): the Makefile describes each library once, and tests
   build faster. The libraries are unchanged. Not installed.

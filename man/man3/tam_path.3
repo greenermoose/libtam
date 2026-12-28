@@ -1,6 +1,6 @@
-.TH TAM_PATH 3 "libtam 0.51.3" "libtam" "LIBTAM"
+.TH TAM_PATH 3 "libtam 0.52.0" "libtam" "LIBTAM"
 .SH NAME
-tam_path, tam_xdg_path, tam_runtime_dir \- join safe paths and find XDG directories
+tam_path, tam_xdg_path, tam_runtime_dir, tam_env_closed, tam_plugin_helper \- join safe paths, find directories and helpers
 .SH SYNOPSIS
 .nf
 .B #include <tam.h>
@@ -8,6 +8,10 @@ tam_path, tam_xdg_path, tam_runtime_dir \- join safe paths and find XDG director
 char *tam_path_join(const char *dir, const char *rest);
 char *tam_path_join_under(const char *root, const char *rel);
 bool tam_path_is_safe_rel(const char *rel);
+
+char **tam_env_closed(const char *const keys[]);
+void tam_env_free(char **env);
+char *tam_plugin_helper(const char *plugin_id, const char *rel);
 
 typedef enum {
     TAM_XDG_STATE,
@@ -86,6 +90,16 @@ other per-session files, creating it with mode 0700 where missing.
 is one path component. Both it and $XDG_RUNTIME_DIR must be real
 directories, not links, owned by the caller and closed to group and
 others.
+.PP
+.B tam_env_closed
+returns the words that run a helper in an empty environment:
+/usr/bin/env, \-i, a fixed PATH, and the named variables that are set.
+Release it with
+.BR tam_env_free .
+.B tam_plugin_helper
+finds a plugin's helper file under $TAMLINUX_PLUGINS_DIR when set, and
+otherwise beside this program or in the installed places. It returns NULL
+when there is no such file.
 .PP
 Every returned string is owned by the caller and must be freed.
 .SH RETURN VALUE

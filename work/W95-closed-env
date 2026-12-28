@@ -1,0 +1,21 @@
+W95 A CLOSED ENVIRONMENT AND PLUGIN HELPERS (0.52.0)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Plan: Coordinate with the other claude session working on
+  tam-lets. Do the next available work slice for tam-lets."
+
+DONE
+
+  - tam_env_closed, tam_env_free and tam_plugin_helper came from tam-dock,
+    which tam-lets' Agents applet needs too. In tam_path.c, with tests and
+    man page text.
+
+CHECKED
+
+  - make test passes.

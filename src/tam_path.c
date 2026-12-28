@@ -191,3 +191,89 @@ bool tam_path_is_safe_rel(const char *rel) {
         p++;
     }
 }
+
+void tam_env_free(char **env) {
+    for (size_t i = 0; env && env[i]; i++)
+        free(env[i]);
+    free(env);
+}
+
+char **tam_env_closed(const char *const keys[]) {
+    static const char *const prefix[] = { "/usr/bin/env", "-i", "PATH=/usr/bin:/bin" };
+    enum { PREFIX = sizeof prefix / sizeof *prefix };
+    size_t count = 0;
+    while (keys && keys[count])
+        count++;
+    char **env = calloc(count + PREFIX + 1, sizeof *env);
+    if (!env)
+        return NULL;
+    size_t used = 0;
+    for (; used < PREFIX; used++) {
+        env[used] = strdup(prefix[used]);
+        if (!env[used])
+            goto fail;
+    }
+    for (size_t i = 0; i < count; i++) {
+        const char *value = getenv(keys[i]);
+        if (!value || !*value)
+            continue;
+        size_t key = strlen(keys[i]), len = strlen(value);
+        char *pair = malloc(key + len + 2);
+        if (!pair)
+            goto fail;
+        memcpy(pair, keys[i], key);
+        pair[key] = '=';
+        memcpy(pair + key + 1, value, len + 1);
+        env[used++] = pair;
+    }
+    return env;
+fail:
+    tam_env_free(env);
+    return NULL;
+}
+
+/* dir/plugin_id/rel if that is a regular file. */
+static char *plugin_file(const char *dir, const char *plugin_id, const char *rel) {
+    char *plugin = tam_path_join(dir, plugin_id);
+    char *path = plugin ? tam_path_join(plugin, rel) : NULL;
+    free(plugin);
+    struct stat info;
+    if (path && (stat(path, &info) != 0 || !S_ISREG(info.st_mode))) {
+        free(path);
+        path = NULL;
+    }
+    return path;
+}
+
+char *tam_plugin_helper(const char *plugin_id, const char *rel) {
+    if (!plugin_id || !*plugin_id || !rel || !*rel || *rel == '/')
+        return NULL;
+    const char *root = getenv("TAMLINUX_PLUGINS_DIR");
+    if (root && *root)
+        return *root == '/' ? plugin_file(root, plugin_id, rel) : NULL;
+
+    /* Beside this program: <prefix>/bin/x has <prefix>/share. */
+    char self[4096];
+    ssize_t len = readlink("/proc/self/exe", self, sizeof self - 1);
+    if (len > 0 && (size_t)len < sizeof self - 1) {
+        self[len] = '\0';
+        char *slash = strrchr(self, '/');
+        if (slash && slash != self) {
+            *slash = '\0';
+            slash = strrchr(self, '/');
+            if (slash && slash != self && strcmp(slash + 1, "bin") == 0) {
+                *slash = '\0';
+                char *plugins = tam_path_join(self, "share/tamlinux/plugins");
+                char *path = plugins ? plugin_file(plugins, plugin_id, rel) : NULL;
+                free(plugins);
+                if (path)
+                    return path;
+            }
+        }
+    }
+    char *path = plugin_file("/usr/share/tamlinux/plugins", plugin_id, rel);
+    if (!path)
+        path = plugin_file("/usr/lib/tamlinux/current/share/tamlinux/plugins",
+                           plugin_id, rel);
+    return path;
+}

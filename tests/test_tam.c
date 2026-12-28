@@ -499,6 +499,22 @@ static void test_paths(void) {
     assert(tam_path_join_under("/k", "/etc/passwd") == NULL);
     assert(tam_path_join_under("/k", "") == NULL);
 
+    setenv("LIBTAM_TEST_KEPT", "a b", 1);
+    unsetenv("LIBTAM_TEST_GONE");
+    const char *const keys[] = { "LIBTAM_TEST_GONE", "LIBTAM_TEST_KEPT", NULL };
+    char **env = tam_env_closed(keys);
+    assert(env && strcmp(env[0], "/usr/bin/env") == 0 && strcmp(env[1], "-i") == 0);
+    assert(strcmp(env[3], "LIBTAM_TEST_KEPT=a b") == 0 && env[4] == NULL);
+    tam_env_free(env);
+
+    setenv("TAMLINUX_PLUGINS_DIR", "relative", 1);
+    assert(tam_plugin_helper("p", "bin/x") == NULL);
+    setenv("TAMLINUX_PLUGINS_DIR", "/usr", 1);
+    p = tam_plugin_helper("bin", "env"); assert(p && strcmp(p, "/usr/bin/env") == 0); free(p);
+    assert(tam_plugin_helper("bin", "no-such-helper") == NULL);
+    assert(tam_plugin_helper("bin", "/env") == NULL);
+    unsetenv("TAMLINUX_PLUGINS_DIR");
+
     char tmpl[] = "/tmp/libtam-test-XXXXXX";
     char *root = mkdtemp(tmpl);
     assert(root);

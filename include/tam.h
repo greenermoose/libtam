@@ -21,9 +21,9 @@ extern "C" {
 /* ========================================================================= */
 
 #define TAM_VERSION_MAJOR 0
-#define TAM_VERSION_MINOR 51
-#define TAM_VERSION_PATCH 3
-#define TAM_VERSION_STRING "0.51.3"
+#define TAM_VERSION_MINOR 52
+#define TAM_VERSION_PATCH 0
+#define TAM_VERSION_STRING "0.52.0"
 
 const char *tam_version(void);
 
@@ -362,6 +362,19 @@ char *tam_path_join(const char *dir, const char *rest);
  * empty or absolute `rel`, or any ".." component. The check is lexical; it
  * does not resolve symbolic links. NULL when refused. Caller frees. */
 char *tam_path_join_under(const char *root, const char *rel);
+
+/* The words to run a helper in an empty environment: "/usr/bin/env", "-i",
+ * "PATH=/usr/bin:/bin" and NAME=value for each of the NULL-terminated keys
+ * that is set and not empty. The helper's own path and arguments follow them.
+ * NULL-terminated; free with tam_env_free. NULL when memory runs out. */
+char **tam_env_closed(const char *const keys[]);
+void tam_env_free(char **env);
+
+/* The path of a plugin's helper file, such as "bin/x" of "fred.agents": under
+ * $TAMLINUX_PLUGINS_DIR when that is set, which must be absolute; otherwise
+ * under share/tamlinux/plugins beside this program's bin, then the installed
+ * places. NULL when there is no such file. Caller frees. */
+char *tam_plugin_helper(const char *plugin_id, const char *rel);
 
 /* True for a non-empty relative path with no empty, "." or ".." component,
  * no leading or trailing slash, and no control character: the paths a record

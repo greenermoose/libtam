@@ -1,0 +1,34 @@
+W93 PANEL HOVER PROTOCOL
+
+Date: 2026-12-27
+AI harness: Codex 0.180.0
+AI model: gpt-6.3-astra
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred (excerpt): "I want there to be a smooth transition to show all
+  the agent details, not a stuttering glitchy UI."
+
+  Fred (excerpt): "Resizing the panel is okay, but we need to also move
+  the pointer if we resize."
+
+  Fred: "Solve this in a more general way that allows for panel resizing.
+  We can't always know the size of the panel beforehand. But we should
+  always be able to know the state of the UI before and after a resize
+  and move the pointer correctly to deliver a great UI/UX."
+
+DONE
+
+  - Added a shared Wayland request for a focused panel to give the old
+    and new control bounds for its next commit, in surface coordinates.
+  - Generated the client and server tables. make test-wire passed, as
+    did the protocol parity test in tam-pane.
+
+FAILED
+
+  LeakSanitizer needed a run outside the sandbox. That run passed.
+
+HANDOFF
+
+  Build libtam-wire first, then the toolkit and compositor together.

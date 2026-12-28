@@ -209,6 +209,7 @@ TUI_TEST_BINS = $(TUI_TEST_BIN) $(TUI_INPUT_TEST_BIN) build/test_keys
 # Extension protocols, as <name in our files>:<file in protocols/>.
 WIRE_EXT = xdg:xdg-shell viewporter:viewporter fractional:fractional-scale-v1 \
            cursor_shape:cursor-shape-v1 tablet:tablet-v2 \
+           panel_hover:tam-panel-hover-v1 \
            primary_selection:primary-selection-unstable-v1 \
            text_input:text-input-unstable-v3 \
            layer_shell:wlr-layer-shell-unstable-v1 \

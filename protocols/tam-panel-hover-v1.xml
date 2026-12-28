@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<protocol name="tam_panel_hover_v1">
+  <interface name="tam_panel_hover_v1" version="1">
+    <description summary="keep a hovered control under the pointer across a panel resize">
+      A one-shot hint for the next commit of the focused panel surface.
+      Coordinates are surface-local logical pixels. The compositor may
+      preserve the pointer's fractional position in the same control,
+      only while it remains within the old bounds and the panel resizes.
+      Losing focus cancels the hint. The client must handle ordinary
+      pointer motion and leave events whether or not the hint is honored.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="preserve">
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="serial" type="uint" summary="current pointer enter serial"/>
+      <arg name="old_x" type="fixed"/>
+      <arg name="old_y" type="fixed"/>
+      <arg name="old_width" type="fixed"/>
+      <arg name="old_height" type="fixed"/>
+      <arg name="new_x" type="fixed"/>
+      <arg name="new_y" type="fixed"/>
+      <arg name="new_width" type="fixed"/>
+      <arg name="new_height" type="fixed"/>
+    </request>
+  </interface>
+</protocol>

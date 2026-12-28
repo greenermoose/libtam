@@ -271,7 +271,8 @@ library under lua/tam/ installed to $(PREFIX)/share/tamlinux/lua/tam/):
   session and system D-Bus connections with tam_loop. Link with pkg-config
   libtam-dbus and include tam_dbus.h for asynchronous calls, signal and owner
   watches, and sync/async object exports. libdbus supplies the message and
-  iterator types.
+  iterator types. The same archive holds tam_power.h, which follows and sets
+  the power profile.
 
 Programs link libtam statically, so each carries only the objects it uses (a
 few kilobytes) and is tied to the exact libtam it was built and tested with.

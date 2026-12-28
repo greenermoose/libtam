@@ -1,0 +1,55 @@
+.TH TAM_POWER 3 "libtam 0.54.0" "libtam" "LIBTAM"
+.SH NAME
+tam_power \- the computer's power profiles on tam_loop
+.SH SYNOPSIS
+.nf
+.B #include <tam_power.h>
+
+typedef struct tam_power tam_power_t;
+
+struct tam_power_profiles {
+    char active[32];
+    char names[TAM_POWER_PROFILES][32];
+    size_t count;
+};
+
+tam_power_t *tam_power_open(tam_loop_t *loop, tam_power_fn changed,
+    void *data);
+void tam_power_close(tam_power_t *power);
+const struct tam_power_profiles *tam_power_current(const tam_power_t *power);
+void tam_power_refresh(tam_power_t *power);
+bool tam_power_set(tam_power_t *power, const char *profile);
+.fi
+.PP
+Link with the flags printed by
+.BR "pkg-config --cflags --libs libtam-dbus" .
+.SH DESCRIPTION
+These follow the power profiles that
+.B power-profiles-daemon,
+or another service with its interface, offers on the system bus. The profiles
+are
+.BR power-saver ", " balanced " and " performance .
+.PP
+.B tam_power_open
+calls
+.I changed
+on the loop whenever what
+.B tam_power_current
+returns differs from before. A lost bus is reconnected.
+.B tam_power_close
+closes it and suppresses further calls; NULL is allowed.
+.PP
+.B tam_power_refresh
+reads the profiles again.
+.B tam_power_set
+asks for a profile, and the service may ask the user to allow it.
+.SH RETURN VALUE
+.B tam_power_open
+returns NULL when
+.I loop
+is NULL or memory runs out.
+.B tam_power_set
+returns false when nothing was sent.
+.SH SEE ALSO
+.BR tam_dbus (3),
+.BR tam_loop (3)

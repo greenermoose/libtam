@@ -119,8 +119,8 @@ core_HEADERS = include/tam.h \
 
 # Asynchronous D-Bus on tam_loop.
 dbus_DESC = D-Bus integration for tam_loop
-dbus_SRCS = src/tam_dbus.c
-dbus_HEADERS = include/tam_dbus.h
+dbus_SRCS = src/tam_dbus.c src/tam_power.c
+dbus_HEADERS = include/tam_dbus.h include/tam_power.h
 dbus_NEEDS = core
 dbus_PC = dbus-1
 
@@ -232,6 +232,7 @@ tam-session_NEEDS = core
 # Extra compiler flags for a source file, or for a directory (with a "/").
 flags-render/ = $(render_CFLAGS)
 flags-tam_dbus = $(DBUS_CFLAGS)
+flags-tam_power = $(DBUS_CFLAGS)
 flags-tam_portal = $(DBUS_CFLAGS)
 flags-tam_display_session = $(SESSION_CFLAGS)
 flags-keymap_tables_gen = -Isrc

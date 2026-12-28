@@ -1,0 +1,28 @@
+W96 POWER PROFILES (0.54.0)
+
+Date: 2026-12-28
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Plan: Do the next work slice of tam-lets. Coordinate with other
+  agents." Then "Start the plan".
+
+DONE
+
+  - tam_power follows and sets the power profile over D-Bus. It came from
+    tam-dock's power-profiles.c so that the dock's power panel and
+    tam-lets' system information share one copy. In libtam-dbus.a, with a
+    man page.
+
+CHECKED
+
+  - make test passes.
+  - tam-dock's device bus test covers it: a profile set by one follower
+    shows in another.
+
+NOT DONE
+
+  - libtam has no test of its own for tam_power.

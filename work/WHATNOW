@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W95
+Updated: 2026-12-28, with W96
 
 
 STATE
+
+  0.54.0 on dev (W96): tam_power, the power profile code from tam-dock,
+  in libtam-dbus. tam-dock 0.4.73 and tam-lets 0.2.2 need it.
 
   0.52.0 on dev (W95): tam_env_closed, tam_env_free and tam_plugin_helper,
   moved from tam-dock so that tam-lets shares them.

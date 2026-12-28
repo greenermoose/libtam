@@ -85,6 +85,62 @@ bool tam_tui_list_action(tam_tui_list_t *list, size_t count, const char *id)
     return true;
 }
 
+static int compute_columns(const tam_tui_list_model_t *model, int width,
+                           int size[TAM_TUI_COLUMNS_MAX])
+{
+    int ncolumns = model->columns != NULL ? model->ncolumns : 1;
+    if (ncolumns < 1) ncolumns = 1;
+    if (ncolumns > TAM_TUI_COLUMNS_MAX) ncolumns = TAM_TUI_COLUMNS_MAX;
+    tam_tui_pane_t panes[TAM_TUI_COLUMNS_MAX] = {{1, 1, 0}};
+    if (model->columns != NULL)
+        for (int i = 0; i < ncolumns; i++) panes[i] = model->columns[i].size;
+    tui_share(width, 1, panes, ncolumns, size);
+    return ncolumns;
+}
+
+static bool has_headers(const tam_tui_list_model_t *model)
+{
+    if (model->columns == NULL || model->ncolumns <= 0) return false;
+    int n = model->ncolumns > TAM_TUI_COLUMNS_MAX ? TAM_TUI_COLUMNS_MAX
+                                                  : model->ncolumns;
+    for (int i = 0; i < n; i++)
+        if (model->columns[i].header != NULL) return true;
+    return false;
+}
+
+static void draw_header(tam_tui_t *t, tam_tui_rect_t area,
+                        const tam_tui_list_model_t *model)
+{
+    tam_tui_rect_t line = {area.row, area.col, 1, area.cols};
+    tam_tui_fill(t, line, TAM_TUI_ROLE_DIM);
+    int x = 2;
+    int size[TAM_TUI_COLUMNS_MAX];
+    int ncolumns = compute_columns(model, area.cols - x, size);
+    for (int i = 0; i < ncolumns; i++) {
+        if (size[i] <= 0) continue;
+        tam_tui_rect_t cell = {line.row, line.col + x, 1, size[i]};
+        if (cell.col + cell.cols > area.col + area.cols)
+            cell.cols = area.col + area.cols - cell.col;
+        const tam_tui_column_t *c = &model->columns[i];
+        if (c->action != NULL && cell.cols > 0)
+            tui_region(t, (tui_region_t){.at = cell,
+                                         .kind = TAM_TUI_HIT_ACTION,
+                                         .action = c->action});
+        if (c->header != NULL && cell.cols > 0) {
+            int col = 0;
+            if (c->right) {
+                int w = tui_width(c->header, TAM_TUI_NUL, t->ascii);
+                if (w < cell.cols) col = cell.cols - w;
+            }
+            int role = c->header_role ? c->header_role : TAM_TUI_ROLE_DIM;
+            tam_tui_fill(t, cell, role);
+            tui_draw(t, cell, 0, col, c->header, TAM_TUI_NUL, 0, role, NULL,
+                     NULL, true);
+        }
+        x += size[i] + 1;
+    }
+}
+
 static void draw_row(tam_tui_t *t, tam_tui_rect_t area, int y,
                      const tam_tui_row_t *row, const tam_tui_list_model_t *model,
                      bool current, bool focused)
@@ -110,20 +166,20 @@ static void draw_row(tam_tui_t *t, tam_tui_rect_t area, int y,
         x += 2;
     }
 
-    int ncolumns = model->columns != NULL ? model->ncolumns : 1;
-    if (ncolumns < 1) ncolumns = 1;
-    if (ncolumns > TAM_TUI_COLUMNS_MAX) ncolumns = TAM_TUI_COLUMNS_MAX;
-    tam_tui_pane_t panes[TAM_TUI_COLUMNS_MAX] = {{1, 1, 0}};
-    if (model->columns != NULL)
-        for (int i = 0; i < ncolumns; i++) panes[i] = model->columns[i].size;
     int size[TAM_TUI_COLUMNS_MAX];
-    tui_share(area.cols - x, 1, panes, ncolumns, size);
+    int ncolumns = compute_columns(model, area.cols - x, size);
 
     for (int i = 0; i < ncolumns; i++) {
         if (size[i] <= 0) continue;
         tam_tui_rect_t cell = {line.row, line.col + x, 1, size[i]};
         if (cell.col + cell.cols > area.col + area.cols)
             cell.cols = area.col + area.cols - cell.col;
+        int cell_role = role;
+        if (!(current && focused) && !row->marked && model->columns != NULL &&
+            model->columns[i].cell_role != 0 && cell.cols > 0) {
+            cell_role = model->columns[i].cell_role;
+            tam_tui_fill(t, cell, cell_role);
+        }
         const char *text = row->cells[i];
         if (text != NULL && cell.cols > 0) {
             int col = 0;
@@ -131,8 +187,8 @@ static void draw_row(tam_tui_t *t, tam_tui_rect_t area, int y,
                 int w = tui_width(text, TAM_TUI_NUL, t->ascii);
                 if (w < cell.cols) col = cell.cols - w;
             }
-            tui_draw(t, cell, 0, col, text, TAM_TUI_NUL, 0, role, NULL, NULL,
-                     true);
+            tui_draw(t, cell, 0, col, text, TAM_TUI_NUL, 0, cell_role, NULL,
+                     NULL, true);
         }
         x += size[i] + 1;
     }
@@ -144,6 +200,15 @@ void tam_tui_list_draw(tam_tui_t *t, tam_tui_rect_t area, tam_tui_list_t *list,
     if (t == NULL || list == NULL || model == NULL || model->count == NULL ||
         model->row == NULL || area.rows <= 0 || area.cols <= 0)
         return;
+    if (has_headers(model)) {
+        draw_header(t, area, model);
+        area.row++;
+        area.rows--;
+        if (area.rows <= 0) {
+            list->page = 0;
+            return;
+        }
+    }
     size_t count = model->count(model->ctx);
     /* At least one row scrolls, however low the window. */
     size_t fixed = fixed_rows(list, count);

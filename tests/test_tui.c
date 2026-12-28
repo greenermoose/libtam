@@ -779,6 +779,58 @@ static void on_a_pty(void)
 	close(master);
 }
 
+static void list_headers(void)
+{
+	static const tam_tui_column_t columns[] = {
+		{{10, 1, 2}, false, "Name ^", "sort-name", TAM_TUI_ROLE_TITLE,
+		 TAM_TUI_ROLE_ACCENT},
+		{{8, 0, 1}, true, "Size", "sort-size", 0, 0},
+	};
+	const tam_tui_list_model_t model = {.count = many, .row = many_row,
+					    .columns = columns, .ncolumns = 2};
+	tam_tui_t *t = open_screen(12, 40, TAM_TUI_COLORS_256,
+				   TAM_TUI_CHARS_UNICODE);
+	tam_tui_list_t list = {0};
+	CHECK(tam_tui_hover(t, true) == 0);
+	tam_tui_frame_begin(t);
+	tam_tui_list_draw(t, tam_tui_body(t), &list, &model, true);
+	CHECK(finish(t) == 0);
+	/* Body has 10 rows; 1 is header, so 9 data rows fit. */
+	CHECK(list.page == 9);
+	ROW(t, 1, "  Name ^                            Size");
+	CHECK(role(t, 1, 2) == TAM_TUI_ROLE_TITLE);
+	CHECK(role(t, 1, 20) == TAM_TUI_ROLE_TITLE);
+	CHECK(role(t, 1, 36) == TAM_TUI_ROLE_DIM);
+	ROW(t, 2, "> file 0                             0 B");
+	/* Current focused row keeps CURRENT role; other rows use cell_role. */
+	CHECK(role(t, 2, 2) == TAM_TUI_ROLE_CURRENT);
+	CHECK(role(t, 3, 2) == TAM_TUI_ROLE_ACCENT);
+	CHECK(role(t, 3, 36) == TAM_TUI_ROLE_TEXT);
+
+	/* Clicking a header emits its action. */
+	tam_tui_hit_t hit;
+	CHECK(tam_tui_hit(t, 1, 2, &hit) && hit.kind == TAM_TUI_HIT_ACTION &&
+	      strcmp(hit.action, "sort-name") == 0);
+	CHECK(tam_tui_hit(t, 1, 36, &hit) && hit.kind == TAM_TUI_HIT_ACTION &&
+	      strcmp(hit.action, "sort-size") == 0);
+	const char *click_size = "\x1b[<0;37;2M\x1b[<0;37;2m";
+	CHECK(tam_tui_feed(t, click_size, strlen(click_size)) ==
+	      (int)strlen(click_size));
+	tam_tui_event_t ev;
+	CHECK(tam_tui_next(t, &ev) == 1 && ev.type == TAM_TUI_EVENT_ACTION &&
+	      ev.clicked && strcmp(ev.action, "sort-size") == 0);
+	CHECK(tam_tui_next(t, &ev) == 0);
+
+	/* Hovering the header does not move list selection. */
+	list.current = 3;
+	const char *hover_hdr = "\x1b[<35;3;2M";
+	CHECK(tam_tui_feed(t, hover_hdr, strlen(hover_hdr)) ==
+	      (int)strlen(hover_hdr));
+	CHECK(tam_tui_next(t, &ev) == 0 && list.current == 3);
+
+	tam_tui_close(t);
+}
+
 int main(void)
 {
 	setlocale(LC_CTYPE, "C.UTF-8");
@@ -788,6 +840,7 @@ int main(void)
 	random_frames();
 	hostile_names();
 	long_list();
+	list_headers();
 	tree();
 	views();
 	splits_and_tabs();

@@ -191,8 +191,12 @@ typedef struct {
 } tam_tui_row_t;
 
 typedef struct {
-    tam_tui_pane_t size;  /* as for a split; one blank between columns */
-    bool           right; /* align to the right */
+    tam_tui_pane_t size;        /* as for a split; one blank between columns */
+    bool           right;       /* align to the right */
+    const char    *header;      /* optional header label; NULL omits header row */
+    const char    *action;      /* optional action id when header is clicked */
+    int            header_role; /* 0 defaults to TAM_TUI_ROLE_DIM */
+    int            cell_role;   /* 0 uses the row's role; non-zero tints column */
 } tam_tui_column_t;
 
 /* The program's data. The list keeps no copy of it: only the rows on screen

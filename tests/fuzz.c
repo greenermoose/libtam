@@ -5,7 +5,7 @@
  * a bounded number of rounds with a fixed seed.
  *
  * Single-file mode (for manual AFL++ runs):
- *   ./build/test_fuzz --target=ini|rec|key|b64|parse|uni|json|time|md|html|mmd <input-file>
+ *   ./build/fuzz --target=ini|rec|key|b64|parse|uni|json|time|md|html|mmd <input-file>
  *
  * The md, html and mmd targets render a document with libtam-render.a and
  * lay every row out, checking that spans and links stay inside the text and

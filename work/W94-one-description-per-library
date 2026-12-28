@@ -1,0 +1,64 @@
+W94 ONE DESCRIPTION PER LIBRARY (0.51.3)
+
+Date: 2026-12-27
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Do the next work slice of the project to speed up compile times,
+  reduce code size, refactor as necessary, and make our code easier to
+  understand and maintain."
+
+  This is slice FB01 of tamlinux plans/P41-faster-builds.md.
+
+DONE
+
+  - The Makefile describes each library, test and example once. One set of
+    rules builds, installs and removes them all. 1,261 lines became 681.
+  - Tests are compiled apart from linking. An edit to the library links
+    them again and does not compile them again.
+  - Sanitizer builds use -Og. It takes about 40% of the compile time of -O2.
+    The installed libraries still use -O2 and the same protections.
+  - A new version compiles only the two files that use the number. The
+    build copies VERSION into tam.h and the manual pages.
+
+TIMES
+
+  Building the programs of make test on 16 CPUs, old and new in turn, with
+  other work on the computer. Seconds:
+
+                             before        after
+  Everything                 16.8, 18.0    9.3, 10.5
+  One source file            6.3, 11.5     0.6 to 1.1 (5 runs)
+  One header (tam_uni.h)     11.5          2.5, 2.9, 4.7
+  A new version              13.9 to 19.6  0.6, 0.7, 1.2
+
+  make test takes 12 s from an empty build folder.
+
+FAULTS FOUND
+
+  - 0.51.2 changed VERSION but not tam.h or the manual pages. A fresh clone
+    installed a tam.h that said 0.51.1, and make test failed. The build now
+    updates the copies, and make check-man compares tam.h too.
+  - A changed compiler flag did not rebuild the keymap, wire (tests) and
+    tam-session objects. It does now.
+
+CHECKED
+
+  - The 138 installed files are the same as the old Makefile makes, with
+    the goals Grow uses. Only debug information in libtam-wire.a differs.
+  - make test, every optional test group, the wire tests against
+    libwayland, coverage and examples pass on Arch.
+  - make test-musl, test-void-glibc and test-void-musl pass.
+  - make uninstall leaves no file.
+
+CHANGED NAMES
+
+  Test programs are named after their source: build/test_cultivar, build/fuzz
+  and build/oom. The container image variables are image-musl,
+  image-void-glibc and image-void-musl.
+
+HANDOFF
+
+  Not installed. FB02 does the same for tam-pane.

@@ -328,6 +328,9 @@ DOCUMENTATION AND EXAMPLES
     make run-examples    build and run those programs without arguments;
                          fails if any example reports a failure
 
+Change the version only in VERSION. The build copies it into include/tam.h and
+the manual pages; commit those too.
+
 make test runs check-man too. make install also installs the reference
 pages in $(PREFIX)/share/man/man3 (or MAN3DIR). Each module has a man3
 page; libtam(3) explains the archive boundaries and how to link them.

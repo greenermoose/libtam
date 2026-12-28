@@ -15,6 +15,16 @@ if mode == "man" then
     local version = assert(table.remove(arg, 1))
     local groff = process.run({ "sh", "-c", "command -v groff" }).code == 0
     T.ok(#arg > 0, "no man/man3 pages")
+    S.test("include/tam.h version", function()
+        T.contains(process.read("include/tam.h"), "TAM_VERSION_STRING \"" .. version .. "\"")
+        -- The Makefile compiles only these again for a new version.
+        local users = checked({ "find", "src", "tests", "-name", "*.[ch]", "-exec",
+            "grep", "-l", "TAM_VERSION_", "{}", "+" })
+        local names = {}
+        for name in users:gmatch("[^\n]+") do names[#names + 1] = name end
+        table.sort(names)
+        T.eq(table.concat(names, " "), "src/tam_version.c tests/test_tam.c")
+    end)
     for _, page in ipairs(arg) do
         S.test(page, function()
             local stamp = '.TH ' .. ".*" .. ' 3 "libtam ' .. version:gsub("%p", "%%%0") .. '"'

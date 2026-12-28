@@ -17,7 +17,7 @@ for file in gcov_files(out):gmatch("([^%z]+)%z") do assert(os.remove(file)) end
 local rows = {}
 local total = { lines = 0, hit = 0, branches = 0, executed = 0, taken = 0 }
 for _, src in ipairs(arg) do
-    local objdir = src:match("^src/render/") and "build/cov-render" or "build/cov"
+    local objdir = "build/cov" .. src:match("^src(.*)/[^/]+$")
     local base = src:match("([^/]+)%.c$")
     if base and P.run({ "test", "-f", objdir .. "/" .. base .. ".gcno" }).code == 0 then
         local reader = run({ gcov, "-b", "-o", objdir, src })

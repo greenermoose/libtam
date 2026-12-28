@@ -38,4 +38,5 @@ Deferred out of `0.16.0` per `plans/P04-portability-and-safety.md` (Risks):
 `-Wframe-larger-than=4096` is enforced on `libtam.a`, `libtam-portal.a`, and
 `libtam-render.a` first. Shrink or heap-allocate the scratch plan/pointer
 array in `tam_display_state_blank` when next touching `libtam-display.a`,
-then enable `FRAME_FLAGS` for `build/display/%.o`.
+then remove `flags-tam_display_atomic` from the `Makefile`. Since 0.51.3 the
+limit covers every other display source.

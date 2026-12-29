@@ -28,6 +28,21 @@ typedef struct {
  * execute. A path the caller frees, or NULL with errno ENOENT. */
 char *tam_which(const char *name);
 
+/* The Tamlinux command `name`. A copy in ~/.local/bin comes before the
+ * packaged one, so putting a program there tries it and removing it ends the
+ * trial. Look a command up each time it runs: never keep the answer.
+ * Folders, in order: $TAMLINUX_BIN, which tests and isolated workshops set and
+ * an ordinary session leaves unset; ~/.local/bin, except for root and setuid
+ * programs; this program's own folder; the packaged commands; then $PATH.
+ * A path the caller frees, or NULL with errno ENOENT, or EINVAL when
+ * $TAMLINUX_BIN is not absolute. */
+char *tam_command(const char *name);
+
+/* Those folders as a PATH value, for a helper started with its own
+ * environment. $PATH is not part of it. The caller frees it. NULL when memory
+ * runs out. */
+char *tam_command_path(void);
+
 /* Start argv[0] (looked up in $PATH) detached: in a new session, with
  * standard streams on /dev/null, no blocked signals, default signal
  * actions, and none of the caller's other descriptors. It is not the

@@ -163,6 +163,68 @@ static void test_which(void)
     printf("  [PASS] test_which\n");
 }
 
+/* What tam_command finds, as a path under base, or "" for elsewhere. */
+static bool command_is(const char *name, const char *rel)
+{
+    char *found = tam_command(name);
+    bool same = found && strcmp(found, at(rel)) == 0;
+    free(found);
+    return same;
+}
+
+static void test_command(void)
+{
+    static const char *const names[] = { "HOME", "PATH", "TAMLINUX_BIN" };
+    char *old[3];
+    for (int i = 0; i < 3; i++) old[i] = getenv(names[i]) ? strdup(getenv(names[i])) : NULL;
+    assert(tam_fs_mkdir_p(at("home/.local/bin"), 0700) && tam_fs_mkdir_p(at("staged"), 0700) &&
+        tam_fs_mkdir_p(at("onpath"), 0700));
+    static const char *const copies[] = {
+        "home/.local/bin/tam-zz", "staged/tam-zz", "onpath/tam-zz", "home/.local/bin/env"
+    };
+    for (int i = 0; i < 4; i++) {
+        put(copies[i], "#!/bin/sh\n");
+        assert(chmod(at(copies[i]), 0700) == 0);
+    }
+    setenv("HOME", at("home"), 1);
+    setenv("PATH", at("onpath"), 1);
+    unsetenv("TAMLINUX_BIN");
+    if (geteuid() != 0) {
+        /* The personal copy wins while it is there and can run. */
+        assert(command_is("tam-zz", "home/.local/bin/tam-zz"));
+        assert(command_is("env", "home/.local/bin/env"));
+        assert(chmod(at("home/.local/bin/env"), 0600) == 0);
+    }
+    unlink(at("home/.local/bin/tam-zz"));
+    assert(command_is("tam-zz", "onpath/tam-zz"));
+    char *env = tam_command("env");
+    assert(env && strcmp(env, at("home/.local/bin/env")) != 0);
+    free(env);
+    setenv("TAMLINUX_BIN", at("staged"), 1);
+    assert(command_is("tam-zz", "staged/tam-zz"));
+    char *path = tam_command_path();
+    assert(path && strncmp(path, at("staged"), strlen(at("staged"))) == 0);
+    assert(strstr(path, ":/usr/bin/tamlinux:/usr/lib/tamlinux/current/bin:"));
+    assert(!strstr(path, "onpath"));
+    free(path);
+    setenv("TAMLINUX_BIN", "staged", 1);
+    errno = 0;
+    assert(tam_command("tam-zz") == NULL && errno == EINVAL);
+    unsetenv("TAMLINUX_BIN");
+    /* A colon would split the folder into two entries. */
+    setenv("HOME", "/tmp/a:b", 1);
+    path = tam_command_path();
+    assert(path && !strstr(path, "/.local/bin"));
+    free(path);
+    assert(tam_command("") == NULL && tam_command("bin/env") == NULL && errno == ENOENT);
+    for (int i = 0; i < 4; i++) unlink(at(copies[i]));
+    for (int i = 0; i < 3; i++) {
+        if (old[i]) setenv(names[i], old[i], 1); else unsetenv(names[i]);
+        free(old[i]);
+    }
+    printf("  [PASS] test_command\n");
+}
+
 static void test_spawn(void)
 {
     /* A detached program runs, holds none of our descriptors, and starts
@@ -697,6 +759,7 @@ int main(void)
     printf("Running libtam primitive tests in %s...\n", base);
     test_io();
     test_which();
+    test_command();
     test_spawn();
     test_proc_opts();
     test_foreground();

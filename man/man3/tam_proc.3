@@ -1,4 +1,4 @@
-.TH TAM_PROC 3 "libtam 0.55.3" "libtam" "LIBTAM"
+.TH TAM_PROC 3 "libtam 0.56.0" "libtam" "LIBTAM"
 .SH NAME
 tam_proc \- locate and start programs, detached or in the foreground
 .SH SYNOPSIS
@@ -13,6 +13,8 @@ typedef struct {
 } tam_proc_opts_t;
 
 char *tam_which(const char *name);
+char *tam_command(const char *name);
+char *tam_command_path(void);
 int tam_spawn_detached(const char *const argv[]);
 int tam_spawn_detached_opts(const char *const argv[],
                             const tam_proc_opts_t *opts);
@@ -29,6 +31,17 @@ each $PATH entry is tried in order. An empty entry means the current
 directory; unset or empty PATH means /usr/local/bin:/usr/bin:/bin. A
 match must be a regular file the caller may execute. The returned
 path is owned by the caller.
+.PP
+.B tam_command
+finds a Tamlinux command. A copy in ~/.local/bin comes before the
+packaged one, so putting a program there tries it and removing it
+ends the trial. It looks in $TAMLINUX_BIN, which tests set and an
+ordinary session does not; ~/.local/bin, except for root and setuid
+programs; the calling program's own folder; the packaged commands;
+and then $PATH. Look a command up each time it runs.
+.B tam_command_path
+returns those folders, without $PATH itself, as a PATH value for a
+helper started with its own environment. The caller frees both.
 .PP
 .B tam_spawn_detached
 starts
@@ -87,7 +100,9 @@ return \-1 with
 .B errno
 when the program could not be started.
 .SH ERRORS
-ENOENT means the program was not found. Fork and pipe failures are
+ENOENT means the program was not found. EINVAL from
+.B tam_command
+means $TAMLINUX_BIN is not absolute. Fork and pipe failures are
 reported with their system errno. Other errors come from setting up
 the descriptors or environment.
 .SH EXAMPLE

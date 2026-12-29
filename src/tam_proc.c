@@ -3,9 +3,12 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/auxv.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -16,19 +19,9 @@ static int is_program(const char *path)
     return stat(path, &st) == 0 && S_ISREG(st.st_mode) && access(path, X_OK) == 0;
 }
 
-char *tam_which(const char *name)
+/* The first program called name in the folders of path. */
+static char *find_in(const char *path, const char *name)
 {
-    if (name == NULL || name[0] == '\0') {
-        errno = ENOENT;
-        return NULL;
-    }
-    if (strchr(name, '/') != NULL) {
-        if (is_program(name)) return strdup(name);
-        errno = ENOENT;
-        return NULL;
-    }
-    const char *path = getenv("PATH");
-    if (path == NULL || path[0] == '\0') path = "/usr/local/bin:/usr/bin:/bin";
     size_t nlen = strlen(name);
     for (const char *p = path;;) {
         const char *end = strchr(p, ':');
@@ -47,6 +40,65 @@ char *tam_which(const char *name)
     }
     errno = ENOENT;
     return NULL;
+}
+
+char *tam_which(const char *name)
+{
+    if (name == NULL || name[0] == '\0') {
+        errno = ENOENT;
+        return NULL;
+    }
+    if (strchr(name, '/') != NULL) {
+        if (is_program(name)) return strdup(name);
+        errno = ENOENT;
+        return NULL;
+    }
+    const char *path = getenv("PATH");
+    if (path == NULL || path[0] == '\0') path = "/usr/local/bin:/usr/bin:/bin";
+    return find_in(path, name);
+}
+
+/* A folder that can be an entry of a PATH. */
+static bool is_path_entry(const char *dir)
+{
+    return dir != NULL && dir[0] == '/' && strchr(dir, ':') == NULL;
+}
+
+char *tam_command_path(void)
+{
+    const char *staged = getenv("TAMLINUX_BIN"), *home = getenv("HOME");
+    if (!is_path_entry(staged)) staged = NULL;
+    /* Root must never run a program that an ordinary user can replace. */
+    if (!is_path_entry(home) || geteuid() == 0 || getauxval(AT_SECURE) != 0) home = NULL;
+    char self[PATH_MAX] = "";
+    ssize_t length = readlink("/proc/self/exe", self, sizeof self - 1);
+    self[length > 0 ? length : 0] = '\0';
+    char *slash = strrchr(self, '/');
+    if (slash != NULL) *slash = '\0';
+    bool own = is_path_entry(self);
+    char *path = NULL;
+    int made = asprintf(&path, "%s%s%s%s%s%s%s", staged ? staged : "", staged ? ":" : "",
+        home ? home : "", home ? "/.local/bin:" : "", own ? self : "", own ? ":" : "",
+        "/usr/bin/tamlinux:/usr/lib/tamlinux/current/bin:/usr/local/bin:/usr/bin:/bin");
+    return made < 0 ? NULL : path;
+}
+
+char *tam_command(const char *name)
+{
+    const char *staged = getenv("TAMLINUX_BIN");
+    if (staged != NULL && staged[0] != '\0' && staged[0] != '/') {
+        errno = EINVAL;
+        return NULL;
+    }
+    if (name == NULL || name[0] == '\0' || strchr(name, '/') != NULL) {
+        errno = ENOENT;
+        return NULL;
+    }
+    char *path = tam_command_path();
+    if (path == NULL) return NULL;
+    char *found = find_in(path, name);
+    free(path);
+    return found != NULL ? found : tam_which(name);
 }
 
 extern char **environ;

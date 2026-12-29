@@ -1,4 +1,4 @@
-.TH TAM_PATH 3 "libtam 0.55.3" "libtam" "LIBTAM"
+.TH TAM_PATH 3 "libtam 0.56.0" "libtam" "LIBTAM"
 .SH NAME
 tam_path, tam_xdg_path, tam_runtime_dir, tam_env_closed, tam_plugin_helper \- join safe paths, find directories and helpers
 .SH SYNOPSIS
@@ -93,7 +93,9 @@ others.
 .PP
 .B tam_env_closed
 returns the words that run a helper in an empty environment:
-/usr/bin/env, \-i, a fixed PATH, and the named variables that are set.
+/usr/bin/env, \-i, PATH from
+.BR tam_command_path (3),
+and the named variables that are set.
 Release it with
 .BR tam_env_free .
 .B tam_plugin_helper

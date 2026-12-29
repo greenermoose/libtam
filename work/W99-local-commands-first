@@ -1,0 +1,37 @@
+W99 COMMANDS IN ~/.local/bin COME FIRST (0.56.0)
+
+Date: 2026-12-29
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Make it so programs in ~/.local/bin/ get picked up and have
+  priority. I don't want this to be so difficult. It should be super easy
+  to try things and remove trials just by putting binaries in ~/.local/bin/
+  or removing them. This should work across all Tamlinux programs at all
+  levels."
+
+DONE
+
+  - tam_command finds a Tamlinux command: ~/.local/bin first, then the
+    program's own folder, the packaged commands and PATH. tam-dock,
+    tam-lets, tam-stem and tam-pane each had their own lookup, and most
+    tried ~/.local/bin last.
+  - tam_command_path gives the same folders as a PATH.
+  - tam_env_closed uses it. Its PATH was /usr/bin:/bin, so a helper started
+    by tam-dock could not find Tamlinux commands by name.
+  - TAMLINUX_BIN still wins, for tests and isolated workshops. An ordinary
+    session should leave it unset.
+
+LIMITS
+
+  - Root and setuid programs skip ~/.local/bin. Otherwise any program Fred
+    runs could replace one that root runs.
+  - Programs must be rebuilt with 0.56.0 to use this.
+
+CHECKED
+
+  - make test passes. test_command covers the order, removing a copy, a
+    copy that cannot run, TAMLINUX_BIN, and a HOME that contains a colon.

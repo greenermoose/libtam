@@ -119,9 +119,10 @@ CAPABILITIES & MODULES
   (tam_runtime_dir).
 
   Module: tam_proc
-  Header / Symbol: tam_which, tam_spawn_detached, tam_run_foreground in
-  <tam_proc.h>
-  Description: Finding a program on PATH, starting one detached (new
+  Header / Symbol: tam_which, tam_command, tam_command_path,
+  tam_spawn_detached, tam_run_foreground in <tam_proc.h>
+  Description: Finding a program on PATH, finding a Tamlinux command with
+  ~/.local/bin before the packaged one, starting one detached (new
   session, no inherited descriptors, exec errors reported), and running one
   in the foreground the way system() does, without a shell.
 

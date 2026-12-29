@@ -21,9 +21,9 @@ extern "C" {
 /* ========================================================================= */
 
 #define TAM_VERSION_MAJOR 0
-#define TAM_VERSION_MINOR 55
-#define TAM_VERSION_PATCH 3
-#define TAM_VERSION_STRING "0.55.3"
+#define TAM_VERSION_MINOR 56
+#define TAM_VERSION_PATCH 0
+#define TAM_VERSION_STRING "0.56.0"
 
 const char *tam_version(void);
 
@@ -364,7 +364,7 @@ char *tam_path_join(const char *dir, const char *rest);
 char *tam_path_join_under(const char *root, const char *rel);
 
 /* The words to run a helper in an empty environment: "/usr/bin/env", "-i",
- * "PATH=/usr/bin:/bin" and NAME=value for each of the NULL-terminated keys
+ * PATH=tam_command_path() and NAME=value for each of the NULL-terminated keys
  * that is set and not empty. The helper's own path and arguments follow them.
  * NULL-terminated; free with tam_env_free. NULL when memory runs out. */
 char **tam_env_closed(const char *const keys[]);

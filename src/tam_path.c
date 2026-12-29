@@ -1,4 +1,6 @@
 #include "tam.h"
+#include "tam_proc.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -199,12 +201,12 @@ void tam_env_free(char **env) {
 }
 
 char **tam_env_closed(const char *const keys[]) {
-    static const char *const prefix[] = { "/usr/bin/env", "-i", "PATH=/usr/bin:/bin" };
+    static const char *const prefix[] = { "/usr/bin/env", "-i" };
     enum { PREFIX = sizeof prefix / sizeof *prefix };
     size_t count = 0;
     while (keys && keys[count])
         count++;
-    char **env = calloc(count + PREFIX + 1, sizeof *env);
+    char **env = calloc(count + PREFIX + 2, sizeof *env);
     if (!env)
         return NULL;
     size_t used = 0;
@@ -213,6 +215,12 @@ char **tam_env_closed(const char *const keys[]) {
         if (!env[used])
             goto fail;
     }
+    char *path = tam_command_path();
+    if (path && asprintf(&env[used], "PATH=%s", path) < 0)
+        env[used] = NULL;
+    free(path);
+    if (!env[used++])
+        goto fail;
     for (size_t i = 0; i < count; i++) {
         const char *value = getenv(keys[i]);
         if (!value || !*value)

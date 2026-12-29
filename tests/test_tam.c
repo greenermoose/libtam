@@ -504,6 +504,9 @@ static void test_paths(void) {
     const char *const keys[] = { "LIBTAM_TEST_GONE", "LIBTAM_TEST_KEPT", NULL };
     char **env = tam_env_closed(keys);
     assert(env && strcmp(env[0], "/usr/bin/env") == 0 && strcmp(env[1], "-i") == 0);
+    char *path = tam_command_path();
+    assert(path && strncmp(env[2], "PATH=", 5) == 0 && strcmp(env[2] + 5, path) == 0);
+    free(path);
     assert(strcmp(env[3], "LIBTAM_TEST_KEPT=a b") == 0 && env[4] == NULL);
     tam_env_free(env);
 

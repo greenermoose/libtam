@@ -23,14 +23,28 @@ DONE
 
 CHECKED
 
-  - make test passes. Its new emoji check skips on bosgame, where the
-    font is not installed.
+  - make test passes. Its new emoji check skipped on bosgame then,
+    because the font was not installed.
   - With the font mounted at its install path in a private namespace,
     test_vte_font passes with the emoji check running, and the paperclip
     draws. Without the font the same program draws the box.
 
+  - After the font was installed on bosgame, test_vte_font passes with
+    the emoji check running.
+
+INSTALLED ON BOSGAME
+
+  Fred: "yes, build and install ttf-noto-emoji-monochrome on bosgame"
+
+  ttf-noto-emoji-monochrome 1.1.0-2 from the AUR, reviewed first.
+  Recipe commit:
+    aeb8398914e7a655ef3f2a0928f0c90fb563f1ed
+  Source commit (github.com/zjaco13/Noto-Emoji-Monochrome):
+    b80db438fe644bd25e0032661ab66fa72f2af0e2
+  Archive SHA-256:
+    c1aa6bbf8121c590183e82f6de18bd2836cc537b95b07b2730c60d0e292c1895
+
 NOT DONE
 
-  - The font is not installed and no rootstock declares it. The noto
-    packages in the bosgame mirrors for Arch, Alpine, Void and Gentoo do
-    not contain it. The AUR has ttf-noto-emoji-monochrome.
+  - No rootstock declares the font. The noto packages in the bosgame
+    mirrors for Arch, Alpine, Void and Gentoo do not contain it.

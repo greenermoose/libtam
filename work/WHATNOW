@@ -9,7 +9,7 @@ Updated: 2026-12-29, with W97
 STATE
 
   0.55.1 on dev (W97): monochrome Noto Emoji is a default fallback of
-  libtam-vte. The font still has to be installed on each rootstock.
+  libtam-vte. The font is installed on bosgame only, from the AUR.
   Programs that use libtam-vte must be rebuilt, because struct
   tam_vte_font grew.
 

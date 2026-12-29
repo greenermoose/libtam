@@ -193,6 +193,11 @@ static void test_command(void)
         /* The personal copy wins while it is there and can run. */
         assert(command_is("tam-zz", "home/.local/bin/tam-zz"));
         assert(command_is("env", "home/.local/bin/env"));
+        setenv("TAMLINUX_BIN", "/usr/bin/tamlinux", 1);
+        assert(command_is("tam-zz", "home/.local/bin/tam-zz"));
+        setenv("TAMLINUX_BIN", "/usr/lib/tamlinux/current/bin", 1);
+        assert(command_is("tam-zz", "home/.local/bin/tam-zz"));
+        unsetenv("TAMLINUX_BIN");
         assert(chmod(at("home/.local/bin/env"), 0600) == 0);
     }
     unlink(at("home/.local/bin/tam-zz"));

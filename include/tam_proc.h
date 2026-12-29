@@ -31,9 +31,10 @@ char *tam_which(const char *name);
 /* The Tamlinux command `name`. A copy in ~/.local/bin comes before the
  * packaged one, so putting a program there tries it and removing it ends the
  * trial. Look a command up each time it runs: never keep the answer.
- * Folders, in order: $TAMLINUX_BIN, which tests and isolated workshops set and
- * an ordinary session leaves unset; ~/.local/bin, except for root and setuid
- * programs; this program's own folder; the packaged commands; then $PATH.
+ * Folders, in order: $TAMLINUX_BIN, which tests and isolated workshops set,
+ * unless it names the packaged commands; ~/.local/bin, except for root and
+ * setuid programs; this program's own folder; the packaged commands; then
+ * $PATH.
  * A path the caller frees, or NULL with errno ENOENT, or EINVAL when
  * $TAMLINUX_BIN is not absolute. */
 char *tam_command(const char *name);

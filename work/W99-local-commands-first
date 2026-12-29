@@ -1,4 +1,4 @@
-W99 COMMANDS IN ~/.local/bin COME FIRST (0.56.0)
+W99 COMMANDS IN ~/.local/bin COME FIRST (0.56.0, 0.56.1)
 
 Date: 2026-12-29
 AI harness: Claude Code 2.1.358
@@ -24,12 +24,14 @@ DONE
     by tam-dock could not find Tamlinux commands by name.
   - TAMLINUX_BIN still wins, for tests and isolated workshops. An ordinary
     session should leave it unset.
+  - 0.56.1: TAMLINUX_BIN no longer wins when it names the packaged
+    commands. Sessions up to Tamlinux 0.9.3 set it that way.
 
 LIMITS
 
   - Root and setuid programs skip ~/.local/bin. Otherwise any program Fred
     runs could replace one that root runs.
-  - Programs must be rebuilt with 0.56.0 to use this.
+  - Programs must be rebuilt with 0.56.1 to use this.
 
 CHECKED
 

@@ -64,10 +64,19 @@ static bool is_path_entry(const char *dir)
     return dir != NULL && dir[0] == '/' && strchr(dir, ':') == NULL;
 }
 
+/* The packaged commands' folder is where commands are found anyway, so naming
+ * it in $TAMLINUX_BIN does not put it before ~/.local/bin. */
+static bool is_packaged(const char *dir)
+{
+    static const char versions[] = "/usr/lib/tamlinux/";
+    return strcmp(dir, "/usr/bin/tamlinux") == 0 ||
+        strncmp(dir, versions, sizeof versions - 1) == 0;
+}
+
 char *tam_command_path(void)
 {
     const char *staged = getenv("TAMLINUX_BIN"), *home = getenv("HOME");
-    if (!is_path_entry(staged)) staged = NULL;
+    if (!is_path_entry(staged) || is_packaged(staged)) staged = NULL;
     /* Root must never run a program that an ordinary user can replace. */
     if (!is_path_entry(home) || geteuid() == 0 || getauxval(AT_SECURE) != 0) home = NULL;
     char self[PATH_MAX] = "";

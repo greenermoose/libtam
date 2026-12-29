@@ -38,7 +38,9 @@ static const char *const known_fonts[] = {
 };
 
 /* Nerd Font icons first: prompts and file managers draw them, and the
- * plain JetBrains Mono does not have them. */
+ * plain JetBrains Mono does not have them. Noto Emoji is the one-colour
+ * outline font: Noto Color Emoji holds bitmaps, which tam_ttf cannot draw.
+ * It follows the text and symbol fonts so that it only fills their gaps. */
 static const char *const known_fallbacks[] = {
 	"/usr/share/fonts/TTF/SymbolsNerdFontMono-Regular.ttf",
 	"/usr/share/fonts/nerd-fonts/SymbolsNerdFontMono-Regular.ttf",
@@ -48,6 +50,8 @@ static const char *const known_fallbacks[] = {
 	"/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
 	"/usr/share/fonts/noto/NotoSans-Regular.ttf",
 	"/usr/share/fonts/noto/NotoSansDevanagari-Regular.ttf",
+	"/usr/share/fonts/TTF/NotoEmoji-Regular.ttf",
+	"/usr/share/fonts/noto/NotoEmoji-Regular.ttf",
 	"/usr/share/fonts/TTF/DejaVuSansMono.ttf",
 	"/usr/share/fonts/TTF/DejaVuSans.ttf",
 	"/usr/share/fonts/droid/DroidSansFallbackFull.ttf",

@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-28, with W96
+Updated: 2026-12-29, with W97
 
 
 STATE
+
+  0.55.1 on dev (W97): monochrome Noto Emoji is a default fallback of
+  libtam-vte. The font still has to be installed on each rootstock.
+  Programs that use libtam-vte must be rebuilt, because struct
+  tam_vte_font grew.
 
   0.54.0 on dev (W96): tam_power, the power profile code from tam-dock,
   in libtam-dbus. tam-dock 0.4.73 and tam-lets 0.2.2 need it.

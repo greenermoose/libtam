@@ -17,7 +17,7 @@ enum {
 	TAM_VTE_STYLE_BOLD_ITALIC = 3
 };
 
-#define TAM_VTE_FONT_FALLBACK_MAX 5
+#define TAM_VTE_FONT_FALLBACK_MAX 6
 
 struct tam_vte_face {
 	void *map;
@@ -79,7 +79,8 @@ void tam_vte_font_load_siblings(struct tam_vte_font *f);
 int tam_vte_font_add_fallback(struct tam_vte_font *f, const char *path);
 int tam_vte_font_add_fallback_mem(struct tam_vte_font *f, const uint8_t *data,
 	size_t len);
-/* Probe installed TrueType fallback fonts (symbols, Noto Sans, DejaVu, etc.). */
+/* Probe installed TrueType fallback fonts (symbols, Noto Sans, monochrome
+ * Noto Emoji, DejaVu, etc.). */
 void tam_vte_font_load_default_fallbacks(struct tam_vte_font *f);
 
 /* The rendered mask for cp, span cells wide, with style (TAM_VTE_STYLE_*).

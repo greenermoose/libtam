@@ -93,6 +93,54 @@ static void test_symbols_fallback(void)
 	tam_vte_font_close(&font);
 }
 
+/* Emoji that the text and symbol fonts lack come from monochrome Noto
+ * Emoji, and draw as more than a blank or the missing-glyph box. */
+static void test_emoji_fallback(void)
+{
+	static const char *const paths[] = {
+		"/usr/share/fonts/TTF/NotoEmoji-Regular.ttf",
+		"/usr/share/fonts/noto/NotoEmoji-Regular.ttf",
+	};
+	const char *emoji = NULL;
+	for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++)
+		if (emoji == NULL && access(paths[i], R_OK) == 0)
+			emoji = paths[i];
+	const char *main_font = tam_vte_font_find(NULL);
+	if (emoji == NULL || main_font == NULL) {
+		printf("test_vte_font: emoji: skipped (%s not installed)\n",
+			emoji == NULL ? "Noto Emoji" : "main font");
+		return;
+	}
+
+	struct tam_vte_font font;
+	char err[160];
+	const uint32_t paperclip = 0x1F4CE, unmapped = 0x0378;
+	if (tam_vte_font_open(&font, main_font, 9, 96, err, sizeof(err)) != 0) {
+		CHECK(!"the main font opens");
+		return;
+	}
+	tam_vte_font_load_default_fallbacks(&font);
+	bool found = tam_ttf_glyph(&font.ttf, paperclip) != 0;
+	for (size_t k = 0; !found && k < font.nfallbacks; k++)
+		found = tam_ttf_glyph(&font.fallbacks[k].ttf, paperclip) != 0;
+	CHECK(found);
+	/* An emoji takes two cells. */
+	const struct tam_vte_glyph *g = tam_vte_font_glyph(&font, paperclip, 2);
+	const uint8_t *drawn = g != NULL ? g->mask : NULL;
+	g = tam_vte_font_glyph(&font, unmapped, 2);
+	const uint8_t *missing = g != NULL ? g->mask : NULL;
+	CHECK(drawn != NULL && missing != NULL);
+	if (drawn != NULL && missing != NULL) {
+		long sum = mask_sum(drawn, 2 * font.cell_w, font.cell_h);
+		CHECK(sum > 0);
+		CHECK(memcmp(drawn, missing,
+			2 * (size_t)font.cell_w * (size_t)font.cell_h) != 0);
+		printf("test_vte_font: emoji: U+1F4CE with %s installed"
+			" (coverage %ld)\n", emoji, sum);
+	}
+	tam_vte_font_close(&font);
+}
+
 int main(void)
 {
 	struct fx fx;
@@ -151,6 +199,7 @@ int main(void)
 	}
 
 	test_symbols_fallback();
+	test_emoji_fallback();
 
 	CHECK_DONE("test_vte_font");
 }

@@ -1,0 +1,36 @@
+W97 EMOJI FALLBACK (0.55.1)
+
+Date: 2026-12-29
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Why is there tofu next to the media attached line in agy?" Then
+  "add the monochrome emoji font to the libtam fallbacks".
+
+DONE
+
+  - agy prints U+1F4CE (paperclip), which no fallback font had. The
+    default fallbacks of libtam-vte now include Noto Emoji, the
+    one-colour outline font. tam_ttf cannot draw Noto Color Emoji, which
+    holds bitmaps.
+  - It follows the text and symbol fonts, so characters they already
+    draw look the same as before.
+  - TAM_VTE_FONT_FALLBACK_MAX is 6, was 5. This makes struct
+    tam_vte_font larger, so programs must be rebuilt.
+
+CHECKED
+
+  - make test passes. Its new emoji check skips on bosgame, where the
+    font is not installed.
+  - With the font mounted at its install path in a private namespace,
+    test_vte_font passes with the emoji check running, and the paperclip
+    draws. Without the font the same program draws the box.
+
+NOT DONE
+
+  - The font is not installed and no rootstock declares it. The noto
+    packages in the bosgame mirrors for Arch, Alpine, Void and Gentoo do
+    not contain it. The AUR has ttf-noto-emoji-monochrome.

@@ -30,6 +30,7 @@ struct tam_exec_proc {
     bool             completed;
     bool             in_callback;
     bool             freed_in_cb;
+    bool             wipe;
     tam_exec_done_fn on_done;
     void            *user_data;
 };
@@ -41,6 +42,19 @@ static void close_watched_fd(tam_loop_t *loop, int *fd)
         close(*fd);
         *fd = -1;
     }
+}
+
+static void drop_input(tam_exec_proc_t *proc)
+{
+    tam__free_wiped(proc->input_buf, proc->input_len, proc->wipe);
+    proc->input_buf = NULL;
+    proc->input_len = 0;
+}
+
+static void drop_output(tam_exec_proc_t *proc)
+{
+    tam__free_wiped(proc->out.buf, proc->out.len, proc->wipe);
+    tam__free_wiped(proc->err.buf, proc->err.len, proc->wipe);
 }
 
 static void detach_resources(tam_exec_proc_t *proc)
@@ -57,9 +71,7 @@ static void detach_resources(tam_exec_proc_t *proc)
         tam_loop_remove_child(proc->loop, proc->pid);
         proc->child_watched = false;
     }
-    free(proc->input_buf);
-    proc->input_buf = NULL;
-    proc->input_len = 0;
+    drop_input(proc);
     proc->input_written = 0;
 }
 
@@ -78,6 +90,7 @@ static void deliver_result(tam_exec_proc_t *proc, bool timed_out,
 
     tam_exec_result_t res;
     memset(&res, 0, sizeof(res));
+    res.wipe = proc->wipe;
     res.stdout_buf = proc->out.buf;
     res.stdout_len = proc->out.len;
     res.stderr_buf = proc->err.buf;
@@ -158,9 +171,7 @@ static void on_in_fd(int fd, unsigned events, void *data)
 
     if (events & TAM_FD_ERROR) {
         close_watched_fd(proc->loop, &proc->in_fd);
-        free(proc->input_buf);
-        proc->input_buf = NULL;
-        proc->input_len = 0;
+        drop_input(proc);
         return;
     }
 
@@ -173,9 +184,7 @@ static void on_in_fd(int fd, unsigned events, void *data)
     if ((n < 0 && write_errno != EAGAIN && write_errno != EINTR) ||
         proc->input_written >= proc->input_len) {
         close_watched_fd(proc->loop, &proc->in_fd);
-        free(proc->input_buf);
-        proc->input_buf = NULL;
-        proc->input_len = 0;
+        drop_input(proc);
     }
 }
 
@@ -189,9 +198,7 @@ static void on_child_exit(pid_t pid, int status, void *data)
     proc->wait_status = status;
     if (proc->in_fd >= 0) {
         close_watched_fd(proc->loop, &proc->in_fd);
-        free(proc->input_buf);
-        proc->input_buf = NULL;
-        proc->input_len = 0;
+        drop_input(proc);
     }
     maybe_complete(proc);
 }
@@ -238,6 +245,8 @@ tam_exec_proc_t *tam_exec_start(tam_loop_t *loop, const char *const argv[],
     proc->out_fd = -1;
     proc->err_fd = -1;
     proc->max_output = max_out;
+    proc->wipe = opts != NULL && opts->wipe;
+    proc->out.wipe = proc->err.wipe = proc->wipe;
     proc->on_done = on_done;
     proc->user_data = data;
 
@@ -306,8 +315,7 @@ fail:
         int st = 0;
         tam__exec_kill_and_reap(proc->pid, &st);
     }
-    free(proc->out.buf);
-    free(proc->err.buf);
+    drop_output(proc);
     free(proc);
     errno = saved_errno ? saved_errno : ENOMEM;
     return NULL;
@@ -328,8 +336,7 @@ void tam_exec_finish(tam_exec_proc_t *proc)
             tam__exec_kill_and_reap(proc->pid, &st);
             proc->child_exited = true;
         }
-        free(proc->out.buf);
-        free(proc->err.buf);
+        drop_output(proc);
     }
     free(proc);
 }

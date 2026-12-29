@@ -1,4 +1,4 @@
-.TH TAM_EXEC 3 "libtam 0.56.1" "libtam" "LIBTAM"
+.TH TAM_EXEC 3 "libtam 0.57.0" "libtam" "LIBTAM"
 .SH NAME
 tam_exec, tam_exec_start, tam_exec_finish \- run a program with a deadline, blocking or in an event loop
 .SH SYNOPSIS
@@ -10,6 +10,7 @@ typedef struct {
     const void *input;       /* bytes for standard input; NULL: /dev/null */
     size_t      input_len;
     size_t      max_output;  /* cap per stream; 0: 16 MiB */
+    bool        wipe;        /* the input or output is secret */
 } tam_exec_opts_t;
 
 typedef struct {
@@ -21,6 +22,7 @@ typedef struct {
     bool  timed_out;
     bool  truncated;
     int   error;
+    bool  wipe;        /* from the options */
 } tam_exec_result_t;
 
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms);
@@ -67,6 +69,14 @@ becomes \-1 and the output gathered so far is kept.
 .B tam_exec_result_free
 releases the captured buffers and the result; callers must use it for
 every result they own.
+.PP
+Set
+.B wipe
+when the input or the output holds a secret. libtam then clears every
+copy it makes of either before freeing it, also while a buffer grows, and
+.B tam_exec_result_free
+clears the captured buffers. The caller still clears its own input, and
+any buffer it takes from the result.
 .PP
 .B tam_exec_start
 is the non-blocking form driven by a

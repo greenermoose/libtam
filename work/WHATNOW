@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-29, with W99
+Updated: 2026-12-29, with W100
 
 
 STATE
+
+  0.57.0 on dev (W100): no secrets left in freed memory. tam_ini clears
+  its copy of the text, and tam_exec has a wipe option. tam-ring 0.4.11
+  needs it. Programs that use tam_exec must be rebuilt, because its two
+  structs grew.
 
   0.56.1 on dev (W99): tam_command and tam_command_path put ~/.local/bin
   before the packaged commands. tam-pane, tam-twig, tam-lets and tam-stem

@@ -546,7 +546,7 @@ static void oom_exec_done(tam_exec_result_t *res, void *data) {
 }
 
 static int case_exec_async(void *ctx) {
-    (void)ctx;
+    const bool *wipe = ctx;
     oom_disarm();
     tam_loop_t *l = tam_loop_new();
     assert(l != NULL);
@@ -558,7 +558,8 @@ static int case_exec_async(void *ctx) {
         NULL
     };
     const char in_data[] = "hello";
-    tam_exec_opts_t opts = { .timeout_ms = 5000, .input = in_data, .input_len = 5 };
+    tam_exec_opts_t opts = { .timeout_ms = 5000, .input = in_data, .input_len = 5,
+                             .wipe = *wipe };
     oom_exec_ctx_t c = { .loop = l };
     tam_exec_proc_t *p = tam_exec_start(l, argv, &opts, oom_exec_done, &c);
     if (!p) {
@@ -907,7 +908,8 @@ int main(void) {
     run_oom_case("tam_parse_f64_long", case_parse_f64_long, NULL);
     run_oom_case("tam_loop_growth", case_loop_growth, NULL);
     run_oom_case("tam_loop_sig_child", case_loop_sig_child, NULL);
-    run_oom_case("tam_exec_async", case_exec_async, NULL);
+    run_oom_case("tam_exec_async", case_exec_async, &(bool){ false });
+    run_oom_case("tam_exec_async wiped", case_exec_async, &(bool){ true });
     run_oom_case("tam_watch_growth", case_watch_growth, tmpdir);
     run_oom_case("tam_arena_growth", case_arena_growth, NULL);
     run_oom_case("tam_vec_growth", case_vec_growth, NULL);

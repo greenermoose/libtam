@@ -21,9 +21,9 @@ extern "C" {
 /* ========================================================================= */
 
 #define TAM_VERSION_MAJOR 0
-#define TAM_VERSION_MINOR 56
-#define TAM_VERSION_PATCH 1
-#define TAM_VERSION_STRING "0.56.1"
+#define TAM_VERSION_MINOR 57
+#define TAM_VERSION_PATCH 0
+#define TAM_VERSION_STRING "0.57.0"
 
 const char *tam_version(void);
 
@@ -132,6 +132,8 @@ typedef struct {
     const void *input;       /* bytes for standard input; NULL: /dev/null */
     size_t      input_len;
     size_t      max_output;  /* cap per stream in bytes; 0: 16 MiB */
+    bool        wipe;        /* the input or output is secret: clear every
+                              * copy libtam makes before freeing it */
 } tam_exec_opts_t;
 
 typedef struct {
@@ -148,6 +150,9 @@ typedef struct {
                         * ECHILD when something else reaped the child, so
                         * its status is lost (exit_code -1; for example
                         * SIGCHLD set to SIG_IGN) */
+    bool  wipe;        /* from the options: tam_exec_result_free() clears the
+                        * buffers first. A caller that keeps a buffer clears
+                        * it itself. */
 } tam_exec_result_t;
 
 tam_exec_result_t tam_exec(const char *const argv[], int timeout_ms);

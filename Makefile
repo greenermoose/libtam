@@ -258,7 +258,7 @@ flags-tam_display_atomic = -Wno-frame-larger-than
 CORE_TESTS = test_tam test_tam_files test_cultivar test_terminal \
              test_primitives test_chk test_parse test_uni test_loop test_watch \
              test_arena test_sv test_vec test_map test_json test_time \
-             test_jtree test_link test_render_layout test_render oom fuzz
+             test_jtree test_link test_render_layout test_render test_wipe oom fuzz
 VTE_TESTS = test_vte_term test_vte_font test_vte_keys test_vte_render
 TUI_TESTS = test_tui test_tui_input test_keys
 MORE_TESTS = test_tam_portal test_tam_dbus test_font $(VTE_TESTS) $(TUI_TESTS)
@@ -288,6 +288,7 @@ libs-test_render = render core
 libs-test_render_layout = render core
 libs-fuzz = render core
 wrap-oom = malloc calloc realloc strdup strndup
+wrap-test_wipe = free realloc
 
 flags-tests/test_tam_portal = $(DBUS_CFLAGS)
 libs-test_tam_portal = portal core

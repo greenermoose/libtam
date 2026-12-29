@@ -1,4 +1,5 @@
 #include "tam.h"
+#include "tam_chk.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -25,12 +26,19 @@ static char *lskip(const char *s) {
     return (char *)s;
 }
 
+/* INI files can hold passwords, so the text is cleared before it is freed. */
+static void wipe_free(char *text, size_t len) {
+    tam_memzero(text, len);
+    free(text);
+}
+
 int tam_ini_parse_string(const char *string, tam_ini_handler_t handler, void *user) {
     if (!string || !handler) {
         errno = EINVAL;
         return -1;
     }
 
+    size_t copy_len = strlen(string);
     char *copy = strdup(string);
     if (!copy) return -1;
 
@@ -76,7 +84,7 @@ int tam_ini_parse_string(const char *string, tam_ini_handler_t handler, void *us
                     char *name = rskip(start);
                     char *value = lskip(eq + 1);
                     if (handler(user, section, name, value) != 0) {
-                        free(copy);
+                        wipe_free(copy, copy_len);
                         return line_num;
                     }
                 }
@@ -86,7 +94,7 @@ int tam_ini_parse_string(const char *string, tam_ini_handler_t handler, void *us
         line = next ? next : line + strlen(line);
     }
 
-    free(copy);
+    wipe_free(copy, copy_len);
     return first_error;
 }
 
@@ -96,6 +104,6 @@ int tam_ini_parse_file(const char *filename, tam_ini_handler_t handler, void *us
     if (!content) return -1;
 
     int ret = tam_ini_parse_string(content, handler, user);
-    free(content);
+    wipe_free(content, len);
     return ret;
 }

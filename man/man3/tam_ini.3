@@ -1,4 +1,4 @@
-.TH TAM_INI 3 "libtam 0.56.1" "libtam" "LIBTAM"
+.TH TAM_INI 3 "libtam 0.57.0" "libtam" "LIBTAM"
 .SH NAME
 tam_ini \- parse lightweight INI text from a string or a file
 .SH SYNOPSIS
@@ -44,7 +44,13 @@ The handler is called in file order, so it can keep its own state or
 accumulate values in the object pointed to by
 .BR user .
 No allocations are exposed by this interface and nothing is retained
-after parsing finishes.
+after parsing finishes. The parser clears its copy of the text before
+freeing it, because INI files can hold passwords.
+.B tam_ini_parse_file
+clears the text it read as well, but reading a large file can leave
+part of it in freed memory. A program that must rule that out reads the
+file itself and calls
+.BR tam_ini_parse_string .
 .SH RETURN VALUE
 0 when every line parsed, the line number of a handler's non-zero
 return, the line number of the first syntax error, or \-1 when the

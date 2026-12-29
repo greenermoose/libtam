@@ -167,12 +167,30 @@ static inline int tam__exit_code(int status) {
     return -1;
 }
 
-/* Captured output of one pipe, always NUL-terminated once allocated. */
+/* Captured output of one pipe, always NUL-terminated once allocated. With
+ * `wipe`, no copy of the output is left in freed memory. */
 typedef struct {
     char  *buf;
     size_t len;
     size_t cap;
+    bool   wipe;
 } tam__capture_t;
+
+/* Free `len` bytes that may be secret, clearing them first when `wipe`. */
+static inline void tam__free_wiped(void *buf, size_t len, bool wipe) {
+    if (wipe) tam_memzero(buf, len);
+    free(buf);
+}
+
+/* realloc() can leave the old bytes behind, so a secret is moved by hand. */
+static inline char *tam__capture_grow(const tam__capture_t *c, size_t cap) {
+    if (!c->wipe) return realloc(c->buf, cap);
+    char *next = malloc(cap);
+    if (!next) return NULL;
+    if (c->len > 0) memcpy(next, c->buf, c->len);
+    tam__free_wiped(c->buf, c->len, true);
+    return next;
+}
 
 /* Read the non-blocking `fd` into `c` until EAGAIN, end of file, `max`
  * bytes or out of memory. Returns 1 when more may follow, 0 at end of file
@@ -192,10 +210,9 @@ static inline int tam__capture_drain(int fd, tam__capture_t *c, size_t max) {
         if (capped) take = max - c->len;
 
         size_t need;
-        if (tam_add_overflow(c->len, take, &need) ||
-            tam_add_overflow(need, (size_t)1, &need))
-            return -2;
-        if (need > c->cap) {
+        bool full = tam_add_overflow(c->len, take, &need) ||
+                    tam_add_overflow(need, (size_t)1, &need);
+        if (!full && need > c->cap) {
             /* Start at 4 KiB even when a placeholder buffer exists, so the
              * number of reallocations does not depend on how the child's
              * writes happen to be split across reads. */
@@ -206,14 +223,21 @@ static inline int tam__capture_drain(int fd, tam__capture_t *c, size_t max) {
                     break;
                 }
             }
-            char *next = realloc(c->buf, cap);
-            if (!next) return -2;
-            c->buf = next;
-            c->cap = cap;
+            char *next = tam__capture_grow(c, cap);
+            if (next) {
+                c->buf = next;
+                c->cap = cap;
+            } else {
+                full = true;
+            }
         }
-        memcpy(c->buf + c->len, chunk, take);
-        c->len += take;
-        c->buf[c->len] = '\0';
+        if (!full) {
+            memcpy(c->buf + c->len, chunk, take);
+            c->len += take;
+            c->buf[c->len] = '\0';
+        }
+        if (c->wipe) tam_memzero(chunk, (size_t)n);
+        if (full) return -2;
         if (capped) return -1;
     }
 }

@@ -14,8 +14,8 @@
 
 void tam_exec_result_free(tam_exec_result_t *res) {
     if (!res) return;
-    free(res->stdout_buf);
-    free(res->stderr_buf);
+    tam__free_wiped(res->stdout_buf, res->stdout_len, res->wipe);
+    tam__free_wiped(res->stderr_buf, res->stderr_len, res->wipe);
     res->stdout_buf = NULL;
     res->stderr_buf = NULL;
     res->stdout_len = 0;
@@ -107,7 +107,8 @@ tam_exec_result_t tam_exec_opts(const char *const argv[], const tam_exec_opts_t 
     res.error = launch.exec_errno;
     if (input_len == 0) close_fd(&in_fd);
 
-    tam__capture_t out = {0}, err = {0};
+    res.wipe = opts && opts->wipe;
+    tam__capture_t out = { .wipe = res.wipe }, err = { .wipe = res.wipe };
     size_t written = 0;
     int64_t deadline = tam_monotonic_ms() + timeout;
     int status = 0;

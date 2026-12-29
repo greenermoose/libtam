@@ -98,8 +98,8 @@ static void test_symbols_fallback(void)
 static void test_emoji_fallback(void)
 {
 	static const char *const paths[] = {
+		"/usr/share/fonts/tamlinux/NotoEmoji-Regular.ttf",
 		"/usr/share/fonts/TTF/NotoEmoji-Regular.ttf",
-		"/usr/share/fonts/noto/NotoEmoji-Regular.ttf",
 	};
 	const char *emoji = NULL;
 	for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++)

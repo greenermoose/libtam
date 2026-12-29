@@ -8,9 +8,10 @@ Updated: 2026-12-29, with W97
 
 STATE
 
-  0.55.1 on dev (W97): monochrome Noto Emoji is a default fallback of
-  libtam-vte. The font is installed on bosgame only, from the AUR.
-  Programs that use libtam-vte must be rebuilt, because struct
+  0.55.2 on dev (W97): monochrome Noto Emoji is a default fallback of
+  libtam-vte. tam-stem 0.3.36 supplies the font and tam-bud 0.123.0
+  installs it in /usr/share/fonts/tamlinux. Until a version has them,
+  bosgame uses the AUR package. Programs that use libtam-vte must be rebuilt, because struct
   tam_vte_font grew.
 
   0.54.0 on dev (W96): tam_power, the power profile code from tam-dock,

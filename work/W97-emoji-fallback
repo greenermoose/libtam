@@ -1,4 +1,4 @@
-W97 EMOJI FALLBACK (0.55.1)
+W97 EMOJI FALLBACK (0.55.1, 0.55.2)
 
 Date: 2026-12-29
 AI harness: Claude Code 2.1.358
@@ -44,7 +44,18 @@ INSTALLED ON BOSGAME
   Archive SHA-256:
     c1aa6bbf8121c590183e82f6de18bd2836cc537b95b07b2730c60d0e292c1895
 
+SUPPLIED BY TAMLINUX (0.55.2)
+
+  Fred: "Have Tamlinux supply the font file itself"
+
+  - The noto packages in the bosgame mirrors for Arch, Alpine, Void and
+    Gentoo do not contain the font, so tam-stem 0.3.36 supplies it and
+    tam-bud 0.123.0 installs it. libtam looks in /usr/share/fonts/tamlinux
+    first, then where the AUR package puts it. The guess at
+    /usr/share/fonts/noto is gone.
+  - With the AUR file hidden, test_vte_font drew the paperclip from the
+    font that Grow's layout step staged.
+
 NOT DONE
 
-  - No rootstock declares the font. The noto packages in the bosgame
-    mirrors for Arch, Alpine, Void and Gentoo do not contain it.
+  - No full installation has used the supplied font.

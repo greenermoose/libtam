@@ -29,9 +29,9 @@ make uninstall-session uninstall-display PREFIX=/your/development/prefix
 
 Build-time DRM UAPI headers are found with
 `pkg-config --cflags-only-I libdrm`; `DISPLAY_CFLAGS` can supply another
-installed-header location. Normal `make` and `make install` preserve the
-existing core/portal contract. Core-only builds/install remain available.
-The optional installs include their headers, static archives and pkg-config
+installed-header location. Plain `make` does not build these archives;
+`make install` installs them with the others from 0.55.3. Core-only
+builds/install remain available. The installs include their headers, static archives and pkg-config
 metadata. Compiler flags and header dependencies invalidate objects; clients
 must also depend on the static archives. Symbols and debug information are
 retained in development builds and installs.

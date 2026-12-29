@@ -1,0 +1,35 @@
+W98 INSTALL EVERY LIBRARY (0.55.3)
+
+Date: 2026-12-29
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "yes, have make install include all four libraries"
+
+DONE
+
+  - make install also installs display, display-session, kms and session.
+    Their pkg-config files ask for the exact libtam they were installed
+    with, so copies left behind stopped tam-monitor from building.
+  - The separate list of installed libraries is gone. A library added to
+    LIBRARIES is installed.
+  - make install now always needs the libsystemd or libelogind development
+    files, for display-session. Grow already needed them. make
+    install-core and the other single installs do not.
+
+CHECKED
+
+  - make test passes.
+  - In fresh copies, make install, Grow's list of goals and tam-balm's
+    list install the same files. All 14 pkg-config files resolve, and
+    make uninstall leaves nothing.
+
+FAILED
+
+  - The first label for the install stage named every library. The timer
+    cannot format a label over 99 characters, so make install ended with
+    an error after installing. The label is short now. The limit is still
+    in tools/make-timer.lua.

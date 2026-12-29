@@ -248,16 +248,16 @@ console building blocks without pulling extra dependencies into the core:
   export, keyboard state (tam_kbd_*), and Compose/dead-key matching
   (tam_compose_*).
 - libtam-font.a: TrueType parsing, pair kerning and antialiased filling
-  (tam_ttf_*, tam_raster*). Needs libc and libm. make install includes it.
+  (tam_ttf_*, tam_raster*). Needs libc and libm.
 - libtam-vte.a: the terminal itself: escape-sequence parser, grid and
   scrollback, TrueType drawing, key encoding and the pseudo-terminal
   (tam_vte_*). Needs libc, libm, libtam.a and libtam-keymap.a, and carries
   the libtam-font.a code it uses. tam-last and
-  tam-balm share it. make install includes it.
+  tam-balm share it.
 - libtam-session.a: libc-only logind D-Bus wire client for compositor device
   access and GPU enumeration.
 - libtam-wire.a: libc-only Wayland wire protocol core and generated protocol
-  tables. tam-atom and tam-pane use it. make install includes it.
+  tables. tam-atom and tam-pane use it.
 
 By default, libtam builds four static archives (plus the shared Lua 5.5
 library under lua/tam/ installed to $(PREFIX)/share/tamlinux/lua/tam/):
@@ -299,8 +299,10 @@ Building & Testing
     # Core-only development installation, also without portal dependencies
     make core install-core PREFIX=/your/development/prefix
 
-    # Development install for your user (no root needed); remove it again
+    # Development install of every library for your user (no root needed);
+    # needs the D-Bus and the libsystemd or libelogind development files
     make install
+    # Remove it again
     make uninstall
 
     # Or install to the system with an explicit prefix (needs root)

@@ -100,10 +100,12 @@ SUBMAKE      = $(MAKE) $(PAR) --no-print-directory
 #
 # Programs link them statically, so each carries only the objects it uses.
 
-# "make" builds these, and "make install" installs the second list.
+# "make" builds the first list, and "make install" installs the second. It
+# installs them all, because each pkg-config file asks for the libtam version
+# it was installed with: one left behind stops working at the next version.
 DEFAULT_LIBRARIES = core portal dbus render tui
-INSTALL_LIBRARIES = $(DEFAULT_LIBRARIES) keymap actions font wire vte
-LIBRARIES = $(INSTALL_LIBRARIES) display session kms tam-session
+LIBRARIES = $(DEFAULT_LIBRARIES) keymap actions font wire vte \
+            display session kms tam-session
 
 # The core. Needs only libc.
 core_FILE = libtam
@@ -607,7 +609,7 @@ test-distros: test $(DISTROS:%=test-%)
 # ---------------------------------------------------------------------------
 # Installing
 
-INSTALL_GOALS = $(INSTALL_LIBRARIES:%=install-%) install-man install-lua
+INSTALL_GOALS = $(LIBRARIES:%=install-%) install-man install-lua
 
 # A sub-make cannot see what this make is already building, so under -j two
 # of them rebuild the same archives at once. Use one only when "install" is
@@ -620,7 +622,7 @@ install: $(INSTALL_GOALS)
 endif
 
 _install:
-	+@$(RUN_STAGE) "Install libtam: $(INSTALL_LIBRARIES), man, lua" $(SUBMAKE) $(INSTALL_GOALS)
+	+@$(RUN_STAGE) "Install every library, man pages and Lua modules" $(SUBMAKE) $(INSTALL_GOALS)
 
 # A library is installed with the ones it needs, and always with the core.
 $(foreach l,$(LIBRARIES),$(eval install-$(l): $(call archive,$(l),obj) \

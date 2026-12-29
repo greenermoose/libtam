@@ -3,10 +3,14 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-29, with W97
+Updated: 2026-12-29, with W98
 
 
 STATE
+
+  0.55.3 on dev (W98): make install installs every library. Before, it
+  left out display, display-session, kms and session, and their old copies
+  stopped working at the next libtam version.
 
   0.55.2 on dev (W97): monochrome Noto Emoji is a default fallback of
   libtam-vte. tam-stem 0.3.36 supplies the font and tam-bud 0.123.0

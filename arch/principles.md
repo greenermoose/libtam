@@ -11,7 +11,9 @@ C programs, and Fred's recorded decisions.
   `tests/check-source.lua deps` using `readelf -d`). Anything needing an external library
   lives in its own archive (`libtam-portal.a` for D-Bus, experimental
   `libtam-display.a` for DRM, `libtam-display-session.a` for logind).
-- **Identical across Arch (glibc), Void (glibc and musl), and Alpine (musl).**
+- **Identical across Alpine (musl), Arch (glibc), Gentoo (glibc), and Void
+  (glibc and musl).** The container tests cover Alpine and Void; Gentoo has
+  none, and is covered by builds on Gentoo itself.
   Never rely on `argp.h`, `obstack.h`, `fts.h`, `error.h`, `execinfo.h`,
   `libbsd`, or `bsd-compat-headers`. Use `syscall(SYS_...)` with `ENOSYS`
   fallbacks where musl lacks a libc wrapper (e.g. `renameat2`, `close_range`,

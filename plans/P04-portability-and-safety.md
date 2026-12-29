@@ -15,6 +15,9 @@ memory hygiene, and strict parsing primitives that standard C lacks
 `ideas/iso-c-and-posix.md`, `ideas/sqlite.md`,
 `ideas/linux-kernel-lib.md`).
 
+Gentoo (glibc, OpenRC) became the fourth rootstock later (D317,
+2026-12-19), so this plan's test matrix does not include it.
+
 ## Versions
 
 - **0.16.0: Cross-libc build matrix, test harness, and audit**

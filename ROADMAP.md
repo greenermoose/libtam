@@ -3,8 +3,8 @@
 `libtam` is Tamlinux's static C17 foundation library (`libtam.a` core on
 libc only, plus `libtam-render.a`, `libtam-portal.a`, and optional
 experimental display archives) serving CLI tools, TUI programs, daemons,
-and `tam-atom` GUI applications across Arch Linux, Void Linux, and Alpine
-Linux.
+and `tam-atom` GUI applications on all four Tamlinux rootstocks: Alpine
+Linux (preferred), Arch, Gentoo, and Void.
 
 - **Current version:** `0.57.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress

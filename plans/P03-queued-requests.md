@@ -51,7 +51,7 @@ work begins.
   because it changes every command's behaviour.
 - **Daemon readiness (`tam_notify_ready`).** One call that does what the
   supervisor asked for: the `sd_notify` datagram to `$NOTIFY_SOCKET`
-  (systemd, Arch) or a newline to s6's notification fd (Void, Alpine).
+  (systemd, Arch) or a newline to a notification fd (Alpine, Gentoo, Void).
   Libc only (`ideas/systemd-basic.md`, `ideas/skalibs.md`).
 - **Console display hardware gates (`docs/display.md`):** Physical
   multi-monitor trial and physical fbcon/VT/desktop handoff requiring

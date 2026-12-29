@@ -15,8 +15,9 @@ to:
 - Enable writing complete system daemons and utilities in 150–300 lines of
   clean C.
 - Maintain sub-megabyte resident memory (RSS) and instant 0–2 ms cold start.
-- Natively compile against both glibc and musl on minimal Void Linux
-  installations and legacy hardware.
+- Natively compile against both glibc and musl on minimal installations of
+  the four Tamlinux rootstocks (Alpine, Arch, Gentoo and Void) and on
+  legacy hardware.
 - Enforce strict memory hygiene and timeout safety across all operations.
 
 

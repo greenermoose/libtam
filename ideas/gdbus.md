@@ -55,7 +55,7 @@ before turning a candidate into a plan. See [GIO](gio.md) for the wider library.
   fake portal with `dbus-run-session`. Reuse that fixture pattern for a
   future adapter to cover owner replacement, a late reply after timeout,
   and disconnect with an outstanding call.
-  [GTestDBus](https://docs.gtk.org/gio/class.TestDBus.html) · [Portal bus test](../tests/portal-bus.sh)
+  [GTestDBus](https://docs.gtk.org/gio/class.TestDBus.html) · [Portal bus test](../tests/run-native.lua)
 
 ## Things to avoid
 

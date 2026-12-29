@@ -13,7 +13,7 @@
   more robust and shorter. In tamlinux, the review covered the C commands
   start, tam-monitor, tam-meter, tam-boot, tam-hardware, tam-open and
   tam-launch-journal. The plan that follows from it is
-  [P1](../plans/P1-0.7-refactor.md).
+  [P1](../plans/P01-0.7-refactor.md).
 
 ## Summary
 

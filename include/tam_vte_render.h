@@ -86,4 +86,37 @@ void tam_vte_render_header(struct tam_vte_font *f, const struct tam_vte_palette 
 	const char *title, const char *label, int scroll_offset, bool focused,
 	bool close_hover, bool close_pressed);
 
+/* Default subdued Tamlinux tree wallpaper colors (RGB, matching tam-pane). */
+#define TAM_VTE_WALLPAPER_ROWS 6
+#define TAM_VTE_WALLPAPER_COLS 8
+#define TAM_VTE_WALLPAPER_LEAF_RGB  0x364a2au
+#define TAM_VTE_WALLPAPER_TRUNK_RGB 0x584b3bu
+
+/* Target whole-point size (in tenths of a point) for the Large Tamlinux tree
+ * in a terminal area logical_h pixels tall, clamped to 16..64 pt (matches
+ * tam-pane's tp_wallpaper_pt_tenths). */
+int tam_vte_wallpaper_pt_tenths(int logical_h);
+
+/* First grid row strictly below the lowest visible row with content
+ * (non-space glyph, non-default background, inverse attribute, or visible
+ * cursor). Returns 0 when the entire visible grid is empty. */
+int tam_vte_backdrop_start_row(const struct tam_vte_term *t);
+
+/* Blend the subdued Large Tamlinux tree (6x8 from tamlinux/ASCII-ART) onto
+ * unwritten default-background backdrop pixels of t for rows marked true in
+ * rows (or every grid row when full is true).
+ *
+ * f is the terminal cell font (for grid coordinates and cell occlusion).
+ * tree_font rasterizes the tree glyphs (pass f for 1x cell-sized wallpaper,
+ * or a larger cached font for tam-pane-style wallpaper). The tree stays
+ * centered in the grid and is hidden completely when t->alt_screen is active,
+ * when the tree exceeds the grid pixel area, or when the lowest used row
+ * reaches the tree's bounding box. */
+void tam_vte_render_backdrop_tree(const struct tam_vte_term *t,
+	struct tam_vte_font *f, struct tam_vte_font *tree_font,
+	const struct tam_vte_palette *pal, uint32_t *pixels, int width, int height,
+	int pad, bool focused, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search, const bool *rows, bool full,
+	uint32_t leaf_rgb, uint32_t trunk_rgb);
+
 #endif

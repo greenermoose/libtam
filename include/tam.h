@@ -21,9 +21,9 @@ extern "C" {
 /* ========================================================================= */
 
 #define TAM_VERSION_MAJOR 0
-#define TAM_VERSION_MINOR 54
+#define TAM_VERSION_MINOR 55
 #define TAM_VERSION_PATCH 0
-#define TAM_VERSION_STRING "0.54.0"
+#define TAM_VERSION_STRING "0.55.0"
 
 const char *tam_version(void);
 

@@ -790,3 +790,172 @@ void tam_vte_render_footer(struct tam_vte_font *f, const struct tam_vte_palette 
 		}
 	}
 }
+
+/* Large Tamlinux tree (tamarack) from tamlinux/ASCII-ART (6 rows x 8 cols). */
+static const char *const TREE_LINES[TAM_VTE_WALLPAPER_ROWS] = {
+	"   /\\   ",
+	"  /\\/\\  ",
+	" ///\\\\\\ ",
+	"///\\/\\\\\\",
+	"/  ||  \\",
+	"   ||   ",
+};
+
+int tam_vte_wallpaper_pt_tenths(int logical_h)
+{
+	if (logical_h <= 0)
+		return 240;
+	int pt = (int)lround((double)logical_h * 0.20 /
+		(double)TAM_VTE_WALLPAPER_ROWS * 0.6);
+	if (pt < 16)
+		pt = 16;
+	if (pt > 64)
+		pt = 64;
+	return pt * 10;
+}
+
+static bool cell_has_content(const struct tam_vte_cell *cell)
+{
+	return cell->cp != ' ' || cell->bg != TAM_VTE_COLOR_DEFAULT ||
+		(cell->attrs & TAM_VTE_ATTR_INVERSE) != 0;
+}
+
+int tam_vte_backdrop_start_row(const struct tam_vte_term *t)
+{
+	if (t == NULL || t->rows <= 0 || t->cols <= 0)
+		return 0;
+	bool show_cursor = t->cursor_visible && !t->alt_screen &&
+		t->view_offset == 0;
+	for (int y = t->rows - 1; y >= 0; y--) {
+		if (show_cursor && y == t->cy)
+			return y + 1;
+		int row_cols = 0;
+		const struct tam_vte_cell *row =
+			tam_vte_term_view_row(t, y, &row_cols);
+		if (row == NULL)
+			continue;
+		int lim = row_cols < t->cols ? row_cols : t->cols;
+		for (int x = 0; x < lim; x++) {
+			if (cell_has_content(&row[x]))
+				return y + 1;
+		}
+	}
+	return 0;
+}
+
+static bool cell_is_backdrop(const struct tam_vte_term *t,
+	const struct tam_vte_cell *row, int row_cols, int x, int y, int abs_y,
+	bool show_cursor, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search)
+{
+	if (show_cursor && x == t->cx && y == t->cy)
+		return false;
+	if (sel != NULL && tam_vte_sel_contains(sel, x, abs_y))
+		return false;
+	if (search != NULL && tam_vte_search_cell_state(search, x, abs_y) != 0)
+		return false;
+	if (row != NULL && x < row_cols && cell_has_content(&row[x]))
+		return false;
+	return true;
+}
+
+void tam_vte_render_backdrop_tree(const struct tam_vte_term *t,
+	struct tam_vte_font *f, struct tam_vte_font *tree_font,
+	const struct tam_vte_palette *pal, uint32_t *pixels, int width, int height,
+	int pad, bool focused, const struct tam_vte_sel *sel,
+	const struct tam_vte_search *search, const bool *rows, bool full,
+	uint32_t leaf_rgb, uint32_t trunk_rgb)
+{
+	(void)pal;
+	(void)focused;
+	if (t == NULL || f == NULL || tree_font == NULL || pixels == NULL ||
+	    t->alt_screen || t->cols <= 0 || t->rows <= 0 ||
+	    width <= 0 || height <= 0 ||
+	    f->cell_w <= 0 || f->cell_h <= 0 ||
+	    tree_font->cell_w <= 0 || tree_font->cell_h <= 0)
+		return;
+	if (pad < 0)
+		pad = 0;
+
+	int cw = f->cell_w, ch = f->cell_h;
+	int grid_w = t->cols * cw;
+	int grid_h = t->rows * ch;
+	int tcw = tree_font->cell_w, tch = tree_font->cell_h;
+	int tw = TAM_VTE_WALLPAPER_COLS * tcw;
+	int th = TAM_VTE_WALLPAPER_ROWS * tch;
+	if (tw <= 0 || th <= 0 || tw > grid_w || th > grid_h)
+		return;
+
+	int tree_x0 = pad + (grid_w - tw) / 2;
+	int tree_y0 = pad + (grid_h - th) / 2;
+	int start_row = tam_vte_backdrop_start_row(t);
+	if (tree_y0 < pad + start_row * ch)
+		return;
+	int view_off = t->view_offset;
+	bool show_cursor = t->cursor_visible && view_off == 0;
+	int sb = t->sb_len;
+
+	for (int tr = 0; tr < TAM_VTE_WALLPAPER_ROWS; tr++) {
+		const char *line = TREE_LINES[tr];
+		int gy0 = tree_y0 + tr * tch;
+		for (int tc = 0; tc < TAM_VTE_WALLPAPER_COLS && line[tc] != '\0'; tc++) {
+			char sym = line[tc];
+			if (sym == ' ')
+				continue;
+			const struct tam_vte_glyph *g = tam_vte_font_glyph(
+				tree_font, (uint32_t)(unsigned char)sym, 1);
+			if (g == NULL || g->mask == NULL)
+				continue;
+			uint32_t rgb = (sym == '|') ? trunk_rgb : leaf_rgb;
+			int gx0 = tree_x0 + tc * tcw;
+
+			int last_cy = -1;
+			const struct tam_vte_cell *row = NULL;
+			int row_cols = 0;
+			int abs_y = 0;
+			bool row_dirty = false;
+
+			for (int dy = 0; dy < tch; dy++) {
+				int py = gy0 + dy;
+				if (py < pad || py >= height || py >= pad + grid_h)
+					continue;
+				int cy = (py - pad) / ch;
+				if (cy < 0 || cy >= t->rows)
+					continue;
+				if (cy != last_cy) {
+					last_cy = cy;
+					row_dirty = full || rows == NULL || rows[cy];
+					if (row_dirty) {
+						row = tam_vte_term_view_row(t, cy, &row_cols);
+						abs_y = sb - view_off + cy;
+					}
+				}
+				if (!row_dirty)
+					continue;
+				const uint8_t *m = g->mask + (size_t)dy * (size_t)tcw;
+				uint32_t *dst = pixels + (size_t)py * (size_t)width;
+				int last_cx = -1;
+				bool ok = false;
+				for (int dx = 0; dx < tcw; dx++) {
+					uint8_t cov = m[dx];
+					if (cov == 0)
+						continue;
+					int px = gx0 + dx;
+					if (px < pad || px >= width || px >= pad + grid_w)
+						continue;
+					int cx = (px - pad) / cw;
+					if (cx < 0 || cx >= t->cols)
+						continue;
+					if (cx != last_cx) {
+						last_cx = cx;
+						ok = cell_is_backdrop(t, row, row_cols,
+							cx, cy, abs_y, show_cursor,
+							sel, search);
+					}
+					if (ok)
+						dst[px] = blend(dst[px], rgb, cov);
+				}
+			}
+		}
+	}
+}

@@ -588,5 +588,229 @@ int main(int argc, char **argv)
 		tam_vte_font_close(&rf);
 	}
 
+	/* Backdrop Tamlinux tree wallpaper: sizing, occlusion, alt screen, damage. */
+	{
+		CHECK(tam_vte_wallpaper_pt_tenths(0) == 240);
+		CHECK(tam_vte_wallpaper_pt_tenths(-10) == 240);
+		CHECK(tam_vte_wallpaper_pt_tenths(200) == 160);
+		CHECK(tam_vte_wallpaper_pt_tenths(1080) == 220);
+		CHECK(tam_vte_wallpaper_pt_tenths(4000) == 640);
+
+		const char *real_path = tam_vte_font_find(NULL);
+		struct tam_vte_font bf, tf;
+		bool using_real = false;
+		if (real_path != NULL &&
+		    tam_vte_font_open(&bf, real_path, 9.0f, 96, err, sizeof(err)) == 0) {
+			if (tam_vte_font_open(&tf, real_path, 16.0f, 96, err, sizeof(err)) == 0) {
+				using_real = true;
+			} else {
+				tam_vte_font_close(&bf);
+			}
+		}
+		if (!using_real) {
+			CHECK(tam_vte_font_init(&bf, fx.b, len, 9, 96, err,
+				sizeof(err)) == 0);
+			CHECK(tam_vte_font_init(&tf, fx.b, len, 16, 96, err,
+				sizeof(err)) == 0);
+		}
+
+		struct tam_vte_term bt;
+		int cols = 40, rows = 20, bpad = 2;
+		CHECK(tam_vte_term_init(&bt, cols, rows) == 0);
+		int bw = cols * bf.cell_w + 2 * bpad;
+		int bh = rows * bf.cell_h + 2 * bpad;
+		uint32_t *base = calloc((size_t)bw * (size_t)bh, 4);
+		uint32_t *with_tree = calloc((size_t)bw * (size_t)bh, 4);
+		uint32_t *partial = calloc((size_t)bw * (size_t)bh, 4);
+		CHECK(base != NULL && with_tree != NULL && partial != NULL);
+
+		/* Keep cursor off the tree area for baseline empty test. */
+		tam_vte_render_rows(&bt, &bf, &bt.pal, base, bw, bh, bpad, true,
+			NULL, NULL, NULL, true);
+		tam_vte_render_rows(&bt, &bf, &bt.pal, with_tree, bw, bh, bpad,
+			true, NULL, NULL, NULL, true);
+		tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal, with_tree,
+			bw, bh, bpad, true, NULL, NULL, NULL, true,
+			TAM_VTE_WALLPAPER_LEAF_RGB, TAM_VTE_WALLPAPER_TRUNK_RGB);
+
+		int diff_px = 0;
+		for (int i = 0; i < bw * bh; i++) {
+			if (with_tree[i] != base[i])
+				diff_px++;
+		}
+		if (using_real) {
+			CHECK(diff_px > 0);
+
+			/* Alt screen hides the tree completely. */
+			feed(&bt, "\033[?1049h");
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, base, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			CHECK(memcmp(partial, base, (size_t)bw * (size_t)bh * 4) == 0);
+			feed(&bt, "\033[?1049l");
+
+			/* Find a painted tree pixel and its owning cell. */
+			int sample_px = -1, sample_py = -1;
+			tam_vte_render_rows(&bt, &bf, &bt.pal, base, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			for (int py = bpad; py < bh - bpad && sample_px < 0; py++) {
+				for (int px_i = bpad; px_i < bw - bpad; px_i++) {
+					if (with_tree[py * bw + px_i] != base[py * bw + px_i]) {
+						sample_px = px_i;
+						sample_py = py;
+						break;
+					}
+				}
+			}
+			CHECK(sample_px >= 0 && sample_py >= 0);
+			int scx = (sample_px - bpad) / bf.cell_w;
+			int scy = (sample_py - bpad) / bf.cell_h;
+			uint32_t tree_px = with_tree[sample_py * bw + sample_px];
+
+			/* Check tam_vte_backdrop_start_row directly. */
+			CHECK(tam_vte_backdrop_start_row(&bt) == 1); /* cursor at row 0 */
+
+			/* Output strictly above the tree leaves it fully visible. */
+			feed(&bt, "hello");
+			CHECK(tam_vte_backdrop_start_row(&bt) == 1);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] == tree_px);
+
+			/* Blank row above a lower line of text hides the entire tree
+			 * (no stray pixels peeking between or beside text lines). */
+			char seq[64];
+			snprintf(seq, sizeof(seq), "\033[%d;1HA\033[1;1H",
+				scy + 1);
+			feed(&bt, seq);
+			CHECK(tam_vte_backdrop_start_row(&bt) == scy + 1);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(memcmp(partial, base, (size_t)bw * (size_t)bh * 4) != 0);
+			/* Every tree pixel at sample_px/sample_py must be gone. */
+			CHECK(partial[sample_py * bw + sample_px] == bt.pal.bg);
+			/* Reset that cell back to plain space. */
+			snprintf(seq, sizeof(seq), "\033[%d;1H \033[1;1H",
+				scy + 1);
+			feed(&bt, seq);
+			CHECK(tam_vte_backdrop_start_row(&bt) == 1);
+
+			/* Non-default bg occludes the cell and hides the tree. */
+			snprintf(seq, sizeof(seq), "\033[%d;%dH\033[44m \033[0m",
+				scy + 1, scx + 1);
+			feed(&bt, seq);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] == bt.pal.index[4]);
+
+			/* Inverse space occludes the cell and hides the tree. */
+			snprintf(seq, sizeof(seq), "\033[%d;%dH\033[7m \033[0m",
+				scy + 1, scx + 1);
+			feed(&bt, seq);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, NULL, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] == bt.pal.fg);
+
+			/* Plain space restored: cursor sitting on the cell hides the tree. */
+			snprintf(seq, sizeof(seq), "\033[%d;%dH \033[%d;%dH",
+				scy + 1, scx + 1, scy + 1, scx + 1);
+			feed(&bt, seq);
+			CHECK(tam_vte_backdrop_start_row(&bt) == scy + 1);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, false, NULL, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, false, NULL, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] != tree_px);
+
+			/* Clear back to empty screen and verify partial dirty-row redraw
+			 * matches full redraw and does not double-blend on undrawn rows. */
+			feed(&bt, "\033[2J\033[1;1H");
+			CHECK(tam_vte_backdrop_start_row(&bt) == 1);
+			struct tam_vte_sel sel;
+			memset(&sel, 0, sizeof(sel));
+			tam_vte_sel_start(&sel, &bt, scx, bt.sb_len + scy,
+				TAM_VTE_SEL_CHAR);
+			tam_vte_sel_update(&sel, &bt, scx, bt.sb_len + scy);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, &sel, NULL, NULL, true);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, &sel, NULL, NULL,
+				true, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] == bt.pal.fg);
+
+			/* Partial dirty-row redraw matches full redraw and does
+			 * not double-blend on undrawn rows. */
+			bool dirty[20];
+			memset(dirty, 0, sizeof(dirty));
+			dirty[scy] = true;
+			memcpy(partial, base, (size_t)bw * (size_t)bh * 4);
+			tam_vte_render_rows(&bt, &bf, &bt.pal, partial, bw, bh,
+				bpad, true, NULL, NULL, dirty, false);
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, dirty,
+				false, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] == tree_px);
+			/* Calling again with dirty[scy] == false leaves pixel untouched. */
+			dirty[scy] = false;
+			tam_vte_render_backdrop_tree(&bt, &bf, &tf, &bt.pal,
+				partial, bw, bh, bpad, true, NULL, NULL, dirty,
+				false, TAM_VTE_WALLPAPER_LEAF_RGB,
+				TAM_VTE_WALLPAPER_TRUNK_RGB);
+			CHECK(partial[sample_py * bw + sample_px] == tree_px);
+			/* Full redraw of dirty row matches with_tree row slice. */
+			int y0 = bpad + scy * bf.cell_h;
+			CHECK(memcmp(partial + (size_t)y0 * (size_t)bw,
+				with_tree + (size_t)y0 * (size_t)bw,
+				(size_t)bw * (size_t)bf.cell_h * 4) == 0);
+		}
+
+		/* Tiny grid smaller than tree skips cleanly without writing. */
+		struct tam_vte_term tiny;
+		CHECK(tam_vte_term_init(&tiny, 4, 2) == 0);
+		int tw = 4 * bf.cell_w + 2 * bpad;
+		int th = 2 * bf.cell_h + 2 * bpad;
+		uint32_t *tpx = calloc((size_t)tw * (size_t)th, 4);
+		CHECK(tpx != NULL);
+		tam_vte_render_backdrop_tree(&tiny, &bf, &tf, &tiny.pal, tpx,
+			tw, th, bpad, true, NULL, NULL, NULL, true,
+			TAM_VTE_WALLPAPER_LEAF_RGB, TAM_VTE_WALLPAPER_TRUNK_RGB);
+		for (int i = 0; i < tw * th; i++)
+			CHECK(tpx[i] == 0);
+		free(tpx);
+		tam_vte_term_free(&tiny);
+
+		free(base);
+		free(with_tree);
+		free(partial);
+		tam_vte_term_free(&bt);
+		tam_vte_font_close(&tf);
+		tam_vte_font_close(&bf);
+	}
+
 	CHECK_DONE("test_render");
 }

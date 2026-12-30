@@ -1,0 +1,34 @@
+W102 SHOW CURSOR ON FULL REDRAW (0.58.1)
+
+Date: 2026-12-30
+AI harness: agy 1.6.6
+AI model: gemini-neon-medium
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Fix tam-edit to show an actual cursor at the insertion point.
+  All I see now is a highlight line. I don't know where text will be
+  inserted or deleted from. Review the work codex and claude did
+  between tam-edit 1.5.x and 1.6.0. Tell me if it was wise or foolish."
+
+DONE
+
+  - In src/tui/screen.c, stopped forcing t->cursor_shown = true on
+    full redraws and asserted cursor visibility whenever full is set
+    or cursor_wanted changed. Previously, tam_tui_open hid the cursor
+    and set full = true, so a first-frame tam_tui_cursor call never
+    emitted \x1b[?25h (same after resizing back from too-small).
+  - Added PTY regression tests in tests/test_tui.c for first-frame
+    cursor display and resize-from-too-small cursor restoration.
+  - Bumped VERSION to 0.58.1; make test, make check-man, and make
+    install PREFIX=$HOME/.local passed.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - tam-edit 1.6.1 links against libtam 0.58.1 and tests cursor
+    visibility in its PTY smoke suite.

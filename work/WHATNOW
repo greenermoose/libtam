@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W101
+Updated: 2026-12-30, with W102
 
 
 STATE
+
+  0.58.1 on dev (W102): libtam-tui now emits cursor visibility on full
+  redraws (first frame after tam_tui_open, resize back from too-small,
+  invalidation) instead of assuming the cursor was already visible.
+  Fixes the invisible hardware cursor in tam-edit 1.6.0.
 
   0.58.0 on dev (W101): libtam-tui supports themed document cells,
   editor mouse and paste events, prompt clipboard and completion hooks,

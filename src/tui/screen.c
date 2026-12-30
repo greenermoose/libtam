@@ -571,10 +571,6 @@ int tam_tui_frame_end(tam_tui_t *t)
     int at_row = -1, at_col = -1, role = -1;
     tam_tui_style_t style = PLAIN;
     bool full = t->full;
-    if (full) {
-        /* The terminal's cursor state is unknown after a suspend. */
-        t->cursor_shown = true;
-    }
     for (int y = 0; y < t->rows; y++) {
         for (int x = 0; x < t->cols; x++) {
             size_t i = (size_t)y * (size_t)t->cols + (size_t)x;
@@ -604,13 +600,13 @@ int tam_tui_frame_end(tam_tui_t *t)
     if (role >= 0) out(&o, "\x1b[0m");
 
     if (t->cursor_wanted) {
-        if (drew || !t->cursor_shown || t->shown_row != t->cursor_row ||
+        if (full || drew || !t->cursor_shown || t->shown_row != t->cursor_row ||
             t->shown_col != t->cursor_col) {
             out_begin(&o);
             out_move(&o, t->cursor_row, t->cursor_col);
         }
     }
-    bool toggle = t->cursor_wanted != t->cursor_shown;
+    bool toggle = full || t->cursor_wanted != t->cursor_shown;
     if (toggle && t->tty == NULL) {
         out_begin(&o);
         out(&o, t->cursor_wanted ? "\x1b[?25h" : "\x1b[?25l");

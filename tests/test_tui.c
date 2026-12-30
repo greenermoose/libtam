@@ -773,8 +773,39 @@ static void on_a_pty(void)
 	CHECK(tty.cursor_hidden);
 	drain(master, buf, sizeof(buf));
 
+	/* A full redraw after too-small must still restore the cursor. */
+	CHECK(tam_tui_resize(t, 4, 18) == 0);
+	sample(t);
+	tam_tui_cursor(t, tam_tui_screen(t), 1, 1);
+	CHECK(tam_tui_frame_end(t) == 0);
+	CHECK(tty.cursor_hidden);
+	drain(master, buf, sizeof(buf));
+	CHECK(tam_tui_resize(t, 24, 80) == 0);
+	sample(t);
+	tam_tui_cursor(t, tam_tui_screen(t), 1, 1);
+	CHECK(tam_tui_frame_end(t) == 0);
+	CHECK(!tty.cursor_hidden);
+	drain(master, buf, sizeof(buf));
+	CHECK(strstr(buf, "\x1b[?25h") != NULL);
+
 	tam_tui_close(t);
 	CHECK(!tty.raw && !tty.alt_screen && !tty.cursor_hidden && !tty.paste_on);
+
+	/* A cursor requested on the very first frame must appear immediately. */
+	CHECK(tam_tty_open(&tty, slave, slave) == 0);
+	t = tam_tui_open(&o);
+	CHECK(t != NULL);
+	if (t != NULL) {
+		CHECK(tty.cursor_hidden);
+		drain(master, buf, sizeof(buf));
+		sample(t);
+		tam_tui_cursor(t, tam_tui_screen(t), 1, 1);
+		CHECK(tam_tui_frame_end(t) == 0);
+		CHECK(!tty.cursor_hidden);
+		drain(master, buf, sizeof(buf));
+		CHECK(strstr(buf, "\x1b[?25h") != NULL);
+		tam_tui_close(t);
+	}
 	close(slave);
 	close(master);
 }

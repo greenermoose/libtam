@@ -1,0 +1,38 @@
+W101 SHARED INTERFACE FOR AN EDITOR (0.58.0)
+
+Date: 2026-12-30
+AI harness: Codex 0.180.0
+AI model: gpt-6.2-sol
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "For tam-edit, do the shared-interface port."
+  Fred: "Implement the plan."
+  Fred: "A codex session planned and started implementing the
+  shared-interface port for tam-edit but ran out of tokens before it
+  could finish. Find its session, get up to speed, take over its work
+  claims, and finish the project. Ask if you have any questions."
+
+DONE
+
+  - Styled document cells (RGB, palette, italics), split layout without
+    painting, editor mouse and paste events, key capture, prompt
+    completion and clipboard hooks, a command menu that takes typed
+    lines, an All answer, and a legacy key layer.
+  - make test, make check-man, and the tests of tam-dump, tam-file,
+    tam-knox and tam-view built against 0.58.0 passed.
+
+LIMITS
+
+  - tam_tui_style_t colors are now int, so consumers must be rebuilt.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - tam-edit 1.6.0 is the first user of the editor additions.

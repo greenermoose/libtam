@@ -1168,6 +1168,16 @@ int tam_actions_load_program(const char *program,
 	const char *const *commands, size_t command_count,
 	tam_actions_t **out, struct tam_action_diag_list *diags)
 {
+	return tam_act_load_program_keys(program, base, prefix, commands,
+		command_count, false, NULL, NULL, true, out, diags);
+}
+
+int tam_act_load_program_keys(const char *program,
+	const struct tam_action_source *base, const char *prefix,
+	const char *const *commands, size_t command_count, bool text_input,
+	const char *legacy, const char *legacy_source, bool user_files,
+	tam_actions_t **out, struct tam_action_diag_list *diags)
+{
 	const char *pfx = (prefix != NULL && prefix[0] != '\0')
 		? prefix : "/usr/lib/tamlinux/current";
 	const char *home = getenv("HOME");
@@ -1183,8 +1193,10 @@ int tam_actions_load_program(const char *program,
 		snprintf(user, sizeof(user), "%s/tamlinux/keys", xdg_cfg);
 	else if (home != NULL && home[0] != '\0')
 		snprintf(user, sizeof(user), "%s/.config/tamlinux/keys", home);
-	if (tam_act_keys_fold(program, shipped, user[0] != '\0' ? user : NULL,
-	    commands, command_count, &keys, diags) != 0)
+	if (tam_act_keys_fold(program, user_files ? shipped : NULL,
+	    user_files && user[0] != '\0' ? user : NULL,
+	    commands, command_count, text_input, legacy, legacy_source,
+	    &keys, diags) != 0)
 		return -1;
 
 	if (base != NULL)
@@ -1198,7 +1210,8 @@ int tam_actions_load_program(const char *program,
 	n++;
 	struct tam_act_cut cut = {program, "01-keys.actions", keys.broad,
 		keys.broad_count};
-	int rc = load_default(layers, n, prefix, &cut, out, diags);
+	int rc = user_files ? load_default(layers, n, prefix, &cut, out, diags)
+			    : tam_actions_load_sources(layers, n, out, diags);
 	if (rc != 0)
 		tam_act_keys_remap(&keys, "01-keys.actions", diags);
 	tam_act_keys_free(&keys);

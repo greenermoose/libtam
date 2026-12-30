@@ -831,6 +831,38 @@ static void list_headers(void)
 	tam_tui_close(t);
 }
 
+static void styled_text(void)
+{
+	tam_tui_t *t = open_screen(8, 50, TAM_TUI_COLORS_256,
+				    TAM_TUI_CHARS_UNICODE);
+	tam_tui_rect_t area = tam_tui_body(t);
+	tam_tui_style_t style = {TAM_TUI_RGB(0xffa020), 25, TAM_TUI_ITALIC};
+	tam_tui_truecolor(t, true);
+	for (int i = 0; i < 2; i++) {
+		tam_tui_frame_begin(t);
+		CHECK(tam_tui_put_styled(t, area, 0, 0, "e\xcc\x81\xe5\xad\x97",
+					 TAM_TUI_NUL, style) == 3);
+		CHECK(finish(t) == 0);
+		if (i == 0)
+			CHECK(strstr(sent, ";3;38;2;255;160;32;48;5;25m") != NULL);
+		else
+			CHECK(sent_len == 0);
+	}
+	tam_tui_frame_begin(t);
+	style.fg = TAM_TUI_RGB(0xffa021);
+	tam_tui_put_styled(t, area, 0, 0, "e\xcc\x81\xe5\xad\x97", TAM_TUI_NUL, style);
+	CHECK(finish(t) == 0 && strstr(sent, "255;160;33") != NULL);
+	tam_tui_close(t);
+
+	t = open_screen(8, 50, TAM_TUI_COLORS_8, TAM_TUI_CHARS_ASCII);
+	tam_tui_truecolor(t, true);
+	tam_tui_frame_begin(t);
+	tam_tui_put_styled(t, tam_tui_body(t), 0, 0, "console", TAM_TUI_NUL, style);
+	CHECK(finish(t) == 0 && strstr(sent, ";38;2;") == NULL &&
+	      strstr(sent, ";38;5;") == NULL);
+	tam_tui_close(t);
+}
+
 int main(void)
 {
 	setlocale(LC_CTYPE, "C.UTF-8");
@@ -845,6 +877,7 @@ int main(void)
 	views();
 	splits_and_tabs();
 	status_line();
+	styled_text();
 	on_a_pty();
 	tam_vte_term_free(&term);
 	CHECK_DONE("test_tui");

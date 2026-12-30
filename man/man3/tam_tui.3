@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.57.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.58.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -13,6 +13,8 @@ tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .BI "void tam_tui_frame_begin(tam_tui_t *" t );
 .BI "int tam_tui_frame_end(tam_tui_t *" t );
 .BR "tam_tui_put" ", " "tam_tui_fill" ", " "tam_tui_cursor" ", " "tam_tui_cell"
+.BR "tam_tui_put_styled" ", " "tam_tui_fill_styled" ", " "tam_tui_truecolor"
+.BR "tam_tui_invalidate" ", " "tam_tui_split_layout"
 .BR "tam_tui_split" ", " "tam_tui_title" ", " "tam_tui_tabs"
 .BR "tam_tui_list_set" ", " "_move" ", " "_page" ", " "_scroll" ", " "_draw"
 .BR "tam_tui_view_set" ", " "_scroll" ", " "_page" ", " "_sideways" ", " "_match" ", " "_draw"
@@ -21,12 +23,14 @@ tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .BI "tam_tui_actions_t *tam_tui_actions_new(const char *" program );
 .BR "tam_tui_actions_add" ", " "_add_app" ", " "_add_list" ", " "_load" ", " "_free"
 .BR "tam_tui_actions_lookup" ", " "_key" ", " "_binds"
+.BR "tam_tui_actions_key_layer" ", " "tam_tui_capture_key"
 .BR "tam_tui_list_action" ", " "tam_tui_view_action" ", " "tam_tui_use" ", " "tam_tui_hints"
 .PP
 .BR "tam_tui_feed" ", " "tam_tui_next" ", " "tam_tui_waiting" ", " "tam_tui_timeout"
 .BI "int tam_tui_hover(tam_tui_t *" t ", bool " on );
 .BR "tam_tui_prompt" ", " "_text" ", " "_note" ", " "tam_tui_confirm"
 .BR "tam_tui_menu" ", " "tam_tui_menu_title" ", " "tam_tui_help"
+.BR "tam_tui_command_menu" ", " "tam_tui_confirm_all" ", " "tam_tui_clipboard"
 .BR "tam_tui_modal" ", " "tam_tui_dismiss" ", " "tam_tui_buttons" ", " "tam_tui_hit"
 .fi
 .PP
@@ -70,13 +74,22 @@ so file names and messages cannot act on the terminal.
 .SS Colors and characters
 A program names a role
 .RB ( TAM_TUI_ROLE_TEXT ,
-DIM, TITLE, CURRENT, MARKED, ACCENT, WARNING, ERROR, MATCH, BORDER, STATUS),
-never a color.
+DIM, TITLE, CURRENT, MARKED, ACCENT, WARNING, ERROR, MATCH, BORDER, STATUS)
+for interface controls.
 There are sets for 256 colors, the eight of the Linux console, and none,
 where only reverse, bold and underline are used.
 .B tam_tui_style
 changes a role, or defines one of the program's own from
 .BR TAM_TUI_ROLE_PROGRAM .
+.PP
+For themed document text, styled drawing accepts palette colors or
+.BR TAM_TUI_RGB .
+The library converts RGB to the current palette unless truecolor is enabled
+in the 256-color set. Styled drawing also supports italic text.
+.B tam_tui_invalidate
+requests a full repaint on the next frame.
+.B tam_tui_split_layout
+calculates pane rectangles without painting the dividers.
 Where the locale does not name UTF\-8, lines are
 .BR | ,
 .B \-
@@ -135,6 +148,10 @@ drains it and says whether this program was told to reload, and
 .B tam_tui_keys_signal
 tells one program, or with NULL all of them, through a file in
 .IR $XDG_RUNTIME_DIR/tamlinux/keys\-reload .
+.PP
+.B tam_tui_actions_key_layer
+lets editable programs keep bare text keys when reading shipped general
+shortcuts and insert legacy bindings before the user key and action files.
 .SS Input
 .B tam_tui_feed
 takes bytes and
@@ -160,6 +177,13 @@ In a prompt or menu, where
 is text,
 .B Ctrl+G
 opens it over them with the keys that work there, and closing it goes back.
+.PP
+With
+.IR editor_input ,
+unclaimed document pointer input and both edges of a document paste are
+reported as events. Programs can collect the paste as one edit.
+.B tam_tui_capture_key
+reports one decoded key before the action table or current prompt handles it.
 .SS Mouse
 A click moves to a row; a click on the current row of the focused list is
 .BR open .
@@ -196,6 +220,12 @@ It takes
 Enter for the marked answer, or Escape; pasted text never answers it, and
 keys that arrive before it is drawn are dropped.
 Its field keys are fixed and do not come from the action files.
+.PP
+Programs can set a prompt byte limit, provide forward and reverse completion,
+or share their clipboard with the prompt. A command menu can submit a typed
+command line along with its usual action choices.
+.B tam_tui_confirm_all
+adds an explicit All choice to a repeated operation.
 .SS Status line
 .B tam_tui_status
 draws the hints at the left edge,

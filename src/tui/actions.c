@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "tam_actions.h"
+#include "../tam_actions_internal.h"
 
 #define NAME_MAX_LEN 32
 #define VIEWS_MAX 16
@@ -26,6 +26,8 @@ struct tam_tui_actions {
     tam_actions_t *set; /* the keys in effect; NULL before load */
     bool           user; /* as last loaded, for reload */
     char          *prefix;
+    char          *legacy, *legacy_source;
+    bool           text_input;
 };
 
 /* ---- The shared keys -------------------------------------------------- */
@@ -99,8 +101,32 @@ void tam_tui_actions_free(tam_tui_actions_t *a)
     if (a == NULL) return;
     tam_actions_free(a->set);
     free(a->prefix);
+    free(a->legacy);
+    free(a->legacy_source);
     free(a->entries);
     free(a);
+}
+
+int tam_tui_actions_key_layer(tam_tui_actions_t *a, bool text_input,
+                              const char *legacy, const char *source)
+{
+    if (a == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+    char *data = legacy != NULL ? strdup(legacy) : NULL;
+    char *path = source != NULL ? strdup(source) : NULL;
+    if ((legacy != NULL && data == NULL) || (source != NULL && path == NULL)) {
+        free(data);
+        free(path);
+        return -1;
+    }
+    free(a->legacy);
+    free(a->legacy_source);
+    a->legacy = data;
+    a->legacy_source = path;
+    a->text_input = text_input;
+    return 0;
 }
 
 int tam_tui_actions_add(tam_tui_actions_t *a, const char *view,
@@ -171,7 +197,8 @@ bool tui_key_spec(const tam_key_event_t *key, char *out, size_t cap)
             name[0] = (char)cp;
             name[1] = '\0';
         } else {
-            return false;
+            if (cp < 0xa0 || cp > 0x10ffff) return false;
+            snprintf(name, sizeof(name), "U%04X", (unsigned)cp);
         }
     } else if (key->type >= TAM_KEY_F1 && key->type <= TAM_KEY_F12) {
         snprintf(name, sizeof(name), "F%d", (int)(key->type - TAM_KEY_F1 + 1));
@@ -335,19 +362,29 @@ int tam_tui_actions_load(tam_tui_actions_t *a, bool user, const char *prefix,
     int rc = tam_actions_load_sources(&base, 1, &set, &diags);
     if (rc < 0) {
         report(&diags, err, cap);
-    } else if (user) {
+    } else if (user || a->legacy != NULL) {
         tam_actions_t *merged = NULL;
         struct tam_action_diag_list more = {0};
         const char **commands = malloc((a->len + 1) * sizeof(*commands));
         for (size_t i = 0; commands != NULL && i < a->len; i++)
             commands[i] = a->entries[i].action.id;
-        if (tam_actions_load_program(a->program, &base, prefix, commands,
-                                     a->len, &merged, &more) < 0) {
+        if (commands == NULL ||
+            tam_act_load_program_keys(a->program, &base, prefix, commands,
+                 a->len, a->text_input, a->legacy, a->legacy_source, user,
+                 &merged, &more) < 0) {
             report(&more, err, cap);
             rc = -1; /* the built-in keys, or those already loaded, stay */
             if (a->set != NULL) {
                 tam_actions_free(set);
                 set = NULL;
+            } else if (user && a->legacy != NULL && commands != NULL) {
+                tam_actions_t *compat = NULL;
+                if (tam_act_load_program_keys(a->program, &base, prefix,
+                     commands, a->len, a->text_input, a->legacy,
+                     a->legacy_source, false, &compat, NULL) == 0) {
+                    tam_actions_free(set);
+                    set = compat;
+                }
             }
         } else {
             tam_actions_free(set);

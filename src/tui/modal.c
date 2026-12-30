@@ -30,19 +30,23 @@ struct tui_modal {
     size_t      nhistory, at_history;
     char        draft[TAM_TUI_PROMPT_MAX + 1];
     bool (*complete)(void *ctx, const char *text, char *out, size_t cap);
+    bool (*complete_step)(void *ctx, const char *text, int direction,
+                           char *out, size_t cap);
     void       *ctx;
     char        completed[TAM_TUI_PROMPT_MAX + 1];
     int         field_col, field_skip; /* as last drawn */
 
     /* Question. */
     bool default_yes;
+    bool allow_all, all_selected;
 
     /* Menu and help. */
     item_t         items[ITEMS_MAX];
     size_t         nitems;
     size_t         shown[ITEMS_MAX]; /* those the filter leaves */
     size_t         nshown;
-    char           filter[64];
+    char           filter[TAM_TUI_PROMPT_MAX + 1];
+    bool (*accept_text)(const char *line);
     tam_tui_list_t list;
     tam_tui_view_t view;
     char           line[256]; /* one line of help */
@@ -98,7 +102,10 @@ int tam_tui_prompt(tam_tui_t *t, const tam_tui_prompt_options_t *options)
     m->history = options->history;
     m->nhistory = m->at_history = options->history ? options->nhistory : 0;
     m->complete = options->complete;
+    m->complete_step = options->complete_step;
     m->ctx = options->ctx;
+    if (options->max_bytes <= TAM_TUI_PROMPT_MAX)
+        m->field.limit = options->max_bytes;
     tui_field_set(&m->field, options->initial);
     return 0;
 }
@@ -130,6 +137,22 @@ int tam_tui_confirm(tam_tui_t *t, const char *question, bool default_yes)
     if (m == NULL) return -1;
     m->default_yes = default_yes;
     return 0;
+}
+
+int tam_tui_confirm_all(tam_tui_t *t, const char *question)
+{
+    if (tam_tui_confirm(t, question, false) < 0) return -1;
+    t->modal->allow_all = true;
+    return 0;
+}
+
+void tam_tui_clipboard(tam_tui_t *t, char *(*get)(void *, size_t *),
+                        void (*set)(void *, const char *, size_t), void *ctx)
+{
+    if (t == NULL) return;
+    t->clipboard_get = get;
+    t->clipboard_set = set;
+    t->clipboard_ctx = ctx;
 }
 
 /* ---- Menu and help ---------------------------------------------------- */
@@ -194,6 +217,21 @@ int tam_tui_menu(tam_tui_t *t, bool all)
              all ? "Commands" : t->menu_title[0] ? t->menu_title : "Menu");
     collect(t, m, true, all);
     narrow(m);
+    return 0;
+}
+
+int tam_tui_command_menu(tam_tui_t *t,
+                         bool (*accept_text)(const char *line),
+                         const tam_tui_prompt_options_t *editing)
+{
+    if (tam_tui_menu(t, true) < 0) return -1;
+    t->modal->accept_text = accept_text;
+    if (editing != NULL) {
+        t->modal->complete_step = editing->complete_step;
+        t->modal->ctx = editing->ctx;
+        if (editing->max_bytes <= TAM_TUI_PROMPT_MAX)
+            t->modal->field.limit = editing->max_bytes;
+    }
     return 0;
 }
 
@@ -405,7 +443,8 @@ static void draw_prompt(tam_tui_t *t, tui_modal_t *m, tam_tui_rect_t row)
 static void draw_confirm(tam_tui_t *t, tui_modal_t *m, tam_tui_rect_t row)
 {
     /* "[>Yes<]  [ No ]" at the right, the question in what is left. */
-    int yes = 7, no = 6, buttons = yes + 2 + no;
+    int gap = m->allow_all && row.cols < 25 ? 0 : 2;
+    int buttons = 7 + gap + 6 + (m->allow_all ? gap + 7 : 0);
     int at = row.cols - buttons - 1;
     if (at < 0) at = 0;
     tam_tui_rect_t question = {row.row, row.col, 1, at > 1 ? at - 1 : 0};
@@ -415,9 +454,15 @@ static void draw_confirm(tam_tui_t *t, tui_modal_t *m, tam_tui_rect_t row)
     x += button(t, row, 0, x, "Yes", m->default_yes,
                 m->default_yes ? TAM_TUI_ROLE_CURRENT : TAM_TUI_ROLE_STATUS,
                 (tui_region_t){.kind = TAM_TUI_HIT_ACTION, .action = "yes"});
-    button(t, row, 0, x + 2, "No", !m->default_yes,
-           !m->default_yes ? TAM_TUI_ROLE_CURRENT : TAM_TUI_ROLE_STATUS,
-           (tui_region_t){.kind = TAM_TUI_HIT_ACTION, .action = "no"});
+    bool no = !m->default_yes && !m->all_selected;
+    x += gap;
+    x += button(t, row, 0, x, "No", no,
+                no ? TAM_TUI_ROLE_CURRENT : TAM_TUI_ROLE_STATUS,
+                (tui_region_t){.kind = TAM_TUI_HIT_ACTION, .action = "no"});
+    if (m->allow_all)
+        button(t, row, 0, x + gap, "All", m->all_selected,
+               m->all_selected ? TAM_TUI_ROLE_CURRENT : TAM_TUI_ROLE_STATUS,
+               (tui_region_t){.kind = TAM_TUI_HIT_ACTION, .action = "all"});
 }
 
 /* A bordered box in the middle of the body; returns its inside. */
@@ -477,14 +522,21 @@ static void draw_menu(tam_tui_t *t, tui_modal_t *m)
 {
     tam_tui_rect_t in = box(t, m->label, (int)m->nitems + 1);
     if (in.rows <= 0 || in.cols <= 0) return;
-    int w = tam_tui_put(t, in, 0, 0, "Type to narrow: ", TAM_TUI_NUL,
+    const char *label = m->accept_text != NULL ? "Command: " : "Type to narrow: ";
+    int w = tam_tui_put(t, in, 0, 0, label, TAM_TUI_NUL,
                         TAM_TUI_ROLE_DIM);
-    w += tam_tui_put(t, in, 0, w, m->filter, TAM_TUI_NUL, TAM_TUI_ROLE_TEXT);
-    tam_tui_cursor(t, in, 0, w);
+    int cursor = m->accept_text != NULL
+        ? tui_width(m->filter, m->field.cur, t->ascii)
+        : tui_width(m->filter, TAM_TUI_NUL, t->ascii);
+    int skip = cursor >= in.cols - w ? cursor - (in.cols - w) + 1 : 0;
+    tam_tui_rect_t input = {in.row, in.col + w, 1, in.cols - w};
+    tui_draw(t, input, 0, 0, m->filter, TAM_TUI_NUL, skip,
+             TAM_TUI_ROLE_TEXT, NULL, NULL, false);
+    tam_tui_cursor(t, in, 0, w + cursor - skip);
 
     static const tam_tui_column_t columns[2] = {
-        {{8, 1, 1}, false},
-        {{14, 0, 0}, true},
+        {.size = {8, 1, 1}},
+        {.size = {14, 0, 0}, .right = true},
     };
     const tam_tui_list_model_t model = {item_count, item_row, m, columns, 2};
     tam_tui_rect_t rows = {in.row + 1, in.col, in.rows - 1, in.cols};
@@ -592,6 +644,12 @@ static int answer(tam_tui_t *t, tam_tui_event_t *ev, bool yes)
     return finished(t, ev, TAM_TUI_EVENT_ANSWER);
 }
 
+static int answer_all(tam_tui_t *t, tam_tui_event_t *ev)
+{
+    ev->action = "all";
+    return answer(t, ev, true);
+}
+
 static int choose(tam_tui_t *t, size_t shown, bool clicked,
                   tam_tui_event_t *ev)
 {
@@ -607,16 +665,37 @@ static int edited(tam_tui_t *t, int did, tam_tui_event_t *ev)
 {
     tui_modal_t *m = t->modal;
     m->field.typing = did == TUI_FIELD_TYPED;
-    if ((did == TUI_FIELD_COPIED || did == TUI_FIELD_CUT) &&
-        t->tty != NULL && t->clipboard.len > 0 &&
-        t->clipboard.len <= TAM_TTY_OSC52_MAX)
-        (void)tam_tty_osc52_copy(t->tty, t->clipboard.data, t->clipboard.len);
+    if (did == TUI_FIELD_COPIED || did == TUI_FIELD_CUT) {
+        if (t->clipboard_set != NULL)
+            t->clipboard_set(t->clipboard_ctx, t->clipboard.data, t->clipboard.len);
+        else if (t->tty != NULL && t->clipboard.len > 0 &&
+                 t->clipboard.len <= TAM_TTY_OSC52_MAX)
+            (void)tam_tty_osc52_copy(t->tty, t->clipboard.data, t->clipboard.len);
+    }
     if (did == TUI_FIELD_SAME) return 0;
     if (did == TUI_FIELD_MOVED || did == TUI_FIELD_COPIED) return redraw(ev);
     ev->type = TAM_TUI_EVENT_CHANGE;
     ev->text = m->field.text;
     ev->len = m->field.len;
     return 1;
+}
+
+static void read_clipboard(tam_tui_t *t)
+{
+    if (t->clipboard_get == NULL) return;
+    size_t len = 0;
+    char *text = t->clipboard_get(t->clipboard_ctx, &len);
+    free(t->clipboard.data);
+    t->clipboard = (tui_text_t){text, text != NULL ? len : 0};
+}
+
+static int field_key(tam_tui_t *t, const tam_key_event_t *key,
+                     tam_tui_event_t *ev)
+{
+    if (key->type == TAM_KEY_CHAR && key->mods == TAM_MOD_CTRL &&
+        key->codepoint == 'v')
+        read_clipboard(t);
+    return edited(t, tui_field_key(&t->modal->field, key, &t->clipboard), ev);
 }
 
 static int history(tam_tui_t *t, int step, tam_tui_event_t *ev)
@@ -656,8 +735,13 @@ static int prompt_key(tam_tui_t *t, const tam_key_event_t *key,
         return history(t, 1, ev);
     case TAM_KEY_TAB: {
         char *out = m->completed;
-        if (m->complete == NULL ||
-            !m->complete(m->ctx, m->field.text, out, sizeof(m->completed)))
+        bool completed = m->complete_step != NULL
+            ? m->complete_step(m->ctx, m->field.text,
+                               key->mods & TAM_MOD_SHIFT ? -1 : 1,
+                               out, sizeof(m->completed))
+            : m->complete != NULL &&
+              m->complete(m->ctx, m->field.text, out, sizeof(m->completed));
+        if (!completed)
             return 0;
         out[sizeof(m->completed) - 1] = '\0';
         tui_field_mark_undo(&m->field);
@@ -665,7 +749,7 @@ static int prompt_key(tam_tui_t *t, const tam_key_event_t *key,
         return edited(t, TUI_FIELD_CHANGED, ev);
     }
     default:
-        return edited(t, tui_field_key(&m->field, key, &t->clipboard), ev);
+        return field_key(t, key, ev);
     }
 }
 
@@ -677,13 +761,21 @@ static int confirm_key(tam_tui_t *t, const tam_key_event_t *key,
     /* Keys typed before the question showed do not answer it. */
     if (!t->modal->drawn) return 0;
     if (key->type == TAM_KEY_ENTER && key->mods == 0)
-        return answer(t, ev, t->modal->default_yes);
+        return t->modal->all_selected ? answer_all(t, ev) :
+                                        answer(t, ev, t->modal->default_yes);
     /* There are two answers, so Tab and any arrow move to the other one. */
     if ((key->type == TAM_KEY_TAB || key->type == TAM_KEY_LEFT ||
          key->type == TAM_KEY_RIGHT || key->type == TAM_KEY_UP ||
          key->type == TAM_KEY_DOWN) &&
         (key->mods & (TAM_MOD_CTRL | TAM_MOD_ALT)) == 0) {
-        t->modal->default_yes = !t->modal->default_yes;
+        tui_modal_t *m = t->modal;
+        int choice = m->all_selected ? 2 : m->default_yes ? 0 : 1;
+        int n = m->allow_all ? 3 : 2;
+        int step = (key->type == TAM_KEY_LEFT || key->type == TAM_KEY_UP ||
+                    key->mods & TAM_MOD_SHIFT) ? n - 1 : 1;
+        choice = (choice + step) % n;
+        m->default_yes = choice == 0;
+        m->all_selected = choice == 2;
         return redraw(ev);
     }
     if (key->type != TAM_KEY_CHAR ||
@@ -693,6 +785,8 @@ static int confirm_key(tam_tui_t *t, const tam_key_event_t *key,
         return answer(t, ev, true);
     if (key->codepoint == 'n' || key->codepoint == 'N')
         return answer(t, ev, false);
+    if (t->modal->allow_all && (key->codepoint == 'a' || key->codepoint == 'A'))
+        return answer_all(t, ev);
     return 0;
 }
 
@@ -705,6 +799,9 @@ static int menu_key(tam_tui_t *t, const tam_key_event_t *key,
     case TAM_KEY_ESC:
         return finished(t, ev, TAM_TUI_EVENT_CANCEL);
     case TAM_KEY_ENTER:
+        if (m->accept_text != NULL && n > 0 &&
+            (m->nshown == 0 || m->accept_text(m->filter)))
+            return submit(t, ev);
         return choose(t, m->list.current, false, ev);
     case TAM_KEY_UP:
         tam_tui_list_move(&m->list, m->nshown, -1);
@@ -718,13 +815,20 @@ static int menu_key(tam_tui_t *t, const tam_key_event_t *key,
     case TAM_KEY_PAGE_DOWN:
         tam_tui_list_page(&m->list, m->nshown, 1);
         return redraw(ev);
+    case TAM_KEY_TAB:
+        if (m->accept_text == NULL) return 0;
+        if (m->nshown == 0 || strchr(m->filter, ' ') != NULL) break;
+        tam_tui_list_move(&m->list, m->nshown, key->mods & TAM_MOD_SHIFT ? -1 : 1);
+        return redraw(ev);
     case TAM_KEY_BACKSPACE:
+        if (m->accept_text != NULL) break;
         if (n == 0) return 0;
         do n--; while (n > 0 && ((unsigned char)m->filter[n] & 0xC0) == 0x80);
         m->filter[n] = '\0';
         narrow(m);
         return redraw(ev);
     case TAM_KEY_CHAR: {
+        if (m->accept_text != NULL) break;
         char utf8[4];
         size_t add = tam_utf8_encode(key->codepoint, utf8);
         if (key->mods != 0 || key->codepoint < 0x20 || add == 0 ||
@@ -736,8 +840,15 @@ static int menu_key(tam_tui_t *t, const tam_key_event_t *key,
         return redraw(ev);
     }
     default:
-        return 0;
+        break;
     }
+    if (m->accept_text == NULL) return 0;
+    int rc = prompt_key(t, key, ev);
+    if (rc == 1 && ev->type == TAM_TUI_EVENT_CHANGE) {
+        memcpy(m->filter, m->field.text, m->field.len + 1);
+        narrow(m);
+    }
+    return rc;
 }
 
 static int help_key(tam_tui_t *t, const tam_key_event_t *key,
@@ -844,7 +955,8 @@ int tui_modal_click(tam_tui_t *t, const tui_region_t *r,
 
     if (m->kind == TAM_TUI_MODAL_PROMPT) {
         if (mouse->button == TAM_MOUSE_RIGHT) {
-            if (!front) return 0;
+            if (!front && !t->editor_input) return 0;
+            read_clipboard(t);
             return edited(t, tui_field_paste(&m->field, &t->clipboard), ev);
         }
         if (mouse->button != TAM_MOUSE_LEFT || !front) return 0;
@@ -859,6 +971,7 @@ int tui_modal_click(tam_tui_t *t, const tui_region_t *r,
     if (mouse->button != TAM_MOUSE_LEFT) return 0;
     if (m->kind == TAM_TUI_MODAL_CONFIRM) {
         if (!front || r->kind != TAM_TUI_HIT_ACTION) return 0;
+        if (strcmp(r->action, "all") == 0) return answer_all(t, ev);
         return answer(t, ev, strcmp(r->action, "yes") == 0);
     }
     if (!front) /* a click outside a box closes it */

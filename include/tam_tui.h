@@ -62,11 +62,14 @@ enum tam_tui_attr {
     TAM_TUI_BOLD = 1u << 0,
     TAM_TUI_DIM = 1u << 1,
     TAM_TUI_UNDERLINE = 1u << 2,
-    TAM_TUI_REVERSE = 1u << 3
+    TAM_TUI_REVERSE = 1u << 3,
+    TAM_TUI_ITALIC = 1u << 4
 };
 
+#define TAM_TUI_RGB(rgb) (0x1000000 | (int)(rgb))
+
 typedef struct {
-    int16_t  fg, bg; /* a palette number, or -1 for the terminal's own */
+    int      fg, bg; /* palette number, TAM_TUI_RGB, or -1 for default */
     unsigned attrs;  /* TAM_TUI_BOLD and so on */
 } tam_tui_style_t;
 
@@ -85,6 +88,9 @@ typedef struct {
     tam_tui_write_fn write;      /* used when tty is NULL */
     void            *ctx;
     bool             no_mouse; /* leave the terminal's mouse alone */
+    bool             truecolor; /* emit RGB in the 256-color set */
+    bool             editor_input; /* report unclaimed mouse and paste edges */
+    bool             ctrl_backspace; /* bare BS means Ctrl+Backspace */
 } tam_tui_options_t;
 
 /* NULL with errno set on failure; the terminal is then left as it was. */
@@ -121,11 +127,18 @@ bool tam_tui_too_small(const tam_tui_t *t);
  * next frame is then written in full. */
 void tam_tui_frame_begin(tam_tui_t *t);
 int tam_tui_frame_end(tam_tui_t *t);
+void tam_tui_invalidate(tam_tui_t *t);
+void tam_tui_truecolor(tam_tui_t *t, bool on);
 
 /* Draw text on row `row` of `area`, starting at its column `col`, cut to the
  * area. A tab goes to the next multiple of 8. Returns the columns used. */
 int tam_tui_put(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
                 const char *text, size_t len, int role);
+/* For document text whose theme has more styles than the interface roles.
+ * RGB falls back to the palette when truecolor is disabled. */
+int tam_tui_put_styled(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
+                       const char *text, size_t len, tam_tui_style_t style);
+void tam_tui_fill_styled(tam_tui_t *t, tam_tui_rect_t area, tam_tui_style_t style);
 /* Fill the area with blanks in a role. */
 void tam_tui_fill(tam_tui_t *t, tam_tui_rect_t area, int role);
 /* Show the cursor in this frame, at a cell of the area. */
@@ -161,6 +174,10 @@ typedef enum {
  * number of open panes, or -1 for a count outside 1..TAM_TUI_PANES_MAX. */
 int tam_tui_split(tam_tui_t *t, tam_tui_rect_t area, tam_tui_direction_t dir,
                   const tam_tui_pane_t *panes, int count, tam_tui_rect_t *out);
+/* The same geometry without painting, for layout and hit testing. */
+int tam_tui_split_layout(tam_tui_rect_t area, tam_tui_direction_t dir,
+                         const tam_tui_pane_t *panes, int count,
+                         tam_tui_rect_t *out);
 
 /* The title row: the program's name, then `location` (cut at its start when
  * long), which may be NULL. Returns the room after the name, for tabs. */
@@ -319,6 +336,11 @@ void tam_tui_actions_free(tam_tui_actions_t *a);
  * with errno. */
 int tam_tui_actions_add(tam_tui_actions_t *a, const char *view,
                         const tam_tui_action_t *table, size_t count);
+/* Editable programs skip shipped "any" bindings for bare printable keys.
+ * Legacy key-file lines can supply defaults between shipped and user files.
+ * The strings are copied. Pass NULL for no compatibility layer. */
+int tam_tui_actions_key_layer(tam_tui_actions_t *a, bool text_input,
+                              const char *legacy, const char *source);
 
 /* The keys every program shares: help, quit, commands, cancel and pause.
  * Help is g and Ctrl+G, quit q and Ctrl+Q. Give g no other meaning. */
@@ -393,8 +415,11 @@ typedef enum {
     TAM_TUI_EVENT_ANSWER, /* the question was answered `yes` or not */
     TAM_TUI_EVENT_CANCEL, /* the prompt, question, menu or help closed */
     TAM_TUI_EVENT_REDRAW, /* something of the library's own changed */
-    TAM_TUI_EVENT_HOVER   /* the pointer moved onto a row or view (`target`,
-                           * `index`); only after tam_tui_hover */
+    TAM_TUI_EVENT_HOVER,  /* the pointer moved onto a row or view */
+    TAM_TUI_EVENT_MOUSE,  /* editor_input: unclaimed pointer event in key */
+    TAM_TUI_EVENT_PASTE_BEGIN, /* editor_input: start of document paste */
+    TAM_TUI_EVENT_PASTE_END,   /* editor_input: end of document paste */
+    TAM_TUI_EVENT_KEY          /* captured by tam_tui_capture_key */
 } tam_tui_event_type_t;
 
 typedef struct {
@@ -424,6 +449,8 @@ int tam_tui_next(tam_tui_t *t, tam_tui_event_t *ev);
  * tam_tui_timeout, which releases a lone Escape (see tam_key_timeout). */
 bool tam_tui_waiting(const tam_tui_t *t);
 int tam_tui_timeout(tam_tui_t *t, tam_tui_event_t *ev);
+/* Deliver the next keyboard key without dispatching it. */
+void tam_tui_capture_key(tam_tui_t *t);
 
 /* ---- Prompts, questions, menus and help ------------------------------ */
 
@@ -452,6 +479,9 @@ typedef struct {
     /* Tab: write the completed line for `text` into out. False for none. */
     bool (*complete)(void *ctx, const char *text, char *out, size_t cap);
     void *ctx;
+    bool (*complete_step)(void *ctx, const char *text, int direction,
+                           char *out, size_t cap);
+    size_t max_bytes; /* zero uses TAM_TUI_PROMPT_MAX */
 } tam_tui_prompt_options_t;
 
 /* A line editor on the bottom row. It replaces whatever was in front. */
@@ -466,11 +496,22 @@ void tam_tui_prompt_note(tam_tui_t *t, const char *note);
  * or Escape; pasted text never answers it. Mark No (default_yes false) where
  * data can be lost or mail sent. */
 int tam_tui_confirm(tam_tui_t *t, const char *question, bool default_yes);
+/* Adds an explicit All choice for repeated operations. */
+int tam_tui_confirm_all(tam_tui_t *t, const char *question);
+/* Prompts use the application's clipboard when these hooks are set.
+ * get returns a heap-owned buffer, or NULL. */
+void tam_tui_clipboard(tam_tui_t *t, char *(*get)(void *, size_t *),
+                        void (*set)(void *, const char *, size_t), void *ctx);
 
 /* The menu of the view in use: its TAM_TUI_MENU entries, or with `all` every
  * action. Typing narrows it. Choosing gives TAM_TUI_EVENT_ACTION. The
  * "commands" action and a right click on a row open it without a call. */
 int tam_tui_menu(tam_tui_t *t, bool all);
+/* Command palette with a text submission when accept_text says the line
+ * is a command with arguments, or when no action matches. */
+int tam_tui_command_menu(tam_tui_t *t,
+                         bool (*accept_text)(const char *line),
+                         const tam_tui_prompt_options_t *editing);
 /* The title of menus opened from now on, such as the current row's name. */
 void tam_tui_menu_title(tam_tui_t *t, const char *title);
 

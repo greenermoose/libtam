@@ -9,7 +9,7 @@
 #include "tam_uni.h"
 
 /* The most bytes of one cluster a cell keeps, with its NUL. */
-#define TUI_TEXT 23
+#define TUI_TEXT 32
 #define TUI_SETS 3
 #define TUI_MIN_ROWS 5
 #define TUI_MIN_COLS 20
@@ -18,6 +18,7 @@
 typedef struct {
     char    text[TUI_TEXT]; /* "" in the tail of a wide cluster */
     uint8_t role;
+    tam_tui_style_t style; /* used for the sentinel TAM_TUI_ROLES */
 } tui_cell_t;
 
 #define TUI_PENDING 64
@@ -55,7 +56,7 @@ typedef struct {
 /* A prompt's line. anchor differs from cur while text is selected. */
 typedef struct {
     char       text[TAM_TUI_PROMPT_MAX + 1];
-    size_t     len, cur, anchor;
+    size_t     len, cur, anchor, limit;
     bool       typing; /* the last key typed: no new undo step */
     tui_snap_t undo[TUI_UNDO], redo[TUI_UNDO];
     int        nundo, nredo;
@@ -79,6 +80,7 @@ struct tam_tui {
     bool             ascii;
     bool             full; /* write every cell next frame */
     bool             suspended;
+    bool             truecolor, editor_input, ctrl_backspace, capture_key;
     tui_cell_t      *back, *front;
     tam_tui_style_t  styles[TUI_SETS][TAM_TUI_ROLES];
     bool             cursor_wanted, cursor_shown;
@@ -100,6 +102,9 @@ struct tam_tui {
     size_t           over_index;
     char             menu_title[128];
     tui_text_t       clipboard;
+    char *(*clipboard_get)(void *, size_t *);
+    void (*clipboard_set)(void *, const char *, size_t);
+    void *clipboard_ctx;
     char             result[TAM_TUI_PROMPT_MAX + 1]; /* a submitted line */
 };
 

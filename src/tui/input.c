@@ -11,6 +11,7 @@
 void tam_tui_use(tam_tui_t *t, const tam_tui_actions_t *a, const char *view)
 {
     if (t == NULL) return;
+    if (t->actions != a) t->shown.len = 0;
     if (t->actions != a || t->view == NULL || view == NULL ||
         strcmp(t->view, view) != 0)
         t->pending[0] = '\0';
@@ -92,7 +93,9 @@ static int key_event(tam_tui_t *t, const tam_key_event_t *key,
     t->pending[0] = '\0';
     ev->key = *key;
     if (id != NULL) return tui_act(t, id, false, ev);
-    if (key->type != TAM_KEY_CHAR || key->mods != 0) return 0;
+    if (key->type != TAM_KEY_CHAR ||
+        (key->mods != 0 && !(t->editor_input && key->mods == TAM_MOD_SHIFT)))
+        return 0;
     ev->type = TAM_TUI_EVENT_TEXT;
     ev->codepoint = key->codepoint;
     return 1;
@@ -223,12 +226,32 @@ static int handle(tam_tui_t *t, const tam_key_event_t *key,
                   tam_tui_event_t *ev)
 {
     memset(ev, 0, sizeof(*ev));
-    if (key->type == TAM_KEY_MOUSE) return mouse_event(t, key, ev);
+    if (key->type == TAM_KEY_MOUSE) {
+        int handled = mouse_event(t, key, ev);
+        if (handled || !t->editor_input || t->modal != NULL ||
+            key->button == TAM_MOUSE_MIDDLE)
+            return handled;
+        ev->type = TAM_TUI_EVENT_MOUSE;
+        ev->key = *key;
+        return 1;
+    }
+    if (t->capture_key && key->type != TAM_KEY_PASTE &&
+        key->type != TAM_KEY_PASTE_BEGIN && key->type != TAM_KEY_PASTE_END) {
+        t->capture_key = false;
+        ev->type = TAM_TUI_EVENT_KEY;
+        ev->key = *key;
+        return 1;
+    }
     if (t->modal != NULL) return tui_modal_key(t, key, ev);
     switch (key->type) {
     case TAM_KEY_PASTE_BEGIN:
     case TAM_KEY_PASTE_END:
         t->pending[0] = '\0';
+        if (t->editor_input) {
+            ev->type = key->type == TAM_KEY_PASTE_BEGIN
+                ? TAM_TUI_EVENT_PASTE_BEGIN : TAM_TUI_EVENT_PASTE_END;
+            return 1;
+        }
         return 0;
     case TAM_KEY_PASTE:
         ev->type = TAM_TUI_EVENT_PASTE;
@@ -240,6 +263,11 @@ static int handle(tam_tui_t *t, const tam_key_event_t *key,
     }
 }
 
+void tam_tui_capture_key(tam_tui_t *t)
+{
+    if (t != NULL) t->capture_key = true;
+}
+
 int tam_tui_next(tam_tui_t *t, tam_tui_event_t *ev)
 {
     if (t == NULL || ev == NULL) {
@@ -248,8 +276,14 @@ int tam_tui_next(tam_tui_t *t, tam_tui_event_t *ev)
     }
     tam_key_event_t key;
     int rc;
-    while ((rc = tam_key_next(&t->keys, &key)) == 1)
+    for (;;) {
+        bool bs = t->ctrl_backspace && !t->keys.in_paste &&
+                  t->keys.len > 0 && t->keys.buf[0] == 0x08;
+        rc = tam_key_next(&t->keys, &key);
+        if (rc != 1) break;
+        if (bs && key.type == TAM_KEY_BACKSPACE) key.mods |= TAM_MOD_CTRL;
         if (handle(t, &key, ev) == 1) return 1;
+    }
     memset(ev, 0, sizeof(*ev));
     return rc < 0 ? -1 : 0;
 }

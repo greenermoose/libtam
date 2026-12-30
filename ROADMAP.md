@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications on all four Tamlinux rootstocks: Alpine
 Linux (preferred), Arch, Gentoo, and Void.
 
-- **Current version:** `0.57.0` (branch `dev`)
+- **Current version:** `0.58.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an

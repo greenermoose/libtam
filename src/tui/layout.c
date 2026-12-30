@@ -55,32 +55,23 @@ int tui_share(int total, int gap, const tam_tui_pane_t *panes, int count,
     return n;
 }
 
-int tam_tui_split(tam_tui_t *t, tam_tui_rect_t area, tam_tui_direction_t dir,
-                  const tam_tui_pane_t *panes, int count, tam_tui_rect_t *out)
+int tam_tui_split_layout(tam_tui_rect_t area, tam_tui_direction_t dir,
+                         const tam_tui_pane_t *panes, int count,
+                         tam_tui_rect_t *out)
 {
-    if (t == NULL || panes == NULL || out == NULL || count < 1 ||
-        count > TAM_TUI_PANES_MAX)
+    if (panes == NULL || out == NULL || count < 1 || count > TAM_TUI_PANES_MAX)
         return -1;
     int size[TAM_TUI_PANES_MAX];
     bool stacked = dir == TAM_TUI_STACKED;
     int total = stacked ? area.rows : area.cols;
     int n = tui_share(total, 1, panes, count, size);
 
-    const char *line = stacked ? (t->ascii ? "-" : "\xe2\x94\x80")
-                               : (t->ascii ? "|" : "\xe2\x94\x82");
     int at = 0;
     bool first = true;
     for (int i = 0; i < count; i++) {
         tam_tui_rect_t r = {area.row, area.col, 0, 0};
         if (size[i] > 0) {
-            if (!first) {
-                int length = stacked ? area.cols : area.rows;
-                for (int k = 0; k < length; k++) {
-                    tam_tui_put(t, area, stacked ? at : k, stacked ? k : at,
-                                line, TAM_TUI_NUL, TAM_TUI_ROLE_BORDER);
-                }
-                at++;
-            }
+            if (!first) at++;
             first = false;
             if (stacked) {
                 r.row += at;
@@ -94,6 +85,31 @@ int tam_tui_split(tam_tui_t *t, tam_tui_rect_t area, tam_tui_direction_t dir,
             at += size[i];
         }
         out[i] = r;
+    }
+    return n;
+}
+
+int tam_tui_split(tam_tui_t *t, tam_tui_rect_t area, tam_tui_direction_t dir,
+                  const tam_tui_pane_t *panes, int count, tam_tui_rect_t *out)
+{
+    if (t == NULL) return -1;
+    int n = tam_tui_split_layout(area, dir, panes, count, out);
+    if (n < 2) return n;
+    bool stacked = dir == TAM_TUI_STACKED;
+    const char *line = stacked ? (t->ascii ? "-" : "\xe2\x94\x80")
+                               : (t->ascii ? "|" : "\xe2\x94\x82");
+    bool first = true;
+    for (int i = 0; i < count; i++) {
+        if (out[i].rows <= 0 || out[i].cols <= 0) continue;
+        if (!first) {
+            int at = stacked ? out[i].row - area.row - 1
+                             : out[i].col - area.col - 1;
+            int length = stacked ? area.cols : area.rows;
+            for (int k = 0; k < length; k++)
+                tam_tui_put(t, area, stacked ? at : k, stacked ? k : at,
+                            line, TAM_TUI_NUL, TAM_TUI_ROLE_BORDER);
+        }
+        first = false;
     }
     return n;
 }
@@ -159,7 +175,12 @@ void tam_tui_tabs(tam_tui_t *t, tam_tui_rect_t area, const char *const *names,
     }
 
     int x = 0;
-    if (first > 0) x += tam_tui_put(t, area, 0, 0, "<", 1, TAM_TUI_ROLE_DIM);
+    if (first > 0) {
+        x += tam_tui_put(t, area, 0, 0, "<", 1, TAM_TUI_ROLE_DIM);
+        if (x > 0)
+            tui_region(t, (tui_region_t){.at = {area.row, area.col, 1, x},
+                       .kind = TAM_TUI_HIT_TAB, .index = first - 1});
+    }
     size_t i = first;
     for (; i < count; i++) {
         int w = tab_width(t, names[i]);
@@ -173,5 +194,10 @@ void tam_tui_tabs(tam_tui_t *t, tam_tui_rect_t area, const char *const *names,
         tui_draw(t, tab, 0, 1, names[i], TAM_TUI_NUL, 0, role, NULL, NULL, true);
         x += tab.cols;
     }
-    if (i < count) tam_tui_put(t, area, 0, area.cols - 1, ">", 1, TAM_TUI_ROLE_DIM);
+    if (i < count) {
+        int col = area.cols - 1;
+        tam_tui_put(t, area, 0, col, ">", 1, TAM_TUI_ROLE_DIM);
+        tui_region(t, (tui_region_t){.at = {area.row, area.col + col, 1, 1},
+                   .kind = TAM_TUI_HIT_TAB, .index = i});
+    }
 }

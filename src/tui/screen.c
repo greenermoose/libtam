@@ -46,6 +46,7 @@ static void blank(tui_cell_t *c, int role)
     c->text[0] = ' ';
     c->text[1] = '\0';
     c->role = (uint8_t)role;
+    if (role != TAM_TUI_ROLES) c->style = (tam_tui_style_t)PLAIN;
 }
 
 static void clear_cells(tui_cell_t *cells, size_t count)
@@ -121,6 +122,9 @@ tam_tui_t *tam_tui_open(const tam_tui_options_t *options)
 
     int rows = options->rows, cols = options->cols;
     if (t->tty != NULL) (void)tam_tty_size(t->tty, &rows, &cols);
+    t->truecolor = options->truecolor;
+    t->editor_input = options->editor_input;
+    t->ctrl_backspace = options->ctrl_backspace;
     if (tam_tui_resize(t, rows, cols) < 0) {
         free(t);
         errno = ENOMEM;
@@ -176,7 +180,23 @@ int tam_tui_resume(tam_tui_t *t)
     t->full = true;
     if (t->tty == NULL) return 0;
     if (tam_tty_resume(t->tty) < 0) return -1;
-    return tam_tui_resize(t, t->tty->rows, t->tty->cols);
+    int rows = t->rows, cols = t->cols;
+    (void)tam_tty_size(t->tty, &rows, &cols);
+    if (rows == t->rows && cols == t->cols) return 0;
+    return tam_tui_resize(t, rows, cols);
+}
+
+void tam_tui_invalidate(tam_tui_t *t)
+{
+    if (t != NULL) t->full = true;
+}
+
+void tam_tui_truecolor(tam_tui_t *t, bool on)
+{
+    if (t != NULL && t->truecolor != on) {
+        t->truecolor = on;
+        t->full = true;
+    }
 }
 
 int tam_tui_style(tam_tui_t *t, tam_tui_colors_t set, int role,
@@ -187,8 +207,11 @@ int tam_tui_style(tam_tui_t *t, tam_tui_colors_t set, int role,
         errno = EINVAL;
         return -1;
     }
-    t->styles[(int)set - (int)TAM_TUI_COLORS_256][role] = style;
-    t->full = true;
+    tam_tui_style_t *old = &t->styles[(int)set - (int)TAM_TUI_COLORS_256][role];
+    if (old->fg != style.fg || old->bg != style.bg || old->attrs != style.attrs) {
+        *old = style;
+        t->full = true;
+    }
     return 0;
 }
 
@@ -231,7 +254,7 @@ static tui_cell_t *cell_at(tam_tui_t *t, int row, int col)
 /* Put one cluster at a screen cell that has room for it, blanking the rest
  * of any wide cluster it covers in part. */
 static void set_cell(tam_tui_t *t, int row, int col, const char *text,
-                     int width, int role)
+                     int width, int role, const tam_tui_style_t *style)
 {
     tui_cell_t *c = cell_at(t, row, col);
     if (c->text[0] == '\0' && col > 0) blank(c - 1, c[-1].role);
@@ -240,9 +263,11 @@ static void set_cell(tam_tui_t *t, int row, int col, const char *text,
     size_t n = strlen(text);
     memcpy(c->text, text, n + 1);
     c->role = (uint8_t)role;
+    if (style != NULL) c->style = *style;
     if (width == 2) {
         c[1].text[0] = '\0';
         c[1].role = (uint8_t)role;
+        if (style != NULL) c[1].style = *style;
     }
 }
 
@@ -251,9 +276,10 @@ static int safe_role(int role)
     return role >= 0 && role < TAM_TUI_ROLES ? role : TAM_TUI_ROLE_TEXT;
 }
 
-int tui_draw(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
+static int draw(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
              const char *s, size_t len, int skip, int role,
-             tui_role_fn role_at, const void *ctx, bool mark)
+             tui_role_fn role_at, const void *ctx, bool mark,
+             const tam_tui_style_t *style)
 {
     if (s == NULL || row < 0 || row >= area.rows || col >= area.cols) return 0;
     if (len == TAM_TUI_NUL) len = strlen(s);
@@ -269,7 +295,9 @@ int tui_draw(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
     size_t i = 0;
     while (i < len) {
         char text[TUI_TEXT] = " ";
-        int w = 1, count = 1, r = role_at != NULL ? role_at(ctx, i) : role;
+        int w = 1, count = 1;
+        int r = style != NULL ? TAM_TUI_ROLES :
+                safe_role(role_at != NULL ? role_at(ctx, i) : role);
         if (s[i] == '\t') {
             count = 8 - x % 8;
             i++;
@@ -284,11 +312,11 @@ int tui_draw(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
             }
             if (sx + w <= left) continue;
             if (sx < left) { /* a wide cluster cut by the left edge */
-                set_cell(t, y, left, " ", 1, safe_role(r));
+                set_cell(t, y, left, " ", 1, r, style);
                 used = left + 1 - (area.col + col);
                 continue;
             }
-            set_cell(t, y, sx, text, w, safe_role(r));
+            set_cell(t, y, sx, text, w, r, style);
             used = sx + w - (area.col + col);
         }
     }
@@ -297,11 +325,18 @@ done:
         int sx = right - 1;
         if (sx >= area.col + col) {
             set_cell(t, y, sx, t->ascii ? "~" : "\xe2\x80\xa6", 1,
-                     safe_role(role));
+                     safe_role(role), style);
             used = right - (area.col + col);
         }
     }
     return used > 0 ? used : 0;
+}
+
+int tui_draw(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
+             const char *s, size_t len, int skip, int role,
+             tui_role_fn role_at, const void *ctx, bool mark)
+{
+    return draw(t, area, row, col, s, len, skip, role, role_at, ctx, mark, NULL);
 }
 
 int tam_tui_put(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
@@ -317,7 +352,23 @@ void tam_tui_fill(tam_tui_t *t, tam_tui_rect_t area, int role)
     tam_tui_rect_t a = clip(t, area);
     for (int y = a.row; y < a.row + a.rows; y++)
         for (int x = a.col; x < a.col + a.cols; x++)
-            set_cell(t, y, x, " ", 1, safe_role(role));
+            set_cell(t, y, x, " ", 1, safe_role(role), NULL);
+}
+
+int tam_tui_put_styled(tam_tui_t *t, tam_tui_rect_t area, int row, int col,
+                       const char *text, size_t len, tam_tui_style_t style)
+{
+    if (t == NULL || col < 0) return 0;
+    return draw(t, area, row, col, text, len, 0, 0, NULL, NULL, false, &style);
+}
+
+void tam_tui_fill_styled(tam_tui_t *t, tam_tui_rect_t area, tam_tui_style_t style)
+{
+    if (t == NULL) return;
+    tam_tui_rect_t a = clip(t, area);
+    for (int y = a.row; y < a.row + a.rows; y++)
+        for (int x = a.col; x < a.col + a.cols; x++)
+            set_cell(t, y, x, " ", 1, TAM_TUI_ROLES, &style);
 }
 
 void tam_tui_cursor(tam_tui_t *t, tam_tui_rect_t area, int row, int col)
@@ -433,25 +484,42 @@ static void out_move(out_t *o, int row, int col)
     out(o, seq);
 }
 
-static void color_param(char *seq, size_t cap, int color, int base)
+static void color_param(char *seq, size_t cap, int color, int base,
+                         int set, bool truecolor)
 {
     size_t n = strlen(seq);
+    if (color >= 0x1000000 && color <= 0x1ffffff) {
+        int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+        if (set == 0 && truecolor) {
+            snprintf(seq + n, cap - n, ";%d;2;%d;%d;%d", base + 8, r, g, b);
+            return;
+        }
+        color = set == 1 ? ((r >= 128) | ((g >= 128) << 1) | ((b >= 128) << 2))
+                         : 16 + 36 * ((r * 5 + 127) / 255) +
+                            6 * ((g * 5 + 127) / 255) + ((b * 5 + 127) / 255);
+    }
     if (color < 0 || color > 255) return;
+    if (set == 1 && color >= 8) color %= 8;
     if (color < 8) snprintf(seq + n, cap - n, ";%d", base + color);
     else snprintf(seq + n, cap - n, ";%d;5;%d", base + 8, color);
 }
 
-static void out_style(out_t *o, int role)
+static bool same_style(tam_tui_style_t a, tam_tui_style_t b)
 {
-    const tam_tui_style_t *s = &o->t->styles[o->t->set][role];
-    char seq[48] = "\x1b[0";
+    return a.fg == b.fg && a.bg == b.bg && a.attrs == b.attrs;
+}
+
+static void out_style(out_t *o, const tam_tui_style_t *s)
+{
+    char seq[72] = "\x1b[0";
     if (s->attrs & TAM_TUI_BOLD) strcat(seq, ";1");
     if (s->attrs & TAM_TUI_DIM) strcat(seq, ";2");
     if (s->attrs & TAM_TUI_UNDERLINE) strcat(seq, ";4");
     if (s->attrs & TAM_TUI_REVERSE) strcat(seq, ";7");
+    if (s->attrs & TAM_TUI_ITALIC) strcat(seq, ";3");
     if (o->t->set != 2) { /* never a color in the set without colors */
-        color_param(seq, sizeof(seq), s->fg, 30);
-        color_param(seq, sizeof(seq), s->bg, 40);
+        color_param(seq, sizeof(seq), s->fg, 30, o->t->set, o->t->truecolor);
+        color_param(seq, sizeof(seq), s->bg, 40, o->t->set, o->t->truecolor);
     }
     strcat(seq, "m");
     out(o, seq);
@@ -501,6 +569,7 @@ int tam_tui_frame_end(tam_tui_t *t)
     o.error = 0;
 
     int at_row = -1, at_col = -1, role = -1;
+    tam_tui_style_t style = PLAIN;
     bool full = t->full;
     if (full) {
         /* The terminal's cursor state is unknown after a suspend. */
@@ -511,15 +580,17 @@ int tam_tui_frame_end(tam_tui_t *t)
             size_t i = (size_t)y * (size_t)t->cols + (size_t)x;
             tui_cell_t *b = &t->back[i];
             if (!full && b->role == t->front[i].role &&
+                (b->role != TAM_TUI_ROLES || same_style(b->style, t->front[i].style)) &&
                 strcmp(b->text, t->front[i].text) == 0)
                 continue;
             t->front[i] = *b;
             if (b->text[0] == '\0') continue; /* drawn by the cell before */
             out_begin(&o);
             if (y != at_row || x != at_col) out_move(&o, y, x);
-            if (b->role != role) {
+            if (b->role != role || (role == TAM_TUI_ROLES && !same_style(style, b->style))) {
                 role = b->role;
-                out_style(&o, role);
+                style = role == TAM_TUI_ROLES ? b->style : t->styles[t->set][role];
+                out_style(&o, &style);
             }
             out(&o, b->text);
             /* Terminals disagree about some widths, so after anything but

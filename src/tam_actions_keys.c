@@ -22,6 +22,7 @@ struct def {
 	char command[68]; /* "" unbinds */
 	char file[256];
 	uint32_t line;
+	unsigned priority; /* shipped, compatibility, then user */
 	bool broad; /* yours, for the whole program */
 };
 
@@ -31,7 +32,9 @@ struct fold {
 	const char *user_dir;
 	const char *const *commands; /* NULL: not known */
 	size_t command_count;
-	bool yours; /* reading a file in user_dir */
+	unsigned priority;
+	bool text_input;
+	bool layered;
 	struct def *defs;
 	size_t count, cap;
 	const char *open[KEYS_MAX_DEPTH]; /* names being included */
@@ -115,6 +118,10 @@ static const char *command_of(const struct fold *f, const char *word)
 
 static void define(struct fold *f, const struct def *d)
 {
+	for (size_t i = 0; i < f->count; i++)
+		if (f->defs[i].broad && f->defs[i].priority > d->priority &&
+		    strcmp(f->defs[i].key, d->key) == 0)
+			return;
 	/* Your key for the whole program replaces earlier ones for one view. */
 	if (d->broad) {
 		size_t n = strlen(f->program) + 1;
@@ -122,7 +129,8 @@ static void define(struct fold *f, const struct def *d)
 		for (size_t i = 0; i < f->count; i++)
 			if (strcmp(f->defs[i].key, d->key) != 0 ||
 			    strncmp(f->defs[i].context, d->context, n) != 0 ||
-			    strcmp(f->defs[i].context, d->context) == 0)
+			    strcmp(f->defs[i].context, d->context) == 0 ||
+			    f->defs[i].priority > d->priority)
 				f->defs[kept++] = f->defs[i];
 		f->count = kept;
 	}
@@ -130,6 +138,8 @@ static void define(struct fold *f, const struct def *d)
 	while (i < f->count && (strcmp(f->defs[i].context, d->context) != 0 ||
 	                        strcmp(f->defs[i].key, d->key) != 0))
 		i++;
+	if (i < f->count && f->defs[i].priority > d->priority)
+		return;
 	if (i == f->count) {
 		if (f->count == KEYS_MAX_DEFS) {
 			bad(f, d->file, d->line, TAM_ACTION_ERR_LIMIT_EXCEEDED,
@@ -187,6 +197,11 @@ static void do_line(struct fold *f, char *text, const char *file, uint32_t line)
 			word[2]);
 		return;
 	}
+	/* Shipped general-purpose shortcuts must leave editable text alone.
+	 * Explicit per-program keys and user choices still take effect. */
+	if (f->text_input && f->priority == 0 && strcmp(word[1], "any") == 0 &&
+	    key.mods == 0 && key.keysym >= ' ' && key.keysym <= '~')
+		return;
 	if (!unbind) {
 		if (!valid_name(word[3])) {
 			bad(f, file, line, TAM_ACTION_ERR_SYNTAX,
@@ -214,11 +229,24 @@ static void do_line(struct fold *f, char *text, const char *file, uint32_t line)
 		snprintf(d.command, sizeof(d.command), "%s", command);
 	}
 	size_t len = strlen(d.context);
-	d.broad = f->yours && len > 8 &&
+	d.priority = f->layered ? f->priority : 0;
+	d.broad = f->priority != 0 && len > 8 &&
 		strcmp(d.context + len - 8, ".default") == 0;
 	snprintf(d.file, sizeof(d.file), "%.255s", file);
 	d.line = line;
 	define(f, &d);
+}
+
+static void read_lines(struct fold *f, char *data, const char *path)
+{
+	uint32_t line = 0;
+	for (char *p = data; p != NULL && *p != '\0';) {
+		char *end = strchr(p, '\n');
+		if (end != NULL)
+			*end++ = '\0';
+		do_line(f, p, path, ++line);
+		p = end;
+	}
 }
 
 /* 1 read, 0 absent. */
@@ -234,14 +262,7 @@ static int read_keys(struct fold *f, const char *path)
 		free(data);
 		return 1;
 	}
-	uint32_t line = 0;
-	for (char *p = data; p != NULL && *p != '\0';) {
-		char *end = strchr(p, '\n');
-		if (end != NULL)
-			*end++ = '\0';
-		do_line(f, p, path, ++line);
-		p = end;
-	}
+	read_lines(f, data, path);
 	free(data);
 	return 1;
 }
@@ -273,14 +294,14 @@ static void include(struct fold *f, const char *name, const char *from,
 		char path[512];
 		if (dirs[i] == NULL)
 			continue;
-		bool before = f->yours;
+		unsigned before = f->priority;
 		int n = snprintf(path, sizeof(path), "%s/%s.keys", dirs[i], name);
 		if (n > 0 && (size_t)n < sizeof(path))
 			{
-			f->yours = i == 1;
+			f->priority = i == 1 ? 2 : 0;
 			found += read_keys(f, path);
 		}
-		f->yours = before;
+		f->priority = before;
 	}
 	f->depth--;
 	if (found == 0 && from != NULL && strcmp(name, "standard") != 0)
@@ -289,7 +310,8 @@ static void include(struct fold *f, const char *name, const char *from,
 
 int tam_act_keys_fold(const char *program, const char *shipped_dir,
 	const char *user_dir, const char *const *commands,
-	size_t command_count, struct tam_act_keys *out,
+	size_t command_count, bool text_input, const char *legacy,
+	const char *legacy_source, struct tam_act_keys *out,
 	struct tam_action_diag_list *diags)
 {
 	struct fold f = {0};
@@ -298,6 +320,8 @@ int tam_act_keys_fold(const char *program, const char *shipped_dir,
 	f.user_dir = user_dir;
 	f.commands = commands;
 	f.command_count = command_count;
+	f.text_input = text_input;
+	f.layered = text_input || legacy != NULL;
 	f.diags = diags;
 	memset(out, 0, sizeof(*out));
 	if (program == NULL || !valid_name(program)) {
@@ -317,6 +341,16 @@ int tam_act_keys_fold(const char *program, const char *shipped_dir,
 		own = own || stat(path, &st) == 0;
 	}
 	include(&f, own ? program : "standard", NULL, 0);
+	if (legacy != NULL) {
+		char *copy = strdup(legacy);
+		if (copy == NULL) {
+			free(f.defs);
+			return -1;
+		}
+		f.priority = 1;
+		read_lines(&f, copy, legacy_source != NULL ? legacy_source : "legacy keys");
+		free(copy);
+	}
 
 	size_t cap = 16 + f.count * 320;
 	char *data = f.failed ? NULL : malloc(cap);

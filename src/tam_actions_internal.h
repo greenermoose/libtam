@@ -97,8 +97,14 @@ struct tam_act_cut {
 
 int tam_act_keys_fold(const char *program, const char *shipped_dir,
 	const char *user_dir, const char *const *commands,
-	size_t command_count, struct tam_act_keys *out,
+	size_t command_count, bool text_input, const char *legacy,
+	const char *legacy_source, struct tam_act_keys *out,
 	struct tam_action_diag_list *diags);
+int tam_act_load_program_keys(const char *program,
+	const struct tam_action_source *base, const char *prefix,
+	const char *const *commands, size_t command_count, bool text_input,
+	const char *legacy, const char *legacy_source, bool user,
+	tam_actions_t **out, struct tam_action_diag_list *diags);
 void tam_act_keys_remap(const struct tam_act_keys *keys, const char *path,
 	struct tam_action_diag_list *diags);
 void tam_act_keys_free(struct tam_act_keys *keys);

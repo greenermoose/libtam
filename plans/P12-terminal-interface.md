@@ -289,6 +289,17 @@ This list comes from key tables and a partial reading. The key checker
   `tam-balm` and `tam-last`; every task by keyboard on the console. No
   private list, menu or status code is left.
 
+### 0.58.0: editable terminal surfaces
+
+- Styled document cells can use RGB, palette colors and italics. The
+  shared screen still clips and diffs graphemes and applies the terminal's
+  color set.
+- An editor can handle document mouse events and grouped paste, provide
+  its clipboard and completion candidates, and submit typed commands
+  from the shared menu. Repeated questions can offer an explicit All.
+- Editable programs can layer legacy bindings between shipped and user
+  key files while leaving bare letters available for typing.
+
 ## Dependencies
 
 `libtam-tui.a` adds no outside dependency. Record it in

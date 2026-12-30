@@ -895,6 +895,47 @@ static void on_a_pty(void)
     close(master);
 }
 
+static bool command_text(const char *line)
+{
+    return strchr(line, ' ') != NULL;
+}
+
+static void editor_input(void)
+{
+    t = tam_tui_open(&(tam_tui_options_t){
+        .rows = 16, .cols = 80, .editor_input = true, .ctrl_backspace = true,
+    });
+    CHECK(t != NULL);
+    tam_tui_use(t, actions, "browse");
+    draw();
+    tam_tui_event_t ev;
+    const char *paste = "\x1b[200~gq\x1b[201~";
+    CHECK(tam_tui_feed(t, paste, strlen(paste)) == (int)strlen(paste));
+    CHECK(tam_tui_next(t, &ev) == 1 && ev.type == TAM_TUI_EVENT_PASTE_BEGIN);
+    CHECK(tam_tui_next(t, &ev) == 1 && ev.type == TAM_TUI_EVENT_PASTE &&
+          ev.len == 2 && memcmp(ev.text, "gq", 2) == 0);
+    CHECK(tam_tui_next(t, &ev) == 1 && ev.type == TAM_TUI_EVENT_PASTE_END);
+    ev = mouse(32, 3, 8);
+    CHECK(ev.type == TAM_TUI_EVENT_MOUSE && ev.key.motion);
+    tam_tui_capture_key(t);
+    ev = send("\x08");
+    CHECK(ev.type == TAM_TUI_EVENT_KEY && ev.key.type == TAM_KEY_BACKSPACE &&
+          ev.key.mods == TAM_MOD_CTRL);
+
+    CHECK(tam_tui_confirm_all(t, "Replace?") == 0);
+    CHECK(send("a").type == TAM_TUI_EVENT_NONE);
+    draw();
+    CHECK(send("\x1b[200~a\x1b[201~").type == TAM_TUI_EVENT_NONE);
+    ev = click("All");
+    CHECK(ev.type == TAM_TUI_EVENT_ANSWER && ev.yes && strcmp(ev.action, "all") == 0);
+
+    CHECK(tam_tui_command_menu(t, command_text, NULL) == 0);
+    send("copy argument");
+    ev = send("\r");
+    CHECK(ev.type == TAM_TUI_EVENT_SUBMIT && strcmp(ev.text, "copy argument") == 0);
+    tam_tui_close(t);
+}
+
 int main(void)
 {
     unsetenv("NO_COLOR");
@@ -910,6 +951,7 @@ int main(void)
     questions();
     menus();
     random_input();
+    editor_input();
     on_a_pty();
     tam_tui_actions_free(actions);
     CHECK_DONE("test_tui_input");

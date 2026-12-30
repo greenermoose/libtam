@@ -107,7 +107,8 @@ static bool delete_selection(tui_field_t *f)
 void tui_field_insert(tui_field_t *f, const char *s, size_t len)
 {
     delete_selection(f);
-    size_t room = TAM_TUI_PROMPT_MAX - f->len;
+    size_t limit = f->limit != 0 ? f->limit : TAM_TUI_PROMPT_MAX;
+    size_t room = limit - f->len;
     if (len > room) { /* never half a character */
         len = room;
         while (len > 0 && ((unsigned char)s[len] & 0xC0) == 0x80) len--;

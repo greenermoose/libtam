@@ -105,6 +105,58 @@ static void test_detect(void)
     fclose(fp);
 }
 
+/* A file for a program that wraps lines itself. */
+static void test_source_reader(void)
+{
+    static const struct {
+        const char *path, *text, *want;
+        enum tam_render_format format;
+        size_t blocks;
+        enum tam_render_block_kind kind;
+    } cases[] = {
+        {"a.md", "one\ntwo [x](y)\n\n```\ncode\n```\n", "one two x\n\ncode\n",
+         TAM_RENDER_FORMAT_MARKDOWN, 2, TAM_RENDER_BLOCK_PARAGRAPH},
+        {"a.html", "<h1>Head</h1><p>one\ntwo", "Head\n\none two\n",
+         TAM_RENDER_FORMAT_HTML, 2, TAM_RENDER_BLOCK_HEADING},
+        {"a.mmd", "graph TD\nA-->B\n", NULL, TAM_RENDER_FORMAT_MERMAID, 1,
+         TAM_RENDER_BLOCK_TABLE},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        FILE *fp = tmpfile();
+        assert(fp && fputs(cases[i].text, fp) >= 0 && fflush(fp) == 0);
+        rewind(fp);
+        struct tam_source raw, out;
+        assert(tam_source_open(&raw, fileno(fp)) == 0);
+        struct tam_render_styles styles;
+        struct tam_render_links links;
+        struct tam_render_blocks blocks;
+        enum tam_render_format format;
+        assert(tam_render_source_reader(&raw, cases[i].path, 40, false, &out,
+                                        &styles, &links, &blocks, &format) == 0);
+        assert(format == cases[i].format && blocks.count == cases[i].blocks);
+        assert(blocks.items[0].kind == cases[i].kind && blocks.items[0].start == 0);
+        off_t size = tam_source_size(&out);
+        assert(blocks.items[blocks.count - 1].end <= size);
+        if (cases[i].want) {
+            assert(size == (off_t)strlen(cases[i].want));
+            for (off_t at = 0; at < size; at++)
+                assert(tam_source_byte(&out, at) == (unsigned char)cases[i].want[at]);
+        }
+        tam_source_close(&out);
+        tam_render_styles_free(&styles);
+        tam_render_links_free(&links);
+        tam_render_blocks_free(&blocks);
+        assert(blocks.items == NULL && blocks.count == 0);
+        errno = 0;
+        assert(tam_render_source_reader(&raw, cases[i].path, 40, false, &out,
+                                        NULL, NULL, NULL, NULL) == -1 && errno == EINVAL);
+        assert(i != 0 || (tam_render_source_reader(&raw, "a.txt", 40, false, &out,
+                                        NULL, NULL, &blocks, NULL) == -1 && errno == EINVAL));
+        tam_source_close(&raw);
+        fclose(fp);
+    }
+}
+
 static void test_short_source(void)
 {
     FILE *fp = tmpfile();
@@ -1127,6 +1179,7 @@ static void test_reader_blocks(void)
 
 int main(void)
 {
+    test_source_reader();
     test_short_source();
     test_invalid_entities_and_duplicate_headings();
     assert(setlocale(LC_CTYPE, "C.UTF-8") || setlocale(LC_CTYPE, ""));

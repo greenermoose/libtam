@@ -1,4 +1,4 @@
-.TH TAM_RENDER 3 "libtam 0.60.0" "libtam" "LIBTAM"
+.TH TAM_RENDER 3 "libtam 0.61.0" "libtam" "LIBTAM"
 .SH NAME
 tam_render \- buffered document source and in-memory document rendering
 .SH SYNOPSIS
@@ -57,6 +57,14 @@ void tam_render_markdown_reader(struct tam_render_buf *b, const char *src,
                          size_t len, int width);
 void tam_render_html_reader(struct tam_render_buf *b, const char *src,
                          size_t len, int width);
+int tam_render_source_reader(struct tam_source *raw, const char *path,
+                         int width, bool force_render,
+                         struct tam_source *out,
+                         struct tam_render_styles *styles_out,
+                         struct tam_render_links *links_out,
+                         struct tam_render_blocks *blocks_out,
+                         enum tam_render_format *fmt_out);
+void tam_render_blocks_free(struct tam_render_blocks *bl);
 char *tam_html_decode_entities(const char *src, size_t len);
 void tam_render_mermaid(struct tam_render_buf *b, const char *src, size_t len,
                      int width, bool ascii);
@@ -147,6 +155,11 @@ Both reader forms fill in
 the byte range and kind of each paragraph, heading, list item, quote, code
 block, table or diagram, and rule, in order and without overlap. Code and
 tables are for a fixed-width font.
+.B tam_render_source_reader
+gives the same for a file, as
+.B tam_render_source
+does for a terminal; a diagram file is one table block. Release the blocks with
+.BR tam_render_blocks_free .
 .PP
 .B tam_html_document_from_text
 copies this text for reflow and takes ownership of the style and link

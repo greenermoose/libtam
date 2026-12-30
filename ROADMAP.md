@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications on all four Tamlinux rootstocks: Alpine
 Linux (preferred), Arch, Gentoo, and Void.
 
-- **Current version:** `0.60.0` (branch `dev`)
+- **Current version:** `0.61.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -256,6 +256,7 @@ itself is `tam-atom`'s.
 | --- | --- | --- |
 | **0.59.0** | `tam_ui`, which chooses text or a window; key presses in a window as terminal events, looked up in the same action table (NB80) | Done in source (2026-12-30) |
 | **0.60.0** | `tam_render_markdown_reader`, which leaves prose unwrapped, and a table of blocks for both reader forms (NB81) | Done in source (2026-12-30) |
+| **0.61.0** | `tam_render_source_reader`, the reader form of a file (NB84) | Done in source (2026-12-30) |
 
 ## How a milestone is done
 

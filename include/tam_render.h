@@ -220,6 +220,19 @@ struct tam_render_blocks {
     size_t cap;
 };
 
+void tam_render_blocks_free(struct tam_render_blocks *bl);
+
+/* tam_render_source for a program that wraps lines itself: Markdown and HTML
+ * in their reader forms, and a diagram file as one TABLE block. blocks_out
+ * is required; the caller frees it. */
+int tam_render_source_reader(struct tam_source *raw, const char *path,
+                             int width, bool force_render,
+                             struct tam_source *out,
+                             struct tam_render_styles *styles_out,
+                             struct tam_render_links *links_out,
+                             struct tam_render_blocks *blocks_out,
+                             enum tam_render_format *fmt_out);
+
 /* Rendered text with its styles, links and blocks. Only those, data and len
  * are for callers; the rest belongs to the renderers. */
 struct tam_render_buf {

@@ -1,0 +1,28 @@
+W105 READER FORM OF A FILE (0.61.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the changes.
+
+GUIDANCE
+
+  Fred's plan for text and windows (D368), slice NB84: the tam-view window
+  shows the same files as the text viewer.
+
+DONE
+
+  - tam_render_source_reader: tam_render_source for a program that wraps
+    lines itself. It detects the format, reads the file and gives back the
+    text with its styles, links and blocks. A diagram file is one block.
+    Without it, tam-view would need its own copy of that code.
+  - tam_render_blocks_free.
+  - tam_render_source is unchanged for its callers.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - tam-view 0.5.0 is the first user.

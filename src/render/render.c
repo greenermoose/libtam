@@ -1156,16 +1156,20 @@ int tam__render_buf_source(const struct tam_render_buf *b, struct tam_source *ou
     return 0;
 }
 
-int tam_render_source(struct tam_source *raw, const char *path, int width,
-                       bool ascii, bool force_render, struct tam_source *out,
-                       struct tam_render_styles *styles_out,
-                       struct tam_render_links *links_out,
-                       enum tam_render_format *fmt_out)
+/* With blocks_out, prose is left unwrapped and drawing is Unicode. */
+static int render_source(struct tam_source *raw, const char *path, int width,
+                         bool ascii, bool force_render, struct tam_source *out,
+                         struct tam_render_styles *styles_out,
+                         struct tam_render_links *links_out,
+                         struct tam_render_blocks *blocks_out,
+                         enum tam_render_format *fmt_out)
 {
     if (styles_out)
         *styles_out = (struct tam_render_styles){0};
     if (links_out)
         *links_out = (struct tam_render_links){0};
+    if (blocks_out)
+        *blocks_out = (struct tam_render_blocks){0};
     if (fmt_out)
         *fmt_out = TAM_RENDER_FORMAT_RAW;
     char *src = NULL;
@@ -1182,12 +1186,18 @@ int tam_render_source(struct tam_source *raw, const char *path, int width,
     struct tam_render_buf b;
     tam_render_buf_init(&b);
     int w = width > 0 ? width : 80;
-    if (fmt == TAM_RENDER_FORMAT_MARKDOWN)
+    if (fmt == TAM_RENDER_FORMAT_MARKDOWN && blocks_out)
+        tam_render_markdown_reader(&b, src, len, w);
+    else if (fmt == TAM_RENDER_FORMAT_MARKDOWN)
         tam_render_markdown(&b, src, len, w, ascii);
+    else if (fmt == TAM_RENDER_FORMAT_HTML && blocks_out)
+        tam_render_html_reader(&b, src, len, w);
     else if (fmt == TAM_RENDER_FORMAT_HTML)
         tam_render_html(&b, src, len, w, ascii);
     else
         tam_render_mermaid(&b, src, len, w, ascii);
+    if (fmt == TAM_RENDER_FORMAT_MERMAID && blocks_out && b.len > 0)
+        tam__rbuf_add_block(&b, 0, TAM_RENDER_BLOCK_TABLE, 0);
 
     free(src);
     if (b.oom) {
@@ -1206,6 +1216,10 @@ int tam_render_source(struct tam_source *raw, const char *path, int width,
     struct tam_render_links captured_links = b.links;
     b.styles = (struct tam_render_styles){0};
     b.links = (struct tam_render_links){0};
+    if (blocks_out) {
+        *blocks_out = b.blocks;
+        b.blocks = (struct tam_render_blocks){0};
+    }
     tam_render_buf_free(&b);
     if (styles_out)
         *styles_out = captured;
@@ -1218,4 +1232,36 @@ int tam_render_source(struct tam_source *raw, const char *path, int width,
     if (fmt_out)
         *fmt_out = fmt;
     return 0;
+}
+
+int tam_render_source(struct tam_source *raw, const char *path, int width,
+                       bool ascii, bool force_render, struct tam_source *out,
+                       struct tam_render_styles *styles_out,
+                       struct tam_render_links *links_out,
+                       enum tam_render_format *fmt_out)
+{
+    return render_source(raw, path, width, ascii, force_render, out,
+                         styles_out, links_out, NULL, fmt_out);
+}
+
+int tam_render_source_reader(struct tam_source *raw, const char *path,
+                             int width, bool force_render,
+                             struct tam_source *out,
+                             struct tam_render_styles *styles_out,
+                             struct tam_render_links *links_out,
+                             struct tam_render_blocks *blocks_out,
+                             enum tam_render_format *fmt_out)
+{
+    if (!blocks_out) {
+        errno = EINVAL;
+        return -1;
+    }
+    return render_source(raw, path, width, false, force_render, out,
+                         styles_out, links_out, blocks_out, fmt_out);
+}
+
+void tam_render_blocks_free(struct tam_render_blocks *bl)
+{
+    free(bl->items);
+    *bl = (struct tam_render_blocks){0};
 }

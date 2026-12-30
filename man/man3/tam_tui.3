@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.58.1" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.59.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -23,6 +23,7 @@ tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .BI "tam_tui_actions_t *tam_tui_actions_new(const char *" program );
 .BR "tam_tui_actions_add" ", " "_add_app" ", " "_add_list" ", " "_load" ", " "_free"
 .BR "tam_tui_actions_lookup" ", " "_key" ", " "_binds"
+.BR "tam_tui_actions_press" ", " "tam_tui_press_waiting" ", " "tam_tui_actions_list"
 .BR "tam_tui_actions_key_layer" ", " "tam_tui_capture_key"
 .BR "tam_tui_list_action" ", " "tam_tui_view_action" ", " "tam_tui_use" ", " "tam_tui_hints"
 .PP
@@ -152,6 +153,16 @@ tells one program, or with NULL all of them, through a file in
 .B tam_tui_actions_key_layer
 lets editable programs keep bare text keys when reading shipped general
 shortcuts and insert legacy bindings before the user key and action files.
+A program that draws a window uses the same table without a
+.BR tam_tui_t .
+.B tam_tui_actions_press
+looks up one key press after another, two-key sequences included, and
+.B tam_tui_press_waiting
+says whether the first key of a sequence waits for the second.
+.B tam_tui_actions_list
+gives the actions of a view for its menu.
+.BR tam_kbd_event (3)
+makes the events.
 .SS Input
 .B tam_tui_feed
 takes bytes and

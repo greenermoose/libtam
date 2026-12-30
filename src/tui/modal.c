@@ -85,7 +85,7 @@ static tui_modal_t *open_modal(tam_tui_t *t, tam_tui_modal_t kind,
     snprintf(m->label, sizeof(m->label), "%s", label != NULL ? label : "");
     tui_modal_free(t);
     t->modal = m;
-    t->pending[0] = '\0';
+    t->press.first[0] = '\0';
     return m;
 }
 
@@ -187,7 +187,7 @@ static void collect(const tam_tui_t *t, tui_modal_t *m, bool menu,
                     bool all)
 {
     const tam_tui_action_t *list[ITEMS_MAX];
-    size_t n = tui_actions_list(t->actions, t->view, list, ITEMS_MAX);
+    size_t n = tam_tui_actions_list(t->actions, t->view, list, ITEMS_MAX);
     /* Menu entries first, then, for the commands, all the others. */
     for (int pass = 0; pass < 2; pass++) {
         for (size_t i = 0; i < n; i++) {

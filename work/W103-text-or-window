@@ -1,0 +1,33 @@
+W103 TEXT OR A WINDOW (0.59.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the changes.
+
+GUIDANCE
+
+  Fred: "I want to make our file viewer, tam-view, work in both a TUI and
+  GUI environment. ... Our programs become context aware." And: "tam-view
+  README in tam-last should open a window by default, but --tui or a
+  setting should allow overriding that default in case we do want to keep
+  the output in scrollback." (D368; slice NB80)
+
+DONE
+
+  - tam_ui (tam_ui.h, in libtam.a): one function decides between text, a
+    window and plain output, and says why. The caller supplies the
+    environment, so the tests need no terminal or display.
+  - A terminal (libtam-vte) removes TAM_UI for what runs inside it. A shell
+    in a tam-last opened from a window would otherwise inherit the choice.
+  - tam_kbd_event gives a window's key press as the event a terminal
+    program gets. A test compares the two for every key in every layout.
+  - tam_tui_actions_press and tam_tui_actions_list let a window use the
+    same action table and key files. The terminal's own input now goes
+    through tam_tui_actions_press too, so there is one copy.
+
+FAILED
+
+  - The first version of tam_kbd_event took digits from Shift and the
+    keypad without Num Lock, as window text fields do. The terminal moves
+    the cursor there, so the event now does as well.

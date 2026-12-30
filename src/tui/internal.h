@@ -94,7 +94,7 @@ struct tam_tui {
     tam_key_parser_t keys;
     const tam_tui_actions_t *actions;
     const char      *view;
-    char             pending[TUI_PENDING]; /* the first key of a sequence */
+    tam_tui_press_t  press; /* the first key of a sequence */
     char             hints[256];
     tui_modal_t     *modal; /* what is in front, or NULL */
     bool             hover;
@@ -161,8 +161,5 @@ bool tui_key_spec(const tam_key_event_t *key, char *out, size_t cap);
 const char *tui_actions_match(const tam_tui_actions_t *a, const char *view,
                               const char *pending, const tam_key_event_t *key,
                               bool *prefix);
-/* The actions of a view, its own before those of "default", once each. */
-size_t tui_actions_list(const tam_tui_actions_t *a, const char *view,
-                        const tam_tui_action_t **out, size_t max);
 
 #endif

@@ -14,7 +14,7 @@ void tam_tui_use(tam_tui_t *t, const tam_tui_actions_t *a, const char *view)
     if (t->actions != a) t->shown.len = 0;
     if (t->actions != a || t->view == NULL || view == NULL ||
         strcmp(t->view, view) != 0)
-        t->pending[0] = '\0';
+        t->press.first[0] = '\0';
     t->actions = a;
     t->view = view;
 }
@@ -23,7 +23,7 @@ const char *tam_tui_hints(tam_tui_t *t)
 {
     if (t == NULL) return "";
     const tam_tui_action_t *list[64];
-    size_t n = tui_actions_list(t->actions, t->view, list, 64), len = 0;
+    size_t n = tam_tui_actions_list(t->actions, t->view, list, 64), len = 0;
     t->hints[0] = '\0';
     /* The view's own first: the status line drops hints from the last. */
     for (size_t i = 0; i < n; i++) {
@@ -77,20 +77,8 @@ int tui_act(tam_tui_t *t, const char *id, bool clicked, tam_tui_event_t *ev)
 static int key_event(tam_tui_t *t, const tam_key_event_t *key,
                      tam_tui_event_t *ev)
 {
-    bool prefix = false;
-    const char *id = tui_actions_match(t->actions, t->view, t->pending, key,
-                                       &prefix);
-    if (id == NULL && !prefix && t->pending[0] != '\0') {
-        /* The key ends the sequence and counts by itself. */
-        t->pending[0] = '\0';
-        id = tui_actions_match(t->actions, t->view, NULL, key, &prefix);
-    }
-    if (prefix && id == NULL) {
-        if (!tui_key_spec(key, t->pending, sizeof(t->pending)))
-            t->pending[0] = '\0';
-        return 0;
-    }
-    t->pending[0] = '\0';
+    const char *id = tam_tui_actions_press(t->actions, t->view, &t->press, key);
+    if (tam_tui_press_waiting(&t->press)) return 0;
     ev->key = *key;
     if (id != NULL) return tui_act(t, id, false, ev);
     if (key->type != TAM_KEY_CHAR ||
@@ -182,7 +170,7 @@ static int mouse_event(tam_tui_t *t, const tam_key_event_t *m,
         return 1;
     }
     if (m->button != TAM_MOUSE_LEFT && m->button != TAM_MOUSE_RIGHT) return 0;
-    t->pending[0] = '\0';
+    t->press.first[0] = '\0';
     ev->clicked = true;
     ev->target = r->target;
     ev->index = r->index;
@@ -246,7 +234,7 @@ static int handle(tam_tui_t *t, const tam_key_event_t *key,
     switch (key->type) {
     case TAM_KEY_PASTE_BEGIN:
     case TAM_KEY_PASTE_END:
-        t->pending[0] = '\0';
+        t->press.first[0] = '\0';
         if (t->editor_input) {
             ev->type = key->type == TAM_KEY_PASTE_BEGIN
                 ? TAM_TUI_EVENT_PASTE_BEGIN : TAM_TUI_EVENT_PASTE_END;

@@ -1,4 +1,4 @@
-.TH TAM_KBD 3 "libtam 0.58.1" "libtam" "LIBTAM"
+.TH TAM_KBD 3 "libtam 0.59.0" "libtam" "LIBTAM"
 .SH NAME
 tam_kbd \- keys held and the symbols they type
 .SH SYNOPSIS
@@ -20,6 +20,8 @@ void tam_kbd_locks(struct tam_kbd *k, uint32_t locked);
 
 unsigned tam_kbd_mods(const struct tam_kbd *k);
 uint32_t tam_kbd_char(const struct tam_kbd *k, uint32_t code);
+bool tam_kbd_event(const struct tam_kbd *k, uint32_t code,
+    tam_key_event_t *ev);
 bool tam_kbd_is_modifier(uint32_t code);
 const char *tam_kbd_dead_name(uint32_t sym);
 
@@ -66,6 +68,14 @@ is the Compose key.
 .BR tam_kbd_compose_feed ()
 passes such a symbol to
 .BR tam_compose_feed ().
+.PP
+.BR tam_kbd_event ()
+gives a key press as the event a terminal program gets from
+.BR tam_key_next (3),
+so that a window and a terminal look keys up in the same table. Keys that a
+terminal cannot tell apart, such as Tab and Ctrl+I, stay apart. It returns
+false for a modifier, a dead or Compose key, a key that types nothing, and
+anything with Meta held.
 .PP
 .I serial
 changes with the layout or group, so a caller can drop a pending accent.

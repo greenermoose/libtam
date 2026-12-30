@@ -139,8 +139,94 @@ static int round_trip(uint32_t code, unsigned mods, tam_key_type_t type,
 	return ok;
 }
 
+/* A window and a terminal give a program the same event for a key press. The
+ * terminal cannot say some of them; those are the ones left out here. */
+static void test_window_events(void)
+{
+	static const unsigned held[] = { 0, TAM_VTE_KEY_LEFTSHIFT, TAM_VTE_KEY_LEFTCTRL,
+		TAM_VTE_KEY_LEFTALT, TAM_VTE_KEY_CAPSLOCK };
+	int same = 0;
+	for (size_t l = 0; l < tam_kbd_layout_count(); l++)
+	for (size_t h = 0; h < sizeof(held) / sizeof(held[0]); h++)
+	for (uint32_t code = 1; code < TAM_KBD_KEYS; code++) {
+		struct tam_kbd k;
+		tam_kbd_init(&k);
+		tam_kbd_set_layout(&k, tam_kbd_layout_at(l));
+		if (held[h] == TAM_VTE_KEY_CAPSLOCK)
+			tam_kbd_locks(&k, TAM_KEYMAP_MOD_LOCK);
+		else if (held[h] != 0)
+			tam_kbd_key(&k, held[h], true);
+		unsigned mods = tam_kbd_mods(&k);
+		struct tam_vte_key_modes m = plain;
+		m.layout = k.layout;
+		m.caps_lock = k.caps;
+		char bytes[TAM_VTE_KEY_SEQ_MAX];
+		size_t n = tam_vte_key_encode(code, mods, &m, bytes);
+		tam_key_event_t term = { 0 }, win;
+		tam_key_parser_t p;
+		tam_key_init(&p);
+		bool typed = n > 0 && tam_key_feed(&p, bytes, n) == (int)n &&
+			(tam_key_next(&p, &term) == 1 || tam_key_timeout(&p, &term) == 1);
+		bool pressed = tam_kbd_event(&k, code, &win);
+		if (!typed) {
+			CHECK(!pressed || win.mods != 0 || code == TAM_VTE_KEY_KP5);
+			continue;
+		}
+		CHECK(pressed);
+		if ((mods & TAM_KBD_CTRL) != 0 && (win.type != TAM_KEY_CHAR ||
+				win.codepoint < 'a' || win.codepoint > 'z' ||
+				strchr("hijm", (int)win.codepoint) != NULL))
+			continue; /* one byte stands for two keys */
+		if (win.type == TAM_KEY_ESC && win.mods == TAM_MOD_ALT)
+			continue; /* two Escapes */
+		if (win.type == TAM_KEY_ENTER || win.type == TAM_KEY_BACKSPACE ||
+				win.type == TAM_KEY_ESC)
+			term.mods |= win.mods & TAM_MOD_SHIFT;
+		if (term.type != win.type || term.codepoint != win.codepoint ||
+				term.mods != win.mods)
+			fprintf(stderr, "  %s key %u held %u: terminal %d U+%04X %u, "
+				"window %d U+%04X %u\n", k.layout->name, code, held[h],
+				(int)term.type, (unsigned)term.codepoint, term.mods,
+				(int)win.type, (unsigned)win.codepoint, win.mods);
+		CHECK(term.type == win.type && term.codepoint == win.codepoint &&
+			term.mods == win.mods);
+		same++;
+	}
+	CHECK(same > 1500);
+
+	/* What only a window can tell apart, as key names write it. */
+	static const struct { const char *name; uint32_t code; bool shift; } apart[] = {
+		{ "Ctrl+I", TAM_VTE_KEY_I, false }, { "Ctrl+M", TAM_VTE_KEY_M, false },
+		{ "Ctrl+H", TAM_VTE_KEY_H, false }, { "Ctrl+Shift+N", TAM_VTE_KEY_N, true },
+		{ "Ctrl+=", TAM_VTE_KEY_EQUAL, false }, { "Ctrl++", TAM_VTE_KEY_EQUAL, true },
+		{ "Ctrl+0", TAM_VTE_KEY_0, false }, { "Ctrl+Space", TAM_VTE_KEY_SPACE, false },
+		{ "Ctrl+Shift+Left", TAM_VTE_KEY_LEFT, true },
+	};
+	for (size_t i = 0; i < sizeof(apart) / sizeof(apart[0]); i++) {
+		struct tam_kbd k;
+		tam_key_event_t want, got;
+		tam_kbd_init(&k);
+		tam_kbd_key(&k, TAM_VTE_KEY_LEFTCTRL, true);
+		if (apart[i].shift) tam_kbd_key(&k, TAM_VTE_KEY_LEFTSHIFT, true);
+		CHECK(tam_key_name_parse(apart[i].name, &want) &&
+			tam_kbd_event(&k, apart[i].code, &got));
+		CHECK(got.type == want.type && got.codepoint == want.codepoint &&
+			got.mods == want.mods);
+	}
+	struct tam_kbd k;
+	tam_key_event_t ev;
+	tam_kbd_init(&k);
+	CHECK(!tam_kbd_event(&k, TAM_VTE_KEY_LEFTSHIFT, &ev));
+	CHECK(tam_kbd_event(&k, TAM_VTE_KEY_KP8, &ev) && ev.type == TAM_KEY_UP);
+	tam_kbd_locks(&k, TAM_KEYMAP_MOD_MOD2);
+	CHECK(tam_kbd_event(&k, TAM_VTE_KEY_KP8, &ev) && ev.codepoint == '8');
+	tam_kbd_key(&k, TAM_VTE_KEY_LEFTMETA, true);
+	CHECK(!tam_kbd_event(&k, TAM_VTE_KEY_G, &ev));
+}
+
 int main(void)
 {
+	test_window_events();
 #ifdef HAVE_KERNEL_CODES
 	/* Our copy of the evdev numbers matches the kernel's. */
 	CHECK(TAM_VTE_KEY_ESC == KEY_ESC && TAM_VTE_KEY_A == KEY_A && TAM_VTE_KEY_Z == KEY_Z);

@@ -1,0 +1,81 @@
+.TH TAM_UI 3 "libtam 0.59.0" "libtam" "LIBTAM"
+.SH NAME
+tam_ui \- choose between text in the terminal and a window
+.SH SYNOPSIS
+.nf
+.B #include <tam_ui.h>
+
+typedef enum { TAM_UI_AUTO, TAM_UI_PLAIN, TAM_UI_TUI, TAM_UI_GUI } tam_ui_t;
+
+typedef struct {
+    const char *program;
+    tam_ui_t    ask;
+    bool        in_tty, out_tty;
+    const char *(*env)(void *ctx, const char *name);
+    void       *ctx;
+    const char *settings;
+} tam_ui_where_t;
+
+tam_ui_t tam_ui_choose(const tam_ui_where_t *where, tam_ui_reason_t *reason,
+                       char *problem, size_t cap);
+bool tam_ui_option(const char *arg, tam_ui_t *ask);
+int tam_ui_pass_on(tam_ui_t ui);
+.fi
+.SH DESCRIPTION
+For a program that can draw text in a terminal and can open a window.
+.B tam_ui_choose
+says which one to use. The first of these that applies decides:
+.IP 1. 4
+.B ask
+from the command line. TAM_UI_GUI gives a window. TAM_UI_TUI gives text, or
+TAM_UI_PLAIN when standard output is redirected.
+.IP 2. 4
+Redirected output gives TAM_UI_PLAIN: write plain output and take neither the
+terminal nor a window. Redirected input gives text. A script or a pager
+therefore never opens a window by accident.
+.IP 3. 4
+.B TAM_UI
+in the environment, from the program that started this one.
+.IP 4. 4
+Over SSH, or in a terminal other than tam-last, text.
+.IP 5. 4
+Without a compositor socket, text.
+.IP 6. 4
+The settings file, then a window.
+.PP
+The answer is a decision. A window can still fail to open, and the program
+then uses text if it has a terminal.
+.PP
+.B env
+supplies variables, or NULL for
+.BR getenv (3).
+.B reason
+may be NULL.
+.B problem
+receives one line to show when the settings file cannot be used, and an empty
+string otherwise.
+.PP
+.B tam_ui_option
+recognizes \-\-tui and \-\-gui.
+.B tam_ui_pass_on
+sets TAM_UI, so that programs started from here appear the same way. A
+terminal removes it for the programs it runs.
+.SH FILES
+.I ~/.config/tamlinux/interface.ini
+has a line for each program that should not follow the default, and one for
+all others. The last line for a name wins. It applies only to a program typed
+in tam-last; menus say which one they want.
+.PP
+.nf
+default = gui
+tam-view = tui
+.fi
+.SH RETURN VALUE
+.B tam_ui_choose
+never fails and never returns TAM_UI_AUTO.
+.B tam_ui_pass_on
+returns 0, or \-1 with
+.BR errno .
+.SH SEE ALSO
+.BR tam_tui (3),
+.BR libtam (3)

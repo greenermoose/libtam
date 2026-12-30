@@ -8,6 +8,7 @@
 #ifndef TAM_KBD_H
 #define TAM_KBD_H
 
+#include "tam_key.h"
 #include "tam_keymap.h"
 
 #ifdef __cplusplus
@@ -88,6 +89,15 @@ void tam_kbd_locks(struct tam_kbd *k, uint32_t locked);
 unsigned tam_kbd_mods(const struct tam_kbd *k); /* TAM_KBD_* */
 /* The symbol a key types now, keypad digits included when Num Lock is on. */
 uint32_t tam_kbd_char(const struct tam_kbd *k, uint32_t code);
+
+/* The key press as the event a terminal program gets (tam_key.h), so that a
+ * window looks keys up in the same table (tam_tui_actions_press). Keys that a
+ * terminal cannot tell apart, such as Tab and Ctrl+I, stay apart here. False
+ * for a key that is no key press by itself: a modifier, a dead or Compose
+ * key, one that types nothing, and anything with Meta, which belongs to the
+ * compositor. */
+bool tam_kbd_event(const struct tam_kbd *k, uint32_t code,
+	tam_key_event_t *ev);
 
 bool tam_kbd_is_modifier(uint32_t code);
 /* "dead_acute" and so on, or NULL if sym is not a dead key. */

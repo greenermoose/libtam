@@ -375,6 +375,25 @@ const char *tam_tui_actions_lookup(const tam_tui_actions_t *a,
                                    const char *view,
                                    const tam_key_event_t *key);
 
+/* For a program that draws a window and so has no tam_tui_t: look up one key
+ * press after another, two-key sequences included. Start `s` zeroed. Returns
+ * the id or NULL; while the first key of a sequence waits for the second,
+ * tam_tui_press_waiting is true and the key must not do anything else. */
+typedef struct {
+    char first[64];
+} tam_tui_press_t;
+const char *tam_tui_actions_press(const tam_tui_actions_t *a, const char *view,
+                                  tam_tui_press_t *s,
+                                  const tam_key_event_t *key);
+static inline bool tam_tui_press_waiting(const tam_tui_press_t *s)
+{
+    return s->first[0] != '\0';
+}
+/* The actions of a view, its own before those of "default", each id once:
+ * for a menu, hints or a guide outside a terminal. Fills at most `max` and
+ * returns how many. */
+size_t tam_tui_actions_list(const tam_tui_actions_t *a, const char *view,
+                            const tam_tui_action_t **out, size_t max);
 /* The first key in effect for an id, as shown to people ("Ctrl+E"). Returns
  * false, with "" in buf, when no key is bound. */
 bool tam_tui_actions_key(const tam_tui_actions_t *a, const char *view,

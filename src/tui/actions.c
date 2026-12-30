@@ -490,8 +490,26 @@ const char *tam_tui_actions_lookup(const tam_tui_actions_t *a,
     return tui_actions_match(a, view, NULL, key, &prefix);
 }
 
-size_t tui_actions_list(const tam_tui_actions_t *a, const char *view,
-                        const tam_tui_action_t **out, size_t max)
+const char *tam_tui_actions_press(const tam_tui_actions_t *a, const char *view,
+                                  tam_tui_press_t *s,
+                                  const tam_key_event_t *key)
+{
+    _Static_assert(sizeof(s->first) >= TUI_PENDING, "room for a key name");
+    if (key == NULL || s == NULL) return NULL;
+    bool prefix = false;
+    const char *id = tui_actions_match(a, view, s->first, key, &prefix);
+    if (id == NULL && !prefix && s->first[0] != '\0') {
+        /* The key ends the sequence and counts by itself. */
+        s->first[0] = '\0';
+        id = tui_actions_match(a, view, NULL, key, &prefix);
+    }
+    if (id != NULL || !prefix || !tui_key_spec(key, s->first, sizeof(s->first)))
+        s->first[0] = '\0';
+    return id;
+}
+
+size_t tam_tui_actions_list(const tam_tui_actions_t *a, const char *view,
+                            const tam_tui_action_t **out, size_t max)
 {
     if (a == NULL) return 0;
     if (view == NULL) view = "default";

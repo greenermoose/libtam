@@ -113,11 +113,11 @@ core_DESC = Tamlinux C foundation library
 core_SRCS = $(addprefix src/tam_,version.c term.c str.c exec.c fs.c path.c ini.c \
             sha256.c walk.c rec.c fs_tree.c cultivar.c uni.c key.c tty.c pager.c \
             io.c proc.c sock.c b64.c chk.c arena.c sv.c vec.c map.c json.c time.c \
-            parse.c loop.c watch.c link.c jtree.c exec_async.c)
+            parse.c loop.c watch.c link.c jtree.c exec_async.c ui.c)
 core_HEADERS = include/tam.h \
                $(addprefix include/tam_,chk.h arena.h sv.h vec.h map.h json.h \
                time.h parse.h uni.h key.h tty.h pager.h io.h loop.h watch.h \
-               proc.h sock.h b64.h link.h jtree.h)
+               proc.h sock.h b64.h link.h jtree.h ui.h)
 
 # Asynchronous D-Bus on tam_loop.
 dbus_DESC = D-Bus integration for tam_loop
@@ -258,7 +258,7 @@ flags-tam_display_atomic = -Wno-frame-larger-than
 CORE_TESTS = test_tam test_tam_files test_cultivar test_terminal \
              test_primitives test_chk test_parse test_uni test_loop test_watch \
              test_arena test_sv test_vec test_map test_json test_time \
-             test_jtree test_link test_render_layout test_render test_wipe oom fuzz
+             test_jtree test_link test_ui test_render_layout test_render test_wipe oom fuzz
 VTE_TESTS = test_vte_term test_vte_font test_vte_keys test_vte_render
 TUI_TESTS = test_tui test_tui_input test_keys
 MORE_TESTS = test_tam_portal test_tam_dbus test_font $(VTE_TESTS) $(TUI_TESTS)

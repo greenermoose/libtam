@@ -89,7 +89,7 @@ static plan_t plan(const tam_tui_status_t *s, int width, bool ascii)
 static void hint_regions(tam_tui_t *t, const char *hints, size_t len, int col)
 {
     const tam_tui_action_t *list[64];
-    size_t n = tui_actions_list(t->actions, t->view, list, 64);
+    size_t n = tam_tui_actions_list(t->actions, t->view, list, 64);
     for (size_t from = 0; from < len;) {
         size_t end = from;
         while (end < len && !(hints[end] == ' ' && end + 1 < len &&

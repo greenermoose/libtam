@@ -221,13 +221,18 @@ uint32_t tam_kbd_layout_lookup(const struct tam_kbd_layout *layout, uint32_t cod
 
 /* The keypad's digits and point type with Num Lock on (Shift inverts it, as
  * keypad_name below says); the layout tables hold only its operators. */
-static uint32_t keypad_char(const struct tam_kbd *k, uint32_t code)
+static uint32_t keypad_digit(uint32_t code)
 {
 	static const char digits[] = "789\0" "456\0" "1230.";
 	if (code < TAM_EV_KP7 || code > TAM_EV_KPDOT)
 		return 0;
+	return (unsigned char)digits[code - TAM_EV_KP7];
+}
+
+static uint32_t keypad_char(const struct tam_kbd *k, uint32_t code)
+{
 	bool numeric = k->num != ((tam_kbd_mods(k) & TAM_KBD_SHIFT) != 0);
-	return numeric ? (unsigned char)digits[code - TAM_EV_KP7] : 0;
+	return numeric ? keypad_digit(code) : 0;
 }
 
 uint32_t tam_kbd_char(const struct tam_kbd *k, uint32_t code)
@@ -236,4 +241,82 @@ uint32_t tam_kbd_char(const struct tam_kbd *k, uint32_t code)
 		return TAM_KBD_COMPOSE;
 	uint32_t cp = keypad_char(k, code);
 	return cp ? cp : tam_kbd_layout_lookup(k->layout, code, tam_kbd_mods(k), k->caps);
+}
+
+/* Keys that type no character, the keypad's second set included. */
+static tam_key_type_t named_key(const struct tam_kbd *k, uint32_t code)
+{
+	if (code >= TAM_EV_F1 && code <= TAM_EV_F10)
+		return (tam_key_type_t)(TAM_KEY_F1 + (code - TAM_EV_F1));
+	switch (code) {
+	case TAM_EV_F11: return TAM_KEY_F11;
+	case TAM_EV_F12: return TAM_KEY_F12;
+	case TAM_EV_ENTER: case TAM_EV_KPENTER: return TAM_KEY_ENTER;
+	case TAM_EV_TAB: return TAM_KEY_TAB;
+	case TAM_EV_BACKSPACE: return TAM_KEY_BACKSPACE;
+	case TAM_EV_ESC: return TAM_KEY_ESC;
+	case TAM_EV_UP: return TAM_KEY_UP;
+	case TAM_EV_DOWN: return TAM_KEY_DOWN;
+	case TAM_EV_LEFT: return TAM_KEY_LEFT;
+	case TAM_EV_RIGHT: return TAM_KEY_RIGHT;
+	case TAM_EV_HOME: return TAM_KEY_HOME;
+	case TAM_EV_END: return TAM_KEY_END;
+	case TAM_EV_PAGEUP: return TAM_KEY_PAGE_UP;
+	case TAM_EV_PAGEDOWN: return TAM_KEY_PAGE_DOWN;
+	case TAM_EV_INSERT: return TAM_KEY_INSERT;
+	case TAM_EV_DELETE: return TAM_KEY_DELETE;
+	default: break;
+	}
+	if (k->num)
+		return TAM_KEY_NONE;
+	switch (code) {
+	case TAM_EV_KP8: return TAM_KEY_UP;
+	case TAM_EV_KP2: return TAM_KEY_DOWN;
+	case TAM_EV_KP4: return TAM_KEY_LEFT;
+	case TAM_EV_KP6: return TAM_KEY_RIGHT;
+	case TAM_EV_KP7: return TAM_KEY_HOME;
+	case TAM_EV_KP1: return TAM_KEY_END;
+	case TAM_EV_KP9: return TAM_KEY_PAGE_UP;
+	case TAM_EV_KP3: return TAM_KEY_PAGE_DOWN;
+	case TAM_EV_KP0: return TAM_KEY_INSERT;
+	case TAM_EV_KPDOT: return TAM_KEY_DELETE;
+	default: return TAM_KEY_NONE;
+	}
+}
+
+bool tam_kbd_event(const struct tam_kbd *k, uint32_t code, tam_key_event_t *ev)
+{
+	unsigned held = tam_kbd_mods(k);
+	memset(ev, 0, sizeof(*ev));
+	if ((held & TAM_KBD_META) != 0 || tam_kbd_is_modifier(code) ||
+	    compose_key(k, code))
+		return false;
+	unsigned shift = (held & TAM_KBD_SHIFT) != 0 ? TAM_MOD_SHIFT : 0;
+	unsigned mods = ((held & TAM_KBD_CTRL) != 0 ? TAM_MOD_CTRL : 0) |
+		((held & TAM_KBD_ALT) != 0 ? TAM_MOD_ALT : 0);
+	tam_key_type_t named = named_key(k, code);
+	if (named != TAM_KEY_NONE) {
+		ev->type = named;
+		ev->mods = mods | shift;
+		return true;
+	}
+	/* Num Lock alone picks between digits and cursor keys, as it does in the
+	 * terminal, so that Shift can select with the keypad's arrows. */
+	uint32_t cp = k->num ? keypad_digit(code) : 0;
+	if (cp == 0)
+		cp = tam_kbd_layout_lookup(k->layout, code, held, k->caps);
+	if (cp == 0 || (cp & TAM_KBD_DEAD_BIT) != 0)
+		return false;
+	/* As tam_key_name_parse has it: with Ctrl a letter is small and Shift is
+	 * written out. Otherwise the character says that Shift was held. */
+	if ((mods & TAM_MOD_CTRL) != 0) {
+		if (cp >= 'A' && cp <= 'Z')
+			cp += 'a' - 'A';
+		if (cp >= 'a' && cp <= 'z')
+			mods |= shift;
+	}
+	ev->type = TAM_KEY_CHAR;
+	ev->codepoint = cp;
+	ev->mods = mods;
+	return true;
 }

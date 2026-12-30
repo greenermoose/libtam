@@ -62,6 +62,8 @@ static void child(const char *slave, const char *program, char *const argv[], co
 	setenv("TERM_PROGRAM", program, 1);
 	/* Programs may ask for a footer row with OSC 7777 (src/osc.c). */
 	setenv("TAM_LAST_FOOTER", "1", 1);
+	/* What runs in here decides for itself (tam_ui.h). */
+	unsetenv("TAM_UI");
 	unsetenv("COLUMNS");
 	unsetenv("LINES");
 	if (argv != NULL)

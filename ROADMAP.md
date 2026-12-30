@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications on all four Tamlinux rootstocks: Alpine
 Linux (preferred), Arch, Gentoo, and Void.
 
-- **Current version:** `0.58.1` (branch `dev`)
+- **Current version:** `0.59.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -246,6 +246,16 @@ a copy.
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.51.0** | `tam_link`, messages between two programs; `tam_jtree`, the JSON tree that was in the dock | Done in source (2026-12-27) |
+
+## Text and windows
+
+What programs that work both ways need from here (Tamlinux D368). The window
+itself is `tam-atom`'s.
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| **0.59.0** | `tam_ui`, which chooses text or a window; key presses in a window as terminal events, looked up in the same action table (NB80) | Done in source (2026-12-30) |
+| **0.60.0** | Markdown that a window can wrap to its own width (NB81) | Planned |
 
 ## How a milestone is done
 

@@ -135,6 +135,38 @@ int main(void)
     put("config/tamlinux/keys/standard.keys", "bind any Meta+F2 sort\n");
     CHECK(RELOAD() == -1 && strstr(err, "standard.keys:1:") != NULL);
 
+    /* Key presses outside a terminal: chords, sequences, and a key that ends
+     * a sequence and counts by itself. */
+    clear();
+    static const tam_tui_action_t two[] = {
+        {"sort", "Sort", {"z a", "Ctrl+S"}, 0},
+        {"extra", "Extra", {"x"}, 0},
+    };
+    clear();
+    CHECK(tam_tui_actions_add(a, NULL, two + 1, 1) == 0);
+    CHECK(tam_tui_actions_add(a, "main", two, 1) == 0 && RELOAD() == 0);
+    tam_tui_press_t press = {0};
+    tam_key_event_t z, sa, u, x;
+    CHECK(tam_key_name_parse("z", &z) && tam_key_name_parse("a", &sa) &&
+          tam_key_name_parse("Ctrl+U", &u) && tam_key_name_parse("x", &x));
+#define PRESS(k) tam_tui_actions_press(a, "main", &press, &(k))
+    const char *id = PRESS(u);
+    CHECK(id != NULL && strcmp(id, "update") == 0 && !tam_tui_press_waiting(&press));
+    CHECK(PRESS(z) == NULL && tam_tui_press_waiting(&press));
+    id = PRESS(sa);
+    CHECK(id != NULL && strcmp(id, "sort") == 0 && !tam_tui_press_waiting(&press));
+    CHECK(PRESS(z) == NULL);
+    id = PRESS(u);
+    CHECK(id != NULL && strcmp(id, "update") == 0 && !tam_tui_press_waiting(&press));
+    CHECK(PRESS(sa) == NULL && !tam_tui_press_waiting(&press));
+    CHECK(tam_tui_actions_press(a, "main", NULL, &u) == NULL);
+
+    const tam_tui_action_t *list[8];
+    CHECK(tam_tui_actions_list(a, "main", list, 8) == 4);
+    CHECK(strcmp(list[2]->id, "sort") == 0 && strcmp(list[3]->id, "extra") == 0);
+    CHECK(tam_tui_actions_list(a, "main", list, 2) == 2);
+    CHECK(tam_tui_actions_list(NULL, "main", list, 8) == 0);
+
     /* Telling programs to reload. */
     clear();
     int fd = tam_tui_keys_watch(a);

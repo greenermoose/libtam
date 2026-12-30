@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Bytes in, cells out: the parser and the screen together. */
 #include <locale.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,7 @@
 
 #include "check.h"
 #include "tam_vte_osc.h"
+#include "tam_vte_pty.h"
 #include "tam_vte_select.h"
 #include "tam_vte_term.h"
 
@@ -45,9 +47,37 @@ static void fresh(int cols, int rows)
 	CHECK(tam_vte_term_init(&t, cols, rows) == 0);
 }
 
+/* What runs in a terminal decides for itself whether to open a window. */
+static void test_pty_env(void)
+{
+	char *const argv[] = { "sh", "-c",
+		"printf '<%s %s>' \"${TAM_UI-unset}\" \"$TERM_PROGRAM\"", NULL };
+	struct tam_vte_pty p;
+	char err[128] = "", got[256] = "";
+	size_t len = 0;
+	setenv("TAM_UI", "gui", 1);
+	CHECK(tam_vte_pty_spawn(&p, "tam-last", argv, NULL, 80, 24, 800, 480, err,
+		sizeof(err)) == 0);
+	CHECK(strcmp(getenv("TAM_UI"), "gui") == 0);
+	while (p.master >= 0 && len < sizeof(got) - 1 && strchr(got, '>') == NULL) {
+		struct pollfd fd = { .fd = p.master, .events = POLLIN };
+		if (poll(&fd, 1, 5000) <= 0)
+			break;
+		ssize_t n = read(p.master, got + len, sizeof(got) - 1 - len);
+		if (n <= 0)
+			break;
+		len += (size_t)n;
+		got[len] = '\0';
+	}
+	CHECK(strstr(got, "<unset tam-last>") != NULL);
+	tam_vte_pty_close(&p);
+	unsetenv("TAM_UI");
+}
+
 int main(void)
 {
 	setlocale(LC_CTYPE, "C.UTF-8");
+	test_pty_env();
 	CHECK(tam_vte_term_init(&t, 20, 5) == 0);
 
 	feed("hello");

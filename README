@@ -161,6 +161,12 @@ CAPABILITIES & MODULES
   the other side breaks the rules, stops reading or closes. tam-dock and its
   applets use it.
 
+  Module: tam_ui
+  Header / Symbol: tam_ui_* in <tam_ui.h>
+  Description: Whether a program that can do both draws text in the terminal
+  or opens a window: --tui and --gui, redirected input and output, the
+  terminal it runs in, and ~/.config/tamlinux/interface.ini.
+
   Module: tam_jtree
   Header / Symbol: tam_jtree_* in <tam_jtree.h>
   Description: JSON documents as a tree with counted references, to read,

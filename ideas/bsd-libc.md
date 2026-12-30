@@ -12,6 +12,15 @@ Evaluated from OpenBSD/FreeBSD manual pages and `libbsd` documentation
 - **Scope:** POSIX plus a famous set of security-hardened string,
   allocation, parsing, randomness, and intrusive data-structure idioms
   (especially from OpenBSD).
+- **Address:** OpenBSD `https://www.openbsd.org/`; FreeBSD
+  `https://www.freebsd.org/`; NetBSD `https://www.netbsd.org/`;
+  `libbsd` `https://libbsd.freedesktop.org/`.
+- **Latest release:** OpenBSD 8.0 (2026-10-20); FreeBSD 15.2-RELEASE
+  (announced 2026-12-15); NetBSD 11.1 (2026-11-02); `libbsd` 0.12.2
+  (2024-03-18). The three BSD systems each released in late 2026;
+  `libbsd`'s last tarball is from 2024.
+- **Rechecked:** 2026-12-29, OpenBSD 8.0 / FreeBSD 15.2 / NetBSD 11.1 /
+  libbsd 0.12.2
 
 ## Ideas worth taking
 

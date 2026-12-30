@@ -15,6 +15,14 @@ avoid.
   memory pools) for cross-OS portability (Linux, Windows, macOS,
   NetWare); `gnulib` supplies source-level replacement modules and m4
   autoconf probes so GNU tools compile on legacy Unixes.
+- **Address:** `https://apr.apache.org/`; `gnulib`
+  `https://www.gnu.org/software/gnulib/`.
+- **Latest release:** APR 1.7.6 (2025-05-16) and APR-util 1.6.6
+  (2026-11-02), so APR is still maintained. `gnulib` makes no releases
+  and has no distribution tarball; it is taken from Git
+  (`https://git.savannah.gnu.org/git/gnulib.git`).
+- **Rechecked:** 2026-12-29, APR 1.7.6 / APR-util 1.6.6; gnulib (no
+  releases)
 
 ## Ideas worth taking
 

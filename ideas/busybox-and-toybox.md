@@ -15,6 +15,11 @@ job, hundreds of small command-line programs sharing one library.
 - **toybox lib/:** C, 0BSD. The same job for Android's command-line
   tools; every command declares its options in one string in its
   `NEWTOY()` line, and the generated parser fills a per-command struct.
+- **Address:** BusyBox `https://busybox.net/`; toybox
+  `https://landley.net/toybox/`.
+- **Latest release:** BusyBox 1.38.0 (2026-05-13, labelled unstable in
+  its news); toybox 0.8.15 (2026-10-03). Both are still maintained.
+- **Rechecked:** 2026-12-29, BusyBox 1.38.0 / toybox 0.8.15
 
 ## Evidence from Tamlinux
 

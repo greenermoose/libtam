@@ -1,0 +1,31 @@
+W107 ROOM FOR THE CLOSE X (0.62.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: this one
+
+GUIDANCE
+
+  Fred: "Move tam-edit 1.7.1 to be right aligned next to the X, as tam-last
+  v0.3.29 is done in tam-last. Fix the X in tam-last: it looks slight
+  different than the X in tam-edit."
+
+DONE
+
+  - libtam-vte had its own X, larger and thinner than tam-atom's. It is
+    gone. tam_vte_render_header takes the width to keep free at the right
+    instead of the button's state, and tam_vte_header_close_rect is removed.
+
+CHECKED
+
+  - make test: the label ends before the room, and nothing is drawn in it.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - Pin with tam-last 0.3.30. tam-last 0.3.29 does not build with this
+    version. No other program called these functions.

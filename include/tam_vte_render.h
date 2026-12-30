@@ -73,18 +73,14 @@ int tam_vte_render_preedit(const struct tam_vte_term *t, struct tam_vte_font *f,
 /* Height in device pixels of the window header bar (0 if font is NULL). */
 int tam_vte_header_height(const struct tam_vte_font *f, int pad);
 
-/* Compute the top-right close-button rectangle in device pixels within a
- * width x header_h header strip. */
-void tam_vte_header_close_rect(int width, int header_h,
-	int *x, int *y, int *w, int *h);
-
 /* Draw the top window header bar with title text, optional scrollback offset
- * indicator (when scroll_offset > 0), right-aligned label
- * (the program and version; NULL for none), and top-right X close button. */
+ * indicator (when scroll_offset > 0) and right-aligned label (the program
+ * and version; NULL for none). The last right_w pixels stay empty, for the
+ * caller's close button. */
 void tam_vte_render_header(struct tam_vte_font *f, const struct tam_vte_palette *pal,
 	uint32_t *pixels, int width, int header_h, int pad,
 	const char *title, const char *label, int scroll_offset, bool focused,
-	bool close_hover, bool close_pressed);
+	int right_w);
 
 /* Default subdued Tamlinux tree wallpaper colors (RGB, matching tam-pane). */
 #define TAM_VTE_WALLPAPER_ROWS 6

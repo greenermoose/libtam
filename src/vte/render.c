@@ -527,28 +527,6 @@ int tam_vte_header_height(const struct tam_vte_font *f, int pad)
 	return f->cell_h + 2 * vpad + 1;
 }
 
-void tam_vte_header_close_rect(int width, int header_h,
-	int *x, int *y, int *w, int *h)
-{
-	int bh = header_h > 1 ? header_h - 1 : header_h;
-	if (bh < 0)
-		bh = 0;
-	int bw = bh;
-	if (width <= 0) {
-		bw = 0;
-	} else if (bw > width) {
-		bw = width;
-	}
-	if (x != NULL)
-		*x = width > bw ? width - bw : 0;
-	if (y != NULL)
-		*y = 0;
-	if (w != NULL)
-		*w = bw;
-	if (h != NULL)
-		*h = bh;
-}
-
 static int utf8_display_cols(const char *s)
 {
 	if (s == NULL)
@@ -598,74 +576,10 @@ static void draw_utf8_clipped(struct tam_vte_font *f, const char *text, int max_
 			width, height, x0 + x * cw, y0);
 }
 
-static void draw_close_x(uint32_t *pixels, int width, int height,
-	int bx, int by, int bw, int bh, uint32_t fg)
-{
-	if (bw < 4 || bh < 4)
-		return;
-	int dim_min = bw < bh ? bw : bh;
-	float r = (float)dim_min * 0.24f;
-	if (r < 2.5f)
-		r = 2.5f;
-	float half_thick = dim_min >= 28 ? 0.95f : 0.72f;
-	float cx = (float)bx + (float)(bw - 1) * 0.5f;
-	float cy = (float)by + (float)(bh - 1) * 0.5f;
-	int x_lo = (int)floorf(cx - r - half_thick - 1.5f);
-	int x_hi = (int)ceilf(cx + r + half_thick + 1.5f);
-	int y_lo = (int)floorf(cy - r - half_thick - 1.5f);
-	int y_hi = (int)ceilf(cy + r + half_thick + 1.5f);
-	if (x_lo < bx)
-		x_lo = bx;
-	if (x_hi >= bx + bw)
-		x_hi = bx + bw - 1;
-	if (y_lo < by)
-		y_lo = by;
-	if (y_hi >= by + bh)
-		y_hi = by + bh - 1;
-
-	/* Distance to two 45-degree segments: (-r,-r)..(r,r) and (-r,r)..(r,-r). */
-	const float inv_sqrt2 = 0.70710678f;
-	for (int py = y_lo; py <= y_hi; py++) {
-		if (py < 0 || py >= height)
-			continue;
-		uint32_t *row = pixels + (size_t)py * (size_t)width;
-		float dy = (float)py - cy;
-		for (int px = x_lo; px <= x_hi; px++) {
-			if (px < 0 || px >= width)
-				continue;
-			float dx = (float)px - cx;
-			/* Project onto each diagonal and clamp to [-r*sqrt(2), r*sqrt(2)]. */
-			float max_t = r * 1.41421356f;
-			float t1 = (dx + dy) * inv_sqrt2;
-			if (t1 < -max_t)
-				t1 = -max_t;
-			else if (t1 > max_t)
-				t1 = max_t;
-			float q1x = t1 * inv_sqrt2, q1y = t1 * inv_sqrt2;
-			float d1 = hypotf(dx - q1x, dy - q1y);
-
-			float t2 = (dx - dy) * inv_sqrt2;
-			if (t2 < -max_t)
-				t2 = -max_t;
-			else if (t2 > max_t)
-				t2 = max_t;
-			float q2x = t2 * inv_sqrt2, q2y = -t2 * inv_sqrt2;
-			float d2 = hypotf(dx - q2x, dy - q2y);
-
-			float d = d1 < d2 ? d1 : d2;
-			float cov = half_thick + 0.5f - d;
-			if (cov <= 0.0f)
-				continue;
-			unsigned a = cov >= 1.0f ? 255u : (unsigned)(cov * 255.0f + 0.5f);
-			row[px] = blend(row[px], fg, a);
-		}
-	}
-}
-
 void tam_vte_render_header(struct tam_vte_font *f, const struct tam_vte_palette *pal,
 	uint32_t *pixels, int width, int header_h, int pad,
 	const char *title, const char *label, int scroll_offset, bool focused,
-	bool close_hover, bool close_pressed)
+	int right_w)
 {
 	if (f == NULL || pal == NULL || pixels == NULL ||
 	    width <= 0 || header_h <= 0)
@@ -680,25 +594,12 @@ void tam_vte_render_header(struct tam_vte_font *f, const struct tam_vte_palette 
 	if (header_h > 1)
 		rect(pixels, width, header_h, 0, header_h - 1, width, 1, border);
 
-	int bx = 0, by = 0, bw = 0, bh = 0;
-	tam_vte_header_close_rect(width, header_h, &bx, &by, &bw, &bh);
-	uint32_t x_fg = focused ? pal->fg : dim(pal->fg);
-	if (close_pressed && bw > 0 && bh > 0) {
-		uint32_t pbg = blend(pal->bg, pal->index[1], 190);
-		rect(pixels, width, header_h, bx, by, bw, bh, pbg);
-		x_fg = pal->bg;
-	} else if (close_hover && bw > 0 && bh > 0) {
-		rect(pixels, width, header_h, bx, by, bw, bh, pal->index[1]);
-		x_fg = pal->bg;
-	}
-	draw_close_x(pixels, width, header_h, bx, by, bw, bh, x_fg);
-
 	int cw = f->cell_w, ch = f->cell_h;
 	if (cw <= 0 || ch <= 0)
 		return;
 	int text_x = pad > cw / 2 ? pad : cw / 2;
 	int text_y = body_h > ch ? (body_h - ch) / 2 : 0;
-	int right_x = bx - cw;
+	int right_x = width - (right_w > 0 ? right_w : 0) - cw / 2;
 
 	const char *ver_label = label != NULL ? label : "";
 	int vcols = utf8_display_cols(ver_label);

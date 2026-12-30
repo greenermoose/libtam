@@ -481,7 +481,7 @@ int main(int argc, char **argv)
 		tam_vte_term_free(&pt);
 	}
 
-	/* Window header bar, version label, scrollback badge, and top-right X close button. */
+	/* Window header bar, version label, scrollback badge, and room for a close button. */
 	{
 		struct tam_vte_font hfont;
 		CHECK(tam_vte_font_init(&hfont, fx.b, len, 9, 96, err, sizeof(err)) == 0);
@@ -490,59 +490,50 @@ int main(int argc, char **argv)
 		CHECK(tam_vte_header_height(NULL, pad) == 0);
 
 		int hw = 360;
-		int bx = -1, by = -1, bw = -1, bh = -1;
-		tam_vte_header_close_rect(hw, hh, &bx, &by, &bw, &bh);
-		CHECK(by == 0 && bh == hh - 1 && bw == bh);
-		CHECK(bx == hw - bw && bx > 0);
+		int right_w = 32, bx = hw - right_w;
 
 		uint32_t *hpx = calloc((size_t)hw * (size_t)hh, sizeof(*hpx));
 		CHECK(hpx != NULL);
 
 		/* Focused vs unfocused header background and 1px bottom divider. */
 		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
-			false, false);
+			right_w);
 		uint32_t bg_focused = hpx[0];
 		CHECK(bg_focused != pal.bg);
 		CHECK(hpx[(hh - 1) * hw + 0] == pal.index[8]);
 
-		/* Right-aligned program and version label draws immediately before the X button. */
+		/* Right-aligned program and version label draws just before the room kept free. */
 		int ver_cols = (int)strlen(HDR_LABEL);
-		int ver_x = bx - hfont.cell_w - ver_cols * hfont.cell_w;
+		int ver_x = bx - hfont.cell_w / 2 - ver_cols * hfont.cell_w;
 		CHECK(ver_x > pad + 2 * hfont.cell_w);
 		int ver_lit = 0;
 		for (int py = 0; py < hh - 1; py++) {
-			for (int px_i = ver_x; px_i < bx - hfont.cell_w; px_i++) {
+			for (int px_i = ver_x; px_i < bx - hfont.cell_w / 2; px_i++) {
 				if (hpx[py * hw + px_i] != bg_focused)
 					ver_lit++;
 			}
 		}
 		CHECK(ver_lit > 0);
+		int right_lit = 0;
+		for (int py = 0; py < hh - 1; py++) {
+			for (int px_i = bx; px_i < hw; px_i++)
+				right_lit += hpx[py * hw + px_i] != bg_focused;
+		}
+		CHECK(right_lit == 0);
 
 		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, false,
-			false, false);
+			right_w);
 		uint32_t bg_unfocused = hpx[0];
 		CHECK(bg_unfocused != pal.bg && bg_unfocused != bg_focused);
-
-		/* Hovering the X button fills its background with pal.index[1] and draws X in pal.bg. */
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
-			true, false);
-		CHECK(hpx[by * hw + bx] == pal.index[1]);
-		CHECK(hpx[(by + bh / 2) * hw + (bx + bw / 2)] == pal.bg);
-
-		/* Pressing the X button uses a distinct pressed fill color. */
-		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
-			true, true);
-		CHECK(hpx[by * hw + bx] != pal.index[1] &&
-			hpx[by * hw + bx] != bg_focused);
 
 		/* Scrollback indicator draws a badge to the left of the version label. */
 		int badge_sample_x = ver_x - hfont.cell_w * 2;
 		CHECK(badge_sample_x > pad + 2 * hfont.cell_w);
 		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 0, true,
-			false, false);
+			right_w);
 		uint32_t before_scroll = hpx[(hh / 2) * hw + badge_sample_x];
 		tam_vte_render_header(&hfont, &pal, hpx, hw, hh, pad, "A", HDR_LABEL, 42, true,
-			false, false);
+			right_w);
 		uint32_t with_scroll = hpx[(hh / 2) * hw + badge_sample_x];
 		CHECK(with_scroll != before_scroll);
 
@@ -550,7 +541,7 @@ int main(int argc, char **argv)
 		tam_vte_render_header(&hfont, &pal, hpx, 12, hh, pad,
 			"very long window title that must clip cleanly",
 			HDR_LABEL, 999,
-			true, true, false);
+			true, right_w);
 		free(hpx);
 		tam_vte_font_close(&hfont);
 	}

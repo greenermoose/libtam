@@ -3,14 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W103
+Updated: 2026-12-30, with W104
 
 
 STATE
 
-  0.59.0 on dev (W103): tam_ui chooses text or a window (D368), and a
-  window looks keys up in the same action table as a terminal. NB81,
-  Markdown a window can wrap, is next. No program uses these yet.
+  0.60.0 on dev: tam_ui chooses text or a window (D368), and a window
+  looks keys up in the same action table as a terminal (W103). Markdown
+  has a reader form that a window wraps itself (W104). tam-atom's
+  document view (NB83) will be the first user. No program uses these yet.
 
   0.58.1 on dev (W102): libtam-tui now emits cursor visibility on full
   redraws (first frame after tam_tui_open, resize back from too-small,

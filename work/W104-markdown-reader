@@ -1,0 +1,26 @@
+W104 MARKDOWN A WINDOW CAN WRAP (0.60.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: This record accompanies the changes.
+
+GUIDANCE
+
+  Fred's plan for text and windows (D368), slice NB81: keep Markdown
+  unwrapped, as HTML already can be, so that a window can wrap it to its
+  own width and fonts.
+
+DONE
+
+  - tam_render_markdown_reader: the same parser with a reader switch. A
+    paragraph, heading, list item or quote is one line. Code is not
+    indented, so copying it gives the code. Link addresses are in the link
+    table, not in the text.
+  - Both reader forms record blocks. Styles could not tell a window what a
+    line is: a quote that opens with a bold word starts in bold.
+  - Text for terminals did not change. All 6,766 Markdown and HTML files in
+    the Tamlinux clones gave the same text, styles, links and anchors as
+    0.58.1 at widths 20, 80 and 133, in Unicode and ASCII.
+  - tam-view, tam-knox, tam-file, tam-dump and tam-edit build and pass
+    their tests with this version.

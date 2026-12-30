@@ -1042,6 +1042,89 @@ static void test_reader_word_wrap(void)
     tam_html_document_free(doc);
 }
 
+/* The reader forms: one line for each piece of prose, and a block for every
+ * line that is not blank. */
+static void check_blocks(const struct tam_render_buf *b)
+{
+    off_t at = 0;
+    for (size_t i = 0; i <= b->blocks.count; i++) {
+        off_t end = i < b->blocks.count ? b->blocks.items[i].start : (off_t)b->len;
+        assert(at <= end);
+        for (; at < end; at++)
+            assert(b->data[at] == '\n');
+        if (i == b->blocks.count)
+            break;
+        const struct tam_render_block *k = &b->blocks.items[i];
+        assert(k->end > k->start && k->end <= (off_t)b->len);
+        assert(b->data[k->end - 1] == '\n');
+        bool lines = k->kind == TAM_RENDER_BLOCK_CODE || k->kind == TAM_RENDER_BLOCK_TABLE;
+        const char *nl = memchr(b->data + k->start, '\n', (size_t)(k->end - k->start));
+        assert(lines || nl == b->data + k->end - 1);
+        at = k->end;
+    }
+}
+
+static void check_kinds(const struct tam_render_buf *b, const char *kinds)
+{
+    static const char names[] = "phiqctr";
+    check_blocks(b);
+    assert(b->blocks.count == strlen(kinds));
+    for (size_t i = 0; i < b->blocks.count; i++)
+        assert(names[b->blocks.items[i].kind] == kinds[i]);
+}
+
+static void test_reader_blocks(void)
+{
+    const char md[] =
+        "# Title with **bold**\n\nFirst line\nsecond line with [a link](https://example.org/x)"
+        " and [](https://example.org/y), all on one line however long it is and no matter"
+        " how narrow the width.\n\n---\n\n#### Four\n"
+        "- one\n  goes on\n  - two\n3. three\n\n> **quoted** text\n> goes on\n\n"
+        "```\n  int x;\n\ny\n```\n\n| A | [B](u) |\n|---|---|\n| 1 | 2 |\n\n"
+        "```mermaid\ngraph TD\nA-->B\n```\n\nSetext\n======\nend";
+    struct tam_render_buf b = {0};
+    tam_render_markdown_reader(&b, md, sizeof(md) - 1, 20);
+    assert(!b.oom);
+    check_kinds(&b, "hprhiiiqctthp");
+    const struct tam_render_block *k = b.blocks.items;
+    assert(k[0].level == 1 && k[3].level == 4 && k[4].level == 0 && k[5].level == 1);
+    assert(strstr(b.data, "First line second line with a link and "
+                          "https://example.org/y, all on one line however") != NULL);
+    assert(!memcmp(b.data + k[5].start, "  \xe2\x80\xa2 two\n", 10));
+    assert(!memcmp(b.data + k[6].start, "3. three\n", 9));
+    assert(!memcmp(b.data + k[7].start, "quoted text goes on\n", 20));
+    assert(!memcmp(b.data + k[8].start, "  int x;\n\ny\n", 12));
+    assert(k[8].end - k[8].start == 12);
+    assert(b.links.count == 3 && !strcmp(b.links.items[0].url, "https://example.org/x"));
+    assert(!strcmp(b.links.items[1].url, "https://example.org/y"));
+    assert(html_anchor_byte(&b.links, "title-with-bold") == 0);
+    tam_render_buf_clear(&b);
+    assert(b.blocks.count == 0);
+    tam_render_markdown_reader(&b, "", 0, 20);
+    check_kinds(&b, "");
+    tam_render_buf_free(&b);
+
+    /* Text for a terminal has no blocks. */
+    tam_render_markdown(&b, md, sizeof(md) - 1, 20, false);
+    assert(b.blocks.count == 0 && strstr(b.data, "(https://example.org/x)") != NULL);
+    tam_render_buf_free(&b);
+
+    const char html[] =
+        "<h3>Head</h3><p>One <b>two</b><hr><ul><li>a<ul><li>b</ul></ul>"
+        "<blockquote>quote</blockquote><pre>x\n y</pre>"
+        "<table><tr><td>1</td></tr></table><dl><dt>term<dd>meaning</dl>last";
+    tam_render_html_reader(&b, html, sizeof(html) - 1, 40);
+    check_kinds(&b, "hpriiqctpip");
+    assert(b.blocks.items[0].level == 3 && b.blocks.items[4].level == 1);
+    tam_render_buf_free(&b);
+    const char odd[] = "<pre>a<table><tr><td>1</table>b<pre>c";
+    tam_render_html_reader(&b, odd, sizeof(odd) - 1, 40);
+    assert(b.blocks.count > 0);
+    for (size_t i = 0; i < b.blocks.count; i++)
+        assert(b.blocks.items[i].kind == TAM_RENDER_BLOCK_CODE);
+    tam_render_buf_free(&b);
+}
+
 int main(void)
 {
     test_short_source();
@@ -1058,6 +1141,7 @@ int main(void)
     test_html_document_links();
     test_html_document_positions();
     test_reader_word_wrap();
+    test_reader_blocks();
     test_deep_nesting();
     test_linear_time();
     puts("render: ok");

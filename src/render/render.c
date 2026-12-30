@@ -81,6 +81,7 @@ void tam_render_buf_clear(struct tam_render_buf *b)
     if (b->data)
         b->data[0] = '\0';
     b->styles.count = 0;
+    b->blocks.count = 0;
     tam_render_links_free(&b->links);
     free(b->anchor_index);
     free(b->anchor_next);
@@ -94,6 +95,7 @@ void tam_render_buf_free(struct tam_render_buf *b)
     free(b->data);
     tam_render_styles_free(&b->styles);
     tam_render_links_free(&b->links);
+    free(b->blocks.items);
     free(b->anchor_index);
     free(b->anchor_next);
     *b = (struct tam_render_buf){0};
@@ -610,6 +612,27 @@ static bool grow_array(void **arr, size_t *cap, size_t need, size_t elem)
     *arr = grown;
     *cap = next;
     return true;
+}
+
+void tam__rbuf_add_block(struct tam_render_buf *b, size_t start,
+                         enum tam_render_block_kind kind, int level)
+{
+    if (b->oom || start >= b->len)
+        return;
+    /* A table inside <pre> is part of the code around it. */
+    while (b->blocks.count > 0 &&
+           b->blocks.items[b->blocks.count - 1].start >= (off_t)start)
+        b->blocks.count--;
+    void *items = b->blocks.items;
+    if (!grow_array(&items, &b->blocks.cap, b->blocks.count + 1,
+                    sizeof(*b->blocks.items))) {
+        b->oom = true;
+        return;
+    }
+    b->blocks.items = items;
+    b->blocks.items[b->blocks.count++] = (struct tam_render_block){
+        .start = (off_t)start, .end = (off_t)b->len,
+        .kind = (unsigned char)kind, .level = (unsigned char)level};
 }
 
 struct tam__rtable_row *tam__rtable_add_row(struct tam__rtable *t)

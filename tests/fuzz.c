@@ -417,7 +417,37 @@ static void fuzz_render(const uint8_t *data, size_t len, int fmt) {
     tam_render_buf_free(&b);
 }
 
-static void fuzz_md(const uint8_t *data, size_t len) { fuzz_render(data, len, 0); }
+/* Blocks are in order and do not overlap. */
+static void check_blocks(const struct tam_render_buf *b)
+{
+    off_t at = 0;
+    for (size_t i = 0; i < b->blocks.count; i++) {
+        const struct tam_render_block *k = &b->blocks.items[i];
+        assert(k->start >= at && k->end > k->start && k->end <= (off_t)b->len);
+        assert(k->kind <= TAM_RENDER_BLOCK_RULE);
+        at = k->end;
+    }
+}
+
+static void fuzz_md(const uint8_t *data, size_t len)
+{
+    fuzz_render(data, len, 0);
+    int width = 1 + (int)(len % 80);
+    struct tam_render_buf b = {0};
+    tam_render_markdown_reader(&b, (const char *)data, len, width);
+    if (!b.oom) {
+        check_blocks(&b);
+        off_t at = 0;
+        for (size_t i = 0; i <= b.blocks.count; i++) {
+            off_t end = i < b.blocks.count ? b.blocks.items[i].start : (off_t)b.len;
+            for (; at < end; at++)
+                assert(b.data[at] == '\n');
+            if (i < b.blocks.count)
+                at = b.blocks.items[i].end;
+        }
+    }
+    tam_render_buf_free(&b);
+}
 static void fuzz_html(const uint8_t *data, size_t len)
 {
     fuzz_render(data, len, 1);
@@ -425,6 +455,7 @@ static void fuzz_html(const uint8_t *data, size_t len)
     struct tam_render_buf buf = {0};
     tam_render_html_reader(&buf, (const char *)data, len, width);
     if (!buf.oom) {
+        check_blocks(&buf);
         struct tam_html_document *doc = tam_html_document_from_text(&buf, width);
         assert(doc);
         size_t cap = tam_render_row_capacity(width);

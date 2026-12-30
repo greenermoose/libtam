@@ -1,4 +1,4 @@
-.TH TAM_RENDER 3 "libtam 0.59.0" "libtam" "LIBTAM"
+.TH TAM_RENDER 3 "libtam 0.60.0" "libtam" "LIBTAM"
 .SH NAME
 tam_render \- buffered document source and in-memory document rendering
 .SH SYNOPSIS
@@ -53,6 +53,8 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                       int width, bool ascii);
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                   int width, bool ascii);
+void tam_render_markdown_reader(struct tam_render_buf *b, const char *src,
+                         size_t len, int width);
 void tam_render_html_reader(struct tam_render_buf *b, const char *src,
                          size_t len, int width);
 char *tam_html_decode_entities(const char *src, size_t len);
@@ -135,6 +137,17 @@ Renderer input is capped at
 .B tam_render_html_reader
 renders Unicode entities and retains prose with hard breaks and styled
 link labels. Its width controls rules and tables.
+.B tam_render_markdown_reader
+does the same for Markdown, for a program that wraps lines itself, such as a
+window. Each paragraph, heading, list item and quote is one line, code is not
+indented, and a link shows its label without the address.
+.PP
+Both reader forms fill in
+.IR b->blocks :
+the byte range and kind of each paragraph, heading, list item, quote, code
+block, table or diagram, and rule, in order and without overlap. Code and
+tables are for a fixed-width font.
+.PP
 .B tam_html_document_from_text
 copies this text for reflow and takes ownership of the style and link
 tables on success. Rows wrap at spaces when possible and keep grapheme

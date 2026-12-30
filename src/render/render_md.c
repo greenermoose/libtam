@@ -1,6 +1,7 @@
 #include "render_internal.h"
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -19,6 +20,7 @@
 struct md_inline {
     const char     *base;   /* the run the table describes */
     const uint32_t *match;  /* at '[' or '(': offset of its partner, else MD_NONE */
+    bool reader;            /* show a link's label without its address */
 };
 
 /* Pair `open` with `close` across s[0..len), as the old forward scans did:
@@ -168,7 +170,13 @@ static void inline_span(const struct md_inline *c, struct tam_render_buf *out,
                     tam__rbuf_fill_style(out, s0, s1, TAM_RENDER_STYLE_LINK);
                     if (url_len > 0 && s1 > s0)
                         tam__rbuf_add_link(out, s0, s1, s + url_start, url_len);
-                    if (url_len > 0 &&
+                    if (c->reader) {
+                        if (url_len > 0 && s1 == s0) {
+                            tam__rbuf_putn(out, s + url_start, url_len);
+                            tam__rbuf_push_span(out, s0, out->len, TAM_RENDER_STYLE_LINK);
+                            tam__rbuf_add_link(out, s0, out->len, s + url_start, url_len);
+                        }
+                    } else if (url_len > 0 &&
                         !(url_len == lbl_len &&
                           memcmp(s + start, s + url_start, url_len) == 0)) {
                         size_t u0 = out->len;
@@ -257,9 +265,10 @@ static void inline_span(const struct md_inline *c, struct tam_render_buf *out,
     }
 }
 
-static void inline_md(struct tam_render_buf *out, const char *s, size_t len)
+static void inline_md(struct tam_render_buf *out, const char *s, size_t len,
+                      bool reader)
 {
-    struct md_inline c = { .base = s, .match = NULL };
+    struct md_inline c = { .base = s, .match = NULL, .reader = reader };
     uint32_t *match = NULL;
     if (len > 0 && memchr(s, '[', len)) {
         if (len >= MD_NONE || !(match = tam_reallocarray(NULL, len, sizeof(*match)))) {
@@ -325,7 +334,8 @@ static bool is_table_sep(const char *line, size_t len)
     return has_dash && has_pipe;
 }
 
-static bool parse_table_row(const char *line, size_t len, struct tam__rtable *t)
+static bool parse_table_row(const char *line, size_t len, struct tam__rtable *t,
+                            bool reader)
 {
     size_t i = 0;
     while (i < len && isspace((unsigned char)line[i]))
@@ -358,7 +368,7 @@ static bool parse_table_row(const char *line, size_t len, struct tam__rtable *t)
         while (ce > cs && isspace((unsigned char)line[ce - 1]))
             ce--;
         tam_render_buf_init(&cell);
-        inline_md(&cell, line + cs, ce - cs);
+        inline_md(&cell, line + cs, ce - cs, reader);
         if (ncols == cap) {
             cap *= 2;
             struct tam_render_buf *grown = realloc(cells, cap * sizeof(*cells));
@@ -494,7 +504,7 @@ static bool is_list_continuation(const char *src, size_t len, const char *cl,
 }
 
 static void emit_heading(struct tam_render_buf *b, int level, const char *text,
-                         size_t len, int width, bool ascii)
+                         size_t len, int width, bool ascii, bool reader)
 {
     const struct tam_render_box *box = tam_render_box_chars(ascii);
     unsigned char hstyle = level == 1 ? TAM_RENDER_STYLE_H1
@@ -504,13 +514,15 @@ static void emit_heading(struct tam_render_buf *b, int level, const char *text,
     size_t anchor_byte = b->len;
     struct tam_render_buf tmp;
     tam_render_buf_init(&tmp);
-    inline_md(&tmp, text, len);
+    inline_md(&tmp, text, len, reader);
     tam__rbuf_fill_style(&tmp, 0, tmp.len, hstyle);
     const char *s = tmp.data ? tmp.data : "";
     tam__rbuf_add_heading_anchor(b, s, tmp.len, anchor_byte);
 
-    tam__rbuf_wrap_styled(b, &tmp, width, "", "", TAM_RENDER_STYLE_NONE);
-    if (level <= 2) {
+    tam__rbuf_wrap_styled(b, &tmp, reader ? INT_MAX : width, "", "", TAM_RENDER_STYLE_NONE);
+    if (reader) {
+        tam__rbuf_add_block(b, anchor_byte, TAM_RENDER_BLOCK_HEADING, level);
+    } else if (level <= 2) {
         int w = tam__render_str_width(s, strlen(s));
         if (w > width)
             w = width;
@@ -524,12 +536,28 @@ static void emit_heading(struct tam_render_buf *b, int level, const char *text,
     tam_render_buf_free(&tmp);
 }
 
-void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
-                     int width, bool ascii)
+/* Write out the paragraph collected so far, if any. */
+static void flush_para(struct tam_render_buf *b, struct tam_render_buf *para,
+                       int width, bool reader)
+{
+    if (para->len == 0)
+        return;
+    tam__rbuf_blank_line(b);
+    size_t start = b->len;
+    tam__rbuf_wrap_styled(b, para, width, "", "", TAM_RENDER_STYLE_NONE);
+    if (reader)
+        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH, 0);
+    b->oom |= para->oom;
+    tam_render_buf_clear(para);
+}
+
+static void render_markdown(struct tam_render_buf *b, const char *src, size_t len,
+                            int width, bool ascii, bool reader)
 {
     const struct tam_render_box *box = tam_render_box_chars(ascii);
     if (width < 20)
         width = 20;
+    int flow_width = reader ? INT_MAX : width;
 
     struct tam_render_buf para;
     tam_render_buf_init(&para);
@@ -545,11 +573,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
         while (ws < llen && isspace((unsigned char)line[ws]))
             ws++;
         if (ws == llen) {
-            if (para.len > 0) {
-                tam__rbuf_blank_line(b);
-                tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                tam_render_buf_clear(&para);
-            }
+            flush_para(b, &para, flow_width, reader);
             pos = next;
             continue;
         }
@@ -557,11 +581,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
         // Fenced code block (``` or ~~~).
         if (llen >= 3 && ((line[0] == '`' && line[1] == '`' && line[2] == '`') ||
                           (line[0] == '~' && line[1] == '~' && line[2] == '~'))) {
-            if (para.len > 0) {
-                tam__rbuf_blank_line(b);
-                tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                tam_render_buf_clear(&para);
-            }
+            flush_para(b, &para, flow_width, reader);
             char fence = line[0];
             size_t flen = 0;
             while (flen < llen && line[flen] == fence)
@@ -600,6 +620,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
             }
 
             tam__rbuf_blank_line(b);
+            size_t code_start = b->len;
             if (is_mermaid) {
                 tam_render_mermaid(b, code.data ? code.data : "", code.len,
                                width, ascii);
@@ -610,12 +631,17 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                     size_t clen = 0;
                     cp = next_line(code.data, code.len, cp, &cl, &clen);
                     size_t cs = b->len;
-                    tam__rbuf_puts(b, "    ");
+                    if (!reader)
+                        tam__rbuf_puts(b, "    ");
                     tam__rbuf_putn(b, cl, clen);
-                    tam__rbuf_push_span(b, cs, b->len, TAM_RENDER_STYLE_CODE);
+                    tam__rbuf_push_span(b, cs, b->len, reader
+                        ? TAM_RENDER_STYLE_PREFORMATTED : TAM_RENDER_STYLE_CODE);
                     tam__rbuf_putc(b, '\n');
                 }
             }
+            if (reader)
+                tam__rbuf_add_block(b, code_start, is_mermaid
+                    ? TAM_RENDER_BLOCK_TABLE : TAM_RENDER_BLOCK_CODE, 0);
             tam_render_buf_free(&code);
             continue;
         }
@@ -624,29 +650,23 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
         int hlevel = 0;
         size_t ts = 0, te = 0;
         if (is_atx_heading(line, llen, &hlevel, &ts, &te)) {
-            if (para.len > 0) {
-                tam__rbuf_blank_line(b);
-                tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                tam_render_buf_clear(&para);
-            }
-            emit_heading(b, hlevel, line + ts, te - ts, width, ascii);
+            flush_para(b, &para, flow_width, reader);
+            emit_heading(b, hlevel, line + ts, te - ts, width, ascii, reader);
             pos = next;
             continue;
         }
 
         // Horizontal rule.
         if (is_hrule(line, llen)) {
-            if (para.len > 0) {
-                tam__rbuf_blank_line(b);
-                tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                tam_render_buf_clear(&para);
-            }
+            flush_para(b, &para, flow_width, reader);
             tam__rbuf_blank_line(b);
             int rw = width > 72 ? 72 : width;
             size_t rs = b->len;
             tam__rbuf_repeat(b, box->h, rw);
             tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
             tam__rbuf_putc(b, '\n');
+            if (reader)
+                tam__rbuf_add_block(b, rs, TAM_RENDER_BLOCK_RULE, 0);
             pos = next;
             continue;
         }
@@ -657,13 +677,9 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
             size_t l2_len = 0;
             size_t n2 = next_line(src, len, next, &l2, &l2_len);
             if (is_table_sep(l2, l2_len)) {
-                if (para.len > 0) {
-                    tam__rbuf_blank_line(b);
-                    tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                    tam_render_buf_clear(&para);
-                }
+                flush_para(b, &para, flow_width, reader);
                 struct tam__rtable t = {.has_header = true};
-                parse_table_row(line, llen, &t);
+                parse_table_row(line, llen, &t, reader);
                 pos = n2;
                 while (pos < len) {
                     const char *rl = NULL;
@@ -674,12 +690,15 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                         rws++;
                     if (rws >= rlen || rl[rws] != '|')
                         break;
-                    if (!parse_table_row(rl, rlen, &t))
+                    if (!parse_table_row(rl, rlen, &t, reader))
                         break;
                     pos = rnext;
                 }
                 tam__rbuf_blank_line(b);
+                size_t table_start = b->len;
                 tam__render_table(b, &t, width, ascii);
+                if (reader)
+                    tam__rbuf_add_block(b, table_start, TAM_RENDER_BLOCK_TABLE, 0);
                 tam__rtable_free(&t);
                 continue;
             }
@@ -687,11 +706,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
 
         // Blockquote.
         if (line[ws] == '>') {
-            if (para.len > 0) {
-                tam__rbuf_blank_line(b);
-                tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                tam_render_buf_clear(&para);
-            }
+            flush_para(b, &para, flow_width, reader);
             tam__rbuf_blank_line(b);
             struct tam_render_buf bq;
             tam_render_buf_init(&bq);
@@ -709,13 +724,17 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                     qs++;
                 if (bq.len > 0)
                     tam__rbuf_putc(&bq, ' ');
-                inline_md(&bq, ql + qs, qlen - qs);
+                inline_md(&bq, ql + qs, qlen - qs, reader);
                 pos = qnext;
             }
-            char pfx[8];
-            snprintf(pfx, sizeof(pfx), "%s ", box->v);
+            char pfx[8] = "";
+            if (!reader)
+                snprintf(pfx, sizeof(pfx), "%s ", box->v);
             tam__rbuf_fill_style(&bq, 0, bq.len, TAM_RENDER_STYLE_QUOTE);
-            tam__rbuf_wrap_styled(b, &bq, width, pfx, pfx, TAM_RENDER_STYLE_QUOTE);
+            size_t quote_start = b->len;
+            tam__rbuf_wrap_styled(b, &bq, flow_width, pfx, pfx, TAM_RENDER_STYLE_QUOTE);
+            if (reader)
+                tam__rbuf_add_block(b, quote_start, TAM_RENDER_BLOCK_QUOTE, 0);
             tam_render_buf_free(&bq);
             continue;
         }
@@ -728,9 +747,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
         if (parse_list_item(line, llen, &indent, &ordered, num_buf,
                             sizeof(num_buf), &off)) {
             if (para.len > 0) {
-                tam__rbuf_blank_line(b);
-                tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-                tam_render_buf_clear(&para);
+                flush_para(b, &para, flow_width, reader);
             } else if (b->len > 0) {
                 tam__rbuf_newline(b);
             }
@@ -766,7 +783,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
             }
             struct tam_render_buf item;
             tam_render_buf_init(&item);
-            inline_md(&item, raw_item.data ? raw_item.data : "", raw_item.len);
+            inline_md(&item, raw_item.data ? raw_item.data : "", raw_item.len, reader);
             tam_render_buf_free(&raw_item);
             int level = indent / 2;
             if (level > 4)
@@ -787,7 +804,11 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                 memset(cpfx, ' ', (size_t)cw);
                 cpfx[cw] = '\0';
             }
-            tam__rbuf_wrap_styled(b, &item, width, fpfx, cpfx, TAM_RENDER_STYLE_BOLD);
+            size_t item_start = b->len;
+            tam__rbuf_wrap_styled(b, &item, flow_width, fpfx, cpfx, reader
+                ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_BOLD);
+            if (reader)
+                tam__rbuf_add_block(b, item_start, TAM_RENDER_BLOCK_ITEM, level);
             tam_render_buf_free(&item);
             continue;
         }
@@ -809,7 +830,7 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
                     }
                     if (all_mark) {
                         emit_heading(b, mark == '=' ? 1 : 2, line, llen,
-                                     width, ascii);
+                                     width, ascii, reader);
                         pos = n2;
                         continue;
                     }
@@ -820,13 +841,23 @@ void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
         // Accumulate paragraph text.
         if (para.len > 0)
             tam__rbuf_putc(&para, ' ');
-        inline_md(&para, line + ws, llen - ws);
+        inline_md(&para, line + ws, llen - ws, reader);
         pos = next;
     }
 
-    if (para.len > 0) {
-        tam__rbuf_blank_line(b);
-        tam__rbuf_wrap_styled(b, &para, width, "", "", TAM_RENDER_STYLE_NONE);
-    }
+    flush_para(b, &para, flow_width, reader);
+    b->oom |= para.oom;
     tam_render_buf_free(&para);
+}
+
+void tam_render_markdown(struct tam_render_buf *b, const char *src, size_t len,
+                     int width, bool ascii)
+{
+    render_markdown(b, src, len, width, ascii, false);
+}
+
+void tam_render_markdown_reader(struct tam_render_buf *b, const char *src,
+                                size_t len, int width)
+{
+    render_markdown(b, src, len, width, false, true);
 }

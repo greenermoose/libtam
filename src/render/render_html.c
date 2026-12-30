@@ -337,10 +337,13 @@ static void end_cell(struct tam_render_buf *b, struct tam__rtable *table,
 }
 
 static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
-                      int width, bool ascii)
+                      int width, bool ascii, bool reader)
 {
     tam__rbuf_blank_line(b);
+    size_t start = b->len;
     tam__render_table(b, table, width, ascii);
+    if (reader)
+        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_TABLE, 0);
     tam__rtable_free(table);
 }
 
@@ -351,6 +354,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
     if (width < 20)
         width = 20;
     int flow_width = retained ? INT_MAX : width;
+    int li_level = 0;
 
     struct tam_render_buf text;
     tam_render_buf_init(&text);
@@ -500,6 +504,8 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                                                      text.len, h_anchor);
                     tam__rbuf_fill_style(&text, 0, text.len, hstyle);
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
+                    if (reader)
+                        tam__rbuf_add_block(b, h_anchor, TAM_RENDER_BLOCK_HEADING, heading);
                     if (!reader && heading <= 2) {
                         int w = tam__render_str_width(text.data, text.len);
                         if (w > width)
@@ -520,14 +526,20 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         snprintf(pfx, sizeof(pfx), "%s ", box->v);
                     tam__rbuf_blank_line(b);
                     tam__rbuf_fill_style(&text, 0, text.len, TAM_RENDER_STYLE_QUOTE);
+                    size_t start = b->len;
                     tam__rbuf_wrap_styled(b, &text, flow_width, pfx, pfx, TAM_RENDER_STYLE_QUOTE);
+                    if (reader)
+                        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_QUOTE, 0);
                 } else if (in_li) {
                     if (reader && prior_list_depth != list_depth)
                         tam__rbuf_blank_line(b);
                     else
                         tam__rbuf_newline(b);
+                    size_t start = b->len;
                     tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp,
                         reader ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_BOLD);
+                    if (reader)
+                        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_ITEM, li_level);
                     in_li = false;
                     prior_list_depth = list_depth;
                 } else if (reader && (in_term || in_definition)) {
@@ -535,16 +547,22 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         tam__rbuf_blank_line(b);
                     if (in_term)
                         tam__rbuf_fill_style(&text, 0, text.len, TAM_RENDER_STYLE_BOLD);
+                    size_t start = b->len;
                     const char *prefix = in_definition ? "    " : "";
                     tam__rbuf_wrap_styled(b, &text, flow_width, prefix, prefix,
                         in_definition ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_NONE);
+                    tam__rbuf_add_block(b, start, in_definition
+                        ? TAM_RENDER_BLOCK_ITEM : TAM_RENDER_BLOCK_PARAGRAPH, 0);
                     after_term = in_term;
                 } else {
                     if (reader && after_break)
                         tam__rbuf_newline(b);
                     else
                         tam__rbuf_blank_line(b);
+                    size_t start = b->len;
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
+                    if (reader)
+                        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH, 0);
                     prior_list_depth = -1;
                 }
                 tam_render_buf_clear(&text);
@@ -641,8 +659,12 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                 tam__rbuf_repeat(b, box->h, width > 72 ? 72 : width);
                 tam__rbuf_push_span(b, rs, b->len, TAM_RENDER_STYLE_RULE);
                 tam__rbuf_putc(b, '\n');
+                if (reader)
+                    tam__rbuf_add_block(b, rs, TAM_RENDER_BLOCK_RULE, 0);
             } else if (tag_eq(name, "pre")) {
                 if (!closing) {
+                    if (reader && in_pre)
+                        tam__rbuf_add_block(b, pre_start, TAM_RENDER_BLOCK_CODE, 0);
                     in_pre = true;
                     tam__rbuf_blank_line(b);
                     pre_start = b->len;
@@ -651,8 +673,10 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     if (in_pre && b->len > pre_start)
                         tam__rbuf_fill_style(b, pre_start, b->len,
                             reader ? TAM_RENDER_STYLE_PREFORMATTED : TAM_RENDER_STYLE_CODE);
-                    in_pre = false;
                     tam__rbuf_newline(b);
+                    if (reader && in_pre)
+                        tam__rbuf_add_block(b, pre_start, TAM_RENDER_BLOCK_CODE, 0);
+                    in_pre = false;
                 }
             } else if (tag_eq(name, "blockquote")) {
                 in_quote = !closing;
@@ -675,6 +699,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     if (list_depth > 0 && list_ordered[list_depth - 1])
                         list_index[list_depth - 1]++;
                     int lvl = list_depth > 0 ? list_depth - 1 : 0;
+                    li_level = lvl;
                     int p = 0;
                     for (int s = 0; s < lvl * 2; s++)
                         li_fp[p++] = ' ';
@@ -699,8 +724,11 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                             tam__rbuf_blank_line(b);
                         else
                             tam__rbuf_newline(b);
+                        size_t start = b->len;
                         tam__rbuf_wrap_styled(b, &text, flow_width, li_fp, li_cp,
                             reader ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_BOLD);
+                        if (reader)
+                            tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_ITEM, li_level);
                         tam_render_buf_clear(&text);
                         prior_list_depth = list_depth;
                     }
@@ -749,7 +777,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                 }
                 if (in_table) {
                     /* A nested table: the outer table so far is shown first. */
-                    end_table(b, &table, width, ascii);
+                    end_table(b, &table, width, ascii, reader);
                     in_table = false;
                 }
                 if (!closing) {
@@ -815,12 +843,17 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
             tam__rbuf_newline(b);
         else
             tam__rbuf_blank_line(b);
+        size_t start = b->len;
         tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
+        if (reader)
+            tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH, 0);
     }
+    if (reader && in_pre)
+        tam__rbuf_add_block(b, pre_start, TAM_RENDER_BLOCK_CODE, 0);
     if (in_cell)
         end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
     if (in_table)
-        end_table(b, &table, width, ascii);
+        end_table(b, &table, width, ascii, reader);
 
     b->oom |= cell_buf.oom || heading_id.oom || attr_id.oom ||
               link_text.oom || link_href.oom || text.oom;

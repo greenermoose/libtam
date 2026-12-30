@@ -194,7 +194,33 @@ _Static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64");
 
 #define TAM_RENDER_MAX_INPUT (16 * 1024 * 1024)
 
-/* Rendered text with its styles and links. Only data, len, styles and links
+/* What a run of rendered text is, for a program that lays it out itself. The
+ * reader forms fill these in, in byte order and without overlap; blank lines
+ * between blocks belong to none. Tables include diagrams. */
+enum tam_render_block_kind {
+    TAM_RENDER_BLOCK_PARAGRAPH = 0,
+    TAM_RENDER_BLOCK_HEADING,   /* level 1 to 6 */
+    TAM_RENDER_BLOCK_ITEM,      /* level 0 and up; starts with a HANGING_PREFIX span */
+    TAM_RENDER_BLOCK_QUOTE,
+    TAM_RENDER_BLOCK_CODE,      /* fixed width, one line per newline */
+    TAM_RENDER_BLOCK_TABLE,     /* fixed width, drawn for the width given */
+    TAM_RENDER_BLOCK_RULE       /* a line across the page */
+};
+
+struct tam_render_block {
+    off_t start;
+    off_t end;                  /* past its last newline */
+    unsigned char kind;
+    unsigned char level;
+};
+
+struct tam_render_blocks {
+    struct tam_render_block *items;
+    size_t count;
+    size_t cap;
+};
+
+/* Rendered text with its styles, links and blocks. Only those, data and len
  * are for callers; the rest belongs to the renderers. */
 struct tam_render_buf {
     char *data;
@@ -202,6 +228,7 @@ struct tam_render_buf {
     size_t cap;
     struct tam_render_styles styles;
     struct tam_render_links links;
+    struct tam_render_blocks blocks;
     size_t *anchor_index;
     size_t anchor_index_cap;
     size_t *anchor_next;
@@ -249,6 +276,12 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
  * controls rules and tables. Entities are decoded as Unicode. */
 void tam_render_html_reader(struct tam_render_buf *b, const char *src,
                             size_t len, int width);
+/* Render Markdown for a program that wraps lines itself, such as a window.
+ * Each paragraph, heading, list item and quote is one line; code is not
+ * indented; a link shows its label without the address, which the link table
+ * has. The width controls rules, tables and diagrams. */
+void tam_render_markdown_reader(struct tam_render_buf *b, const char *src,
+                                size_t len, int width);
 /* Decode a text or attribute fragment without interpreting markup.
  * The caller frees the result. */
 char *tam_html_decode_entities(const char *src, size_t len);

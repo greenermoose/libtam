@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- gen-compose.lua: compile layouts/compose into a private C table.
 --
 -- Usage: lua tools/gen-compose.lua INPUT OUTPUT

@@ -3,7 +3,7 @@ local T = require("tam_test")
 local process = require("tam_test.process")
 
 local S = T.suite("gen_compose")
-local lua = os.getenv("LUA") or "lua"
+local lua = os.getenv("LUA") or "lua5.5"
 
 local function compile(text)
     local code, message, output

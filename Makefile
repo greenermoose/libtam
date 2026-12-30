@@ -57,7 +57,7 @@ SESSION_LIBS ?= $(shell pkg-config --libs $(SESSION_PC) 2>/dev/null)
 WAYLAND_INTEROP_CFLAGS ?= $(shell pkg-config --cflags wayland-client wayland-server 2>/dev/null)
 WAYLAND_INTEROP_LIBS ?= $(shell pkg-config --libs wayland-client wayland-server 2>/dev/null)
 
-LUA ?= lua
+LUA ?= lua5.5
 TIMING ?= 1
 export TIMING
 

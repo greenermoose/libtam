@@ -1,6 +1,7 @@
 # B7: the escape timeout breaks up a sequence split across reads
 
-- **Status:** Fixed in dev; consumer checks pass; not yet accepted
+- **Status:** Fix available (fixed in dev; consumer checks pass; not
+  yet accepted)
 - **Severity:** medium
 - **Affected versions:** 0.20.6 and 0.20.7
 - **Fixed in:** 0.20.8 (W37)

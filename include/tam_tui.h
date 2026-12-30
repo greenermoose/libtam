@@ -93,7 +93,8 @@ typedef struct {
     bool             ctrl_backspace; /* bare BS means Ctrl+Backspace */
 } tam_tui_options_t;
 
-/* NULL with errno set on failure; the terminal is then left as it was. */
+/* NULL with errno set on failure; the terminal is then left as it was. On
+ * success the programs started from here use text too (tam_ui_pass_on). */
 tam_tui_t *tam_tui_open(const tam_tui_options_t *options);
 void tam_tui_close(tam_tui_t *t);
 

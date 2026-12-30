@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W105
+Updated: 2026-12-30, with W106
 
 
 STATE
+
+  0.61.1 on dev (W106): tam_tui_open passes on that this is a text
+  program, so what it starts does not open a window.
 
   0.61.0 on dev (W105): tam_render_source_reader gives a file in its
   reader form, for the tam-view window.

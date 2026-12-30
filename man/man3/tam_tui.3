@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.61.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.61.1" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -53,7 +53,9 @@ With a terminal in the options,
 turns on raw input, the alternate screen, bracketed paste and the mouse
 (unless
 .I no_mouse
-is set) and hides the cursor, and
+is set) and hides the cursor.
+Programs started afterwards use text too: it calls
+.BR tam_ui_pass_on (3).
 .B tam_tui_close
 calls
 .BR tam_tty_close .

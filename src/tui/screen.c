@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* The screen: a grid of cells, and writing only what changed. */
 #include "internal.h"
+#include "tam_ui.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -144,6 +145,8 @@ tam_tui_t *tam_tui_open(const tam_tui_options_t *options)
             return NULL;
         }
     }
+    /* What it starts shows itself as text too. */
+    (void)tam_ui_pass_on(TAM_UI_TUI);
     return t;
 }
 

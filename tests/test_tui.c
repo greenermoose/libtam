@@ -733,10 +733,13 @@ static void on_a_pty(void)
 	tam_tty_t tty;
 	CHECK(tam_tty_open(&tty, slave, slave) == 0);
 	tam_tui_options_t o = {.tty = &tty};
+	setenv("TAM_UI", "gui", 1);
 	tam_tui_t *t = tam_tui_open(&o);
 	CHECK(t != NULL);
 	if (t == NULL)
 		return;
+	/* What it starts uses text too. */
+	CHECK(strcmp(getenv("TAM_UI"), "tui") == 0);
 	CHECK(tty.raw && tty.alt_screen && tty.cursor_hidden && tty.paste_on);
 	static char buf[65536];
 	drain(master, buf, sizeof(buf));

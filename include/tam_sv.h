@@ -98,6 +98,9 @@ bool tam_sv_split_byte(tam_sv_t sv, char delim,
  * while lines remain, false when *sv is empty. */
 bool tam_sv_next_line(tam_sv_t *sv, tam_sv_t *out_line);
 
+/* True when item is non-empty and matches one delim-separated entry of list. */
+bool tam_sv_list_contains(tam_sv_t list, char delim, const char *item);
+
 #ifdef __cplusplus
 }
 #endif

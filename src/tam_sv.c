@@ -190,3 +190,14 @@ bool tam_sv_next_line(tam_sv_t *sv, tam_sv_t *out_line) {
     if (out_line) *out_line = line;
     return true;
 }
+
+bool tam_sv_list_contains(tam_sv_t list, char delim, const char *item) {
+    if (!item || !*item) return false;
+    while (!tam_sv_is_empty(list)) {
+        tam_sv_t part;
+        bool more = tam_sv_split_byte(list, delim, &part, &list);
+        if (tam_sv_eq_cstr(part, item)) return true;
+        if (!more) break;
+    }
+    return false;
+}

@@ -149,6 +149,28 @@ static void test_find_split_lines(void) {
     assert(!tam_sv_next_line(NULL, &line));
 }
 
+static void test_list_contains(void) {
+    assert(!tam_sv_list_contains(TAM_SV_EMPTY, ',', "next"));
+    assert(!tam_sv_list_contains(TAM_SV_LIT("refresh,next"), ',', NULL));
+    assert(!tam_sv_list_contains(TAM_SV_LIT("refresh,next"), ',', ""));
+    assert(!tam_sv_list_contains(TAM_SV_LIT(",,"), ',', ""));
+
+    assert(tam_sv_list_contains(TAM_SV_LIT("only"), ',', "only"));
+    assert(!tam_sv_list_contains(TAM_SV_LIT("only"), ',', "on"));
+
+    tam_sv_t list = TAM_SV_LIT("refresh,next,prev");
+    assert(tam_sv_list_contains(list, ',', "refresh"));
+    assert(tam_sv_list_contains(list, ',', "next"));
+    assert(tam_sv_list_contains(list, ',', "prev"));
+    assert(!tam_sv_list_contains(list, ',', "nex"));
+    assert(!tam_sv_list_contains(list, ',', "refresh,next"));
+
+    tam_sv_t sparse = TAM_SV_LIT(",refresh,,next,");
+    assert(tam_sv_list_contains(sparse, ',', "refresh"));
+    assert(tam_sv_list_contains(sparse, ',', "next"));
+    assert(!tam_sv_list_contains(sparse, ',', ""));
+}
+
 static void test_parse_sv(void) {
     /* Non-NUL-terminated sub-slices parsed directly */
     tam_sv_t buf = TAM_SV_LIT("id=-42,u=18446744073709551615,f=3.25e2,b=YES\n");
@@ -196,6 +218,7 @@ int main(void) {
     test_prefix_suffix_slice();
     test_trim();
     test_find_split_lines();
+    test_list_contains();
     test_parse_sv();
     printf("test_sv: passed\n");
     return 0;

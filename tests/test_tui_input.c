@@ -936,6 +936,64 @@ static void editor_input(void)
     tam_tui_close(t);
 }
 
+static void guide_open_test(void)
+{
+    char dir[] = "/tmp/libtam-guide-XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char stub[256], logf[256];
+    snprintf(stub, sizeof(stub), "%s/tam-stub", dir);
+    snprintf(logf, sizeof(logf), "%s/args.txt", dir);
+    FILE *f = fopen(stub, "w");
+    CHECK(f != NULL);
+    fprintf(f, "#!/bin/sh\nprintf '%%s\\n' \"$@\" > \"%s\"\n", logf);
+    fclose(f);
+    CHECK(chmod(stub, 0755) == 0);
+
+    setenv("TAM_GUIDE_BIN", stub, 1);
+    open_screen(24, 80);
+    /* Default page derives from the actions table program name. */
+    CHECK(tam_tui_guide_page(t) != NULL &&
+          strcmp(tam_tui_guide_page(t), "demo") == 0);
+    tam_tui_guide_set(t, "tam-file");
+    CHECK(strcmp(tam_tui_guide_page(t), "tam-file") == 0);
+
+    /* Open Guide modal, press Enter -> invokes TAM_GUIDE_BIN show --tui tam-file */
+    CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
+    draw();
+    CHECK(send("\r").type == TAM_TUI_EVENT_CANCEL);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_NONE);
+
+    f = fopen(logf, "r");
+    CHECK(f != NULL);
+    char got[128] = {0};
+    size_t n = fread(got, 1, sizeof(got) - 1, f);
+    fclose(f);
+    CHECK(n > 0 && strcmp(got, "show\n--tui\ntam-file\n") == 0);
+
+    /* Missing binary keeps modal open with error notice cleanly. */
+    setenv("TAM_GUIDE_BIN", "/nonexistent/tam-missing-bin", 1);
+    CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    draw();
+    CHECK(send("\r").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
+    CHECK(send("q").type == TAM_TUI_EVENT_CANCEL);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_NONE);
+
+    /* Disabling guide page lets Enter close help immediately. */
+    tam_tui_guide_set(t, NULL);
+    CHECK(tam_tui_guide_page(t) == NULL);
+    CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    CHECK(send("\r").type == TAM_TUI_EVENT_CANCEL);
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_NONE);
+
+    unsetenv("TAM_GUIDE_BIN");
+    unlink(stub);
+    unlink(logf);
+    rmdir(dir);
+    tam_tui_close(t);
+}
+
 int main(void)
 {
     unsetenv("NO_COLOR");
@@ -947,6 +1005,7 @@ int main(void)
     fixed_rows();
     pointer();
     help_over();
+    guide_open_test();
     line_editor();
     questions();
     menus();

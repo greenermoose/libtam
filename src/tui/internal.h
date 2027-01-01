@@ -101,6 +101,8 @@ struct tam_tui {
     const void      *over;  /* the list or view under the pointer, or NULL */
     size_t           over_index;
     char             menu_title[128];
+    bool             guide_set;
+    char             guide_page[128];
     tui_text_t       clipboard;
     char *(*clipboard_get)(void *, size_t *);
     void (*clipboard_set)(void *, const char *, size_t);

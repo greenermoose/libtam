@@ -6,6 +6,8 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #define ITEMS_MAX 128
 #define BOX_COLS 46
@@ -303,6 +305,83 @@ static void collect_fixed(tui_modal_t *m, const fixed_key_t *keys, size_t n)
 
 #define FIXED(m, keys) collect_fixed(m, keys, sizeof(keys) / sizeof((keys)[0]))
 
+void tam_tui_guide_set(tam_tui_t *t, const char *page)
+{
+    if (t == NULL) return;
+    t->guide_set = true;
+    if (page == NULL || page[0] == '\0')
+        t->guide_page[0] = '\0';
+    else
+        snprintf(t->guide_page, sizeof(t->guide_page), "%s", page);
+}
+
+const char *tam_tui_guide_page(const tam_tui_t *t)
+{
+    if (t == NULL) return NULL;
+    if (t->guide_set)
+        return t->guide_page[0] != '\0' ? t->guide_page : NULL;
+    const char *prog = tui_actions_program(t->actions);
+    return (prog != NULL && prog[0] != '\0') ? prog : NULL;
+}
+
+static bool can_open_guide(const tam_tui_t *t)
+{
+    if (tam_tui_guide_page(t) == NULL) return false;
+    if (t != NULL && t->tty != NULL) return true;
+    const char *bin = getenv("TAM_GUIDE_BIN");
+    return bin != NULL && bin[0] != '\0';
+}
+
+int tam_tui_guide_open(tam_tui_t *t, const char *page)
+{
+    const char *target = (page != NULL && page[0] != '\0')
+                             ? page
+                             : tam_tui_guide_page(t);
+    if (target == NULL || target[0] == '\0') {
+        errno = ENOENT;
+        return -1;
+    }
+    const char *bin = getenv("TAM_GUIDE_BIN");
+    if (bin == NULL || bin[0] == '\0') {
+        if (t != NULL && t->tty == NULL) {
+            errno = ENOTTY;
+            return -1;
+        }
+        bin = "tam";
+    }
+
+    bool resumed = false;
+    if (t != NULL && t->tty != NULL) {
+        if (tam_tui_suspend(t) < 0) return -1;
+        resumed = true;
+    }
+    pid_t pid = fork();
+    if (pid < 0) {
+        int saved = errno;
+        if (resumed) (void)tam_tui_resume(t);
+        errno = saved;
+        return -1;
+    }
+    if (pid == 0) {
+        char *argv[] = {(char *)bin, "show", "--tui", (char *)target, NULL};
+        execvp(bin, argv);
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            int saved = errno;
+            if (resumed) (void)tam_tui_resume(t);
+            errno = saved;
+            return -1;
+        }
+    }
+    if (resumed) (void)tam_tui_resume(t);
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return 0;
+    errno = (WIFEXITED(status) && WEXITSTATUS(status) == 127) ? ENOENT : EIO;
+    return -1;
+}
+
 int tam_tui_help(tam_tui_t *t)
 {
     if (tam_tui_modal(t) == TAM_TUI_MODAL_HELP) return 0;
@@ -566,12 +645,40 @@ static void help_line(void *ctx, size_t index, tam_tui_line_t *out)
 
 static void draw_help(tam_tui_t *t, tui_modal_t *m)
 {
-    tam_tui_rect_t in = box(t, m->label, (int)m->nitems);
+    const char *page = tam_tui_guide_page(t);
+    int extra = page != NULL ? 1 : 0;
+    tam_tui_rect_t in = box(t, m->label, (int)m->nitems + extra);
+    tam_tui_rect_t list_area = in;
+    if (page != NULL && in.rows > 1) list_area.rows = in.rows - 1;
     const tam_tui_view_model_t model = {help_count, help_line, m};
     size_t from = t->drawing.len;
-    tam_tui_view_draw(t, in, &m->view, &model);
+    tam_tui_view_draw(t, list_area, &m->view, &model);
     for (size_t i = from; i < t->drawing.len; i++)
         t->drawing.items[i].kind = TAM_TUI_HIT_NONE;
+    if (page != NULL && in.rows > 1) {
+        tam_tui_rect_t foot = {in.row + in.rows - 1, in.col, 1, in.cols};
+        tam_tui_fill(t, foot, TAM_TUI_ROLE_STATUS);
+        if (m->note[0] != '\0') {
+            tam_tui_put(t, foot, 0, 1, m->note, TAM_TUI_NUL,
+                        TAM_TUI_ROLE_WARNING);
+        } else {
+            char label[64];
+            snprintf(label, sizeof(label), "Enter Guide: %s", page);
+            int w = tam_tui_put(t, foot, 0, 1, label, TAM_TUI_NUL,
+                                TAM_TUI_ROLE_ACCENT);
+            if (w > 0)
+                tui_region(t, (tui_region_t){
+                                  .at = {foot.row, foot.col + 1, 1, w},
+                                  .kind = TAM_TUI_HIT_ACTION,
+                                  .action = "open-guide",
+                                  .front = true});
+            static const char esc[] = "Esc Close";
+            int ew = (int)strlen(esc);
+            if (foot.cols - (1 + w + 2) >= ew)
+                tam_tui_put(t, foot, 0, foot.cols - ew - 1, esc, TAM_TUI_NUL,
+                            TAM_TUI_ROLE_STATUS);
+        }
+    }
 }
 
 static void draw_modal(tam_tui_t *t, tui_modal_t *m)
@@ -851,6 +958,15 @@ static int menu_key(tam_tui_t *t, const tam_key_event_t *key,
     return rc;
 }
 
+static int open_help_guide(tam_tui_t *t, tam_tui_event_t *ev)
+{
+    if (tam_tui_guide_open(t, NULL) == 0)
+        return finished(t, ev, TAM_TUI_EVENT_CANCEL);
+    snprintf(t->modal->note, sizeof(t->modal->note),
+             "Guide unavailable (install tam)");
+    return redraw(ev);
+}
+
 static int help_key(tam_tui_t *t, const tam_key_event_t *key,
                     tam_tui_event_t *ev)
 {
@@ -859,7 +975,9 @@ static int help_key(tam_tui_t *t, const tam_key_event_t *key,
     bool plain = (key->mods & (TAM_MOD_CTRL | TAM_MOD_ALT)) == 0;
     switch (key->type) {
     case TAM_KEY_ESC:
+        return finished(t, ev, TAM_TUI_EVENT_CANCEL);
     case TAM_KEY_ENTER:
+        if (can_open_guide(t)) return open_help_guide(t, ev);
         return finished(t, ev, TAM_TUI_EVENT_CANCEL);
     case TAM_KEY_UP:
         tam_tui_view_scroll(v, m->nitems, -1);
@@ -976,6 +1094,9 @@ int tui_modal_click(tam_tui_t *t, const tui_region_t *r,
     }
     if (!front) /* a click outside a box closes it */
         return finished(t, ev, TAM_TUI_EVENT_CANCEL);
+    if (m->kind == TAM_TUI_MODAL_HELP && r->kind == TAM_TUI_HIT_ACTION &&
+        r->action != NULL && strcmp(r->action, "open-guide") == 0)
+        return open_help_guide(t, ev);
     if (r->kind == TAM_TUI_HIT_ITEM) return choose(t, r->index, true, ev);
     return 0;
 }

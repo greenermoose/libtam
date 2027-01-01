@@ -537,8 +537,20 @@ void tam_tui_menu_title(tam_tui_t *t, const char *title);
 
 /* The keys of the view in use. The "help" action opens it without a call, and
  * so does Ctrl+G over a prompt, question or menu, with the keys that work
- * there. Closing it goes back to them with TAM_TUI_EVENT_REDRAW. */
+ * there. Closing it goes back to them with TAM_TUI_EVENT_REDRAW. Enter opens
+ * the program's offline Guide page when one is available. */
 int tam_tui_help(tam_tui_t *t);
+
+/* Set the offline Guide page opened from tam_tui_help() (e.g. "tam-file").
+ * When unset, defaults to the program name from tam_tui_actions_new().
+ * Pass NULL or "" to disable opening an external Guide page. */
+void tam_tui_guide_set(tam_tui_t *t, const char *page);
+const char *tam_tui_guide_page(const tam_tui_t *t);
+
+/* Suspend the terminal, run `tam show --tui <page>` offline (honoring
+ * TAM_GUIDE_BIN when set), and resume the terminal. Returns 0 on success
+ * or -1 with errno set on failure. */
+int tam_tui_guide_open(tam_tui_t *t, const char *page);
 
 /* ---- Buttons and hit tests ------------------------------------------- */
 

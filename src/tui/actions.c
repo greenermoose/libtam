@@ -2,6 +2,7 @@
 /* One table of actions for keys, hints, menus, help and --binds. The table is
  * turned into an action file, so user files rebind it with the shared rules. */
 #include "internal.h"
+#include "tam_guide.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -683,4 +684,24 @@ int tam_tui_actions_binds(const tam_tui_actions_t *a, tam_tui_write_fn write,
         each_key(a, p.view, print_key, &p);
     }
     return p.rc;
+}
+
+struct visitor {
+    void (*visit)(void *, const tam_tui_action_t *, const char *);
+    void *data;
+    bool own;
+};
+
+static bool visit_binding(void *ctx, const bound_t *b)
+{
+    struct visitor *v = ctx;
+    if (b->own || !v->own) v->visit(v->data, b->action, b->key);
+    return true;
+}
+
+void tam_tui_actions_each(const tam_tui_actions_t *a, const char *view, bool own,
+    void (*visit)(void *, const tam_tui_action_t *, const char *), void *data)
+{
+    struct visitor v = {visit, data, own};
+    if (visit) each_key(a, view ? view : "default", visit_binding, &v);
 }

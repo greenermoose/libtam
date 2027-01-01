@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<protocol name="tam_guide_v1">
+  <interface name="tam_guide_v1" version="1">
+    <description summary="request contextual guidance">
+      Register each surface that handles guidance. Registration lasts until
+      the surface is destroyed. The server sends show only to the client
+      owning the keyboard focus. Ignore events after loss of focus.
+    </description>
+    <request name="enable">
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <event name="show">
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </event>
+  </interface>
+</protocol>

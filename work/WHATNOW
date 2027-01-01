@@ -8,6 +8,9 @@ Updated: 2026-12-30, with W107
 
 STATE
 
+  0.64.0 on dev (W108): 0.64.0: tam_guide.h, the shared Guide with search and offline pages,
+  tam_tui_guide_context, and Guide requests to terminal programs.
+
   0.62.0 on dev (W107): the terminal header has no close X of its own. The
   caller draws it, in room that tam_vte_render_header keeps free.
   tam_vte_header_close_rect is gone; tam-last 0.3.30 needs this version.

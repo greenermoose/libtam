@@ -433,10 +433,12 @@ static void help_over(void)
     IS_LINE("bag");
     send("s\x1a"); /* its undo is kept too */
     IS_LINE("");
-    /* A click elsewhere closes the help, not the prompt under it. */
+    /* Only the X closes the Guide when clicking outside its content. */ 
     send("\x07");
     draw();
-    CHECK(click("Esc Cancel").type == TAM_TUI_EVENT_REDRAW);
+    click("Esc Cancel");
+    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
+    CHECK(click("[X]").type == TAM_TUI_EVENT_REDRAW);
     CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_PROMPT);
     send("\x07");
     tam_tui_dismiss(t);
@@ -945,7 +947,7 @@ static void guide_open_test(void)
     snprintf(logf, sizeof(logf), "%s/args.txt", dir);
     FILE *f = fopen(stub, "w");
     CHECK(f != NULL);
-    fprintf(f, "#!/bin/sh\nprintf '%%s\\n' \"$@\" > \"%s\"\n", logf);
+    fprintf(f, "#!/bin/sh\nprintf '%%s\\n' \"$@\" > \"%s\"\necho OfflineArticle\n", logf);
     fclose(f);
     CHECK(chmod(stub, 0755) == 0);
 
@@ -957,19 +959,35 @@ static void guide_open_test(void)
     tam_tui_guide_set(t, "tam-file");
     CHECK(strcmp(tam_tui_guide_page(t), "tam-file") == 0);
 
-    /* Open Guide modal, press Enter -> invokes TAM_GUIDE_BIN show --tui tam-file */
+    tam_tui_guide_context(t, "Browsing files",
+                          "Open a folder to look inside it. Mark files to work "
+                          "on several at once.");
     CHECK(send("g").type == TAM_TUI_EVENT_REDRAW);
+    draw();
+    {
+        int row, col;
+        CHECK(find("Guide  Browsing files", &row, &col));
+        CHECK(find("Open a folder to look inside it.", &row, &col));
+    }
+    /* Read a page inside the modal, preserving the search. */
     CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_HELP);
     draw();
-    CHECK(send("\r").type == TAM_TUI_EVENT_CANCEL);
-    CHECK(tam_tui_modal(t) == TAM_TUI_MODAL_NONE);
+    int y, x;
+    send("/g"); draw();
+    CHECK(find("Find: g", &y, &x));
+    CHECK(send("\r").type == TAM_TUI_EVENT_REDRAW);
+    draw();
+    CHECK(find("OfflineArticle", &y, &x));
+    escape(); draw();
+    CHECK(find("Find: g", &y, &x));
+    CHECK(click("[X]").type == TAM_TUI_EVENT_CANCEL);
 
     f = fopen(logf, "r");
     CHECK(f != NULL);
     char got[128] = {0};
     size_t n = fread(got, 1, sizeof(got) - 1, f);
     fclose(f);
-    CHECK(n > 0 && strcmp(got, "show\n--tui\ntam-file\n") == 0);
+    CHECK(n > 0 && strcmp(got, "show\n--pipe\nhelp/programs/tam-file.html\n") == 0);
 
     /* Missing binary keeps modal open with error notice cleanly. */
     setenv("TAM_GUIDE_BIN", "/nonexistent/tam-missing-bin", 1);

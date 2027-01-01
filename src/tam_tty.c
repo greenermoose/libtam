@@ -1,6 +1,9 @@
 #include "tam_tty.h"
 #include "tam_b64.h"
 #include "tam_io.h"
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <stdio.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -193,6 +196,7 @@ int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd)
     memset(t, 0, sizeof(*t));
     t->winch_fd = -1;
     t->watch_fd = -1;
+    t->guide_fd = -1;
 
     if (in_fd < 0 || out_fd < 0) {
         errno = EINVAL;
@@ -365,18 +369,23 @@ int tam_tty_read(tam_tty_t *t, void *buf, size_t cap, int timeout_ms)
         return n == 0 ? TAM_TTY_EOF : (int)n;
     }
 
-    struct pollfd pfd[3] = {
+    struct pollfd pfd[4] = {
         { .fd = t->in_fd, .events = POLLIN, .revents = 0 },
         { .fd = t->winch_fd, .events = POLLIN, .revents = 0 },
         { .fd = t->watch_fd, .events = POLLIN, .revents = 0 },
+        { .fd = t->guide_fd, .events = POLLIN },
     };
     /* poll skips a negative descriptor. */
-    int ready = poll(pfd, 3, timeout_ms);
+    int ready = poll(pfd, 4, timeout_ms);
 
     if (ready < 0) return errno == EINTR ? 0 : -1;
     if (ready == 0) return 0;
     if (pfd[1].revents != 0 && tam_tty_resized(t)) return TAM_TTY_RESIZED;
     if (pfd[2].revents != 0) return TAM_TTY_WOKEN;
+    if ((pfd[3].revents & POLLIN) && tam_tty_guide_take(t)) {
+        *(unsigned char *)buf = 7;
+        return 1;
+    }
     if (pfd[0].revents == 0) return 0;
 
     ssize_t n;
@@ -612,5 +621,72 @@ void tam_tty_close(tam_tty_t *t)
         t->winch_fd = -1;
     }
 
+    if (t->guide_fd >= 0) close(t->guide_fd);
+    t->guide_fd = -1;
     t->closed = true;
+}
+
+/* One address per PTY and foreground job. No files to clean up on exit. */
+static socklen_t guide_address(int fd, bool master, struct sockaddr_un *addr)
+{
+    char path[64];
+    pid_t group = tcgetpgrp(fd);
+    if (group <= 0 || (!master && group != getpgrp())) return 0;
+    if (master ? ptsname_r(fd, path, sizeof(path)) : ttyname_r(fd, path, sizeof(path)))
+        return 0;
+    if (strncmp(path, "/dev/pts/", 9)) return 0;
+    addr->sun_family = AF_UNIX;
+    int n = snprintf(addr->sun_path + 1, sizeof(addr->sun_path) - 1,
+                     "tam-guide.%u.%d.%s", (unsigned)getuid(), (int)group, path + 9);
+    if (n <= 0 || (size_t)n >= sizeof(addr->sun_path) - 1) return 0;
+    return (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + n);
+}
+
+int tam_tty_guide_watch(tam_tty_t *t)
+{
+    if (!t || !t->interactive || t->closed) return -1;
+    if (t->guide_fd >= 0) return t->guide_fd;
+    struct sockaddr_un addr = {0};
+    socklen_t len = guide_address(t->in_fd, false, &addr);
+    if (!len) return -1;
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) return -1;
+    int yes = 1;
+    if (setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &yes, sizeof(yes)) ||
+        bind(fd, (struct sockaddr *)&addr, len)) {
+        close(fd);
+        return -1;
+    }
+    return t->guide_fd = fd;
+}
+
+bool tam_tty_guide_request(int master)
+{
+    struct sockaddr_un addr = {0};
+    socklen_t len = guide_address(master, true, &addr);
+    if (!len) return false;
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) return false;
+    bool ok = sendto(fd, "G", 1, 0, (struct sockaddr *)&addr, len) == 1;
+    close(fd);
+    return ok;
+}
+
+bool tam_tty_guide_take(tam_tty_t *t)
+{
+    if (!t || t->guide_fd < 0) return false;
+    char byte;
+    struct iovec io = {&byte, 1};
+    _Alignas(struct cmsghdr) char control[CMSG_SPACE(sizeof(struct ucred))];
+    struct msghdr msg = {.msg_iov = &io, .msg_iovlen = 1,
+                         .msg_control = control, .msg_controllen = sizeof(control)};
+    if (recvmsg(t->guide_fd, &msg, MSG_DONTWAIT) != 1 || byte != 'G' ||
+        (msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) ||
+        t->suspended || tcgetpgrp(t->in_fd) != getpgrp()) return false;
+    struct cmsghdr *c = CMSG_FIRSTHDR(&msg);
+    if (!c || c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_CREDENTIALS ||
+        c->cmsg_len < CMSG_LEN(sizeof(struct ucred))) return false;
+    struct ucred cred;
+    memcpy(&cred, CMSG_DATA(c), sizeof(cred));
+    return cred.uid == getuid();
 }

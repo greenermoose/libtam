@@ -95,6 +95,7 @@ tam_tui_t *tam_tui_open(const tam_tui_options_t *options)
     tam_tui_t *t = calloc(1, sizeof(*t));
     if (t == NULL) return NULL;
     t->tty = options->tty;
+    if (t->tty) (void)tam_tty_guide_watch(t->tty);
     t->write = options->write;
     t->ctx = options->ctx;
     tam_key_init(&t->keys);

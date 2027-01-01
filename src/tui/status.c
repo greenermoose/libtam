@@ -125,6 +125,7 @@ static void hint_regions(tam_tui_t *t, const char *hints, size_t len, int col)
 void tam_tui_status(tam_tui_t *t, const tam_tui_status_t *status)
 {
     if (t == NULL || status == NULL) return;
+    if (status->version) snprintf(t->guide_version, sizeof(t->guide_version), "v%.36s", status->version);
     tam_tui_rect_t row = {t->rows - 1, 0, 1, t->cols};
     tam_tui_fill(t, row, TAM_TUI_ROLE_STATUS);
     plan_t p = plan(status, t->cols, t->ascii);

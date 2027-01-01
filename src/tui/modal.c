@@ -2,6 +2,7 @@
 /* What goes in front of the program's frame: a prompt or a question on the
  * bottom row, a menu or the help in a box. */
 #include "internal.h"
+#include "tam_guide.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -15,7 +16,7 @@
 
 typedef struct {
     const char *id, *title;
-    char        key[64];
+    char        key[64], display[256];
 } item_t;
 
 struct tui_modal {
@@ -51,7 +52,13 @@ struct tui_modal {
     bool (*accept_text)(const char *line);
     tam_tui_list_t list;
     tam_tui_view_t view;
+    bool searching;
+    char *page;
+    const char **lines;
+    size_t nlines, cap;
+    tam_tui_view_t prior;
     char           line[256]; /* one line of help */
+    char            intro[2304]; /* the first steps, wrapped */
 };
 
 tam_tui_modal_t tam_tui_modal(const tam_tui_t *t)
@@ -64,6 +71,8 @@ void tui_modal_free(tam_tui_t *t)
     while (t->modal != NULL) {
         tui_modal_t *under = t->modal->under;
         tui_field_free(&t->modal->field);
+        free(t->modal->page);
+        free(t->modal->lines);
         free(t->modal);
         t->modal = under;
     }
@@ -315,6 +324,15 @@ void tam_tui_guide_set(tam_tui_t *t, const char *page)
         snprintf(t->guide_page, sizeof(t->guide_page), "%s", page);
 }
 
+void tam_tui_guide_context(tam_tui_t *t, const char *context,
+                           const char *intro)
+{
+    if (t == NULL) return;
+    snprintf(t->guide_context, sizeof(t->guide_context), "%s",
+             context ? context : "");
+    snprintf(t->guide_intro, sizeof(t->guide_intro), "%s", intro ? intro : "");
+}
+
 const char *tam_tui_guide_page(const tam_tui_t *t)
 {
     if (t == NULL) return NULL;
@@ -549,6 +567,11 @@ static tam_tui_rect_t box(tam_tui_t *t, const char *title, int rows)
 {
     tam_tui_rect_t body = tam_tui_body(t);
     int cols = body.cols - 2 < BOX_COLS ? body.cols - 2 : BOX_COLS;
+    bool guide = tam_tui_modal(t) == TAM_TUI_MODAL_HELP && title == t->modal->label;
+    if (guide) {
+        cols = body.cols < 60 ? body.cols : body.cols * 4 / 5;
+        if (cols > 92) cols = 92;
+    }
     int high = rows + 2 < body.rows ? rows + 2 : body.rows;
     tam_tui_rect_t r = {body.row + (body.rows - high) / 2,
                         body.col + (body.cols - cols) / 2, high, cols};
@@ -578,6 +601,11 @@ static tam_tui_rect_t box(tam_tui_t *t, const char *title, int rows)
 
     /* A click inside the box but on nothing does not close it. */
     tui_region(t, (tui_region_t){.at = r, .kind = TAM_TUI_HIT_NONE});
+    if (guide && r.cols >= 6) {
+        tam_tui_put(t, r, 0, r.cols - 5, "[X]", 3, TAM_TUI_ROLE_ACCENT);
+        tui_region(t, (tui_region_t){.at = {r.row, r.col + r.cols - 5, 1, 3},
+                    .kind = TAM_TUI_HIT_ACTION, .action = "close-guide", .front = true});
+    }
     tam_tui_rect_t inside = {r.row + 1, r.col + 1,
                              r.rows > 2 ? r.rows - 2 : 0,
                              r.cols > 2 ? r.cols - 2 : 0};
@@ -630,24 +658,108 @@ static void draw_menu(tam_tui_t *t, tui_modal_t *m)
 
 static size_t help_count(void *ctx)
 {
-    return ((tui_modal_t *)ctx)->nitems;
+    return ((tui_modal_t *)ctx)->nlines;
+}
+
+static void append_line(tui_modal_t *m, const char *line)
+{
+    if (m->nlines == m->cap) {
+        size_t cap = m->cap ? 2 * m->cap : 64;
+        const char **lines = realloc(m->lines, cap * sizeof(*lines));
+        if (!lines) return;
+        m->lines = lines;
+        m->cap = cap;
+    }
+    m->lines[m->nlines++] = line;
 }
 
 static void help_line(void *ctx, size_t index, tam_tui_line_t *out)
 {
     tui_modal_t *m = ctx;
-    const item_t *item = &m->items[index];
-    snprintf(m->line, sizeof(m->line), " %-14s %s",
-             item->key[0] != '\0' ? item->key : "-", item->title);
-    out->text = m->line;
-    out->len = TAM_TUI_NUL;
+    out->text = m->lines[index];
+    out->len = strcspn(out->text, "\n");
+}
+
+/* Break the first steps at spaces into lines of at most `width` characters,
+ * one space in from the border. */
+static void append_intro(tui_modal_t *m, const char *s, int width)
+{
+    size_t n = 0;
+    if (width < 8) width = 8;
+    while (*s != '\0') {
+        size_t end = 0, space = 0;
+        int cols = 0;
+        while (s[end] != '\0' && s[end] != '\n' && cols < width) {
+            if (s[end] == ' ') space = end;
+            do end++; while (((unsigned char)s[end] & 0xc0) == 0x80);
+            cols++;
+        }
+        if (s[end] != '\0' && s[end] != ' ' && s[end] != '\n' && space > 0)
+            end = space;
+        if (n + end + 3 > sizeof(m->intro)) break;
+        char *line = m->intro + n;
+        m->intro[n++] = ' ';
+        memcpy(m->intro + n, s, end);
+        n += end;
+        m->intro[n++] = '\0';
+        append_line(m, line);
+        s += end;
+        while (*s == ' ') s++;
+        if (*s == '\n') s++;
+    }
+}
+
+static void guide_binding(void *ctx, const tam_tui_action_t *action, const char *key)
+{
+    tui_modal_t *m = ctx;
+    if (m->nitems >= ITEMS_MAX || (!tam_guide_matches(action->title, m->filter) &&
+        !tam_guide_matches(action->id, m->filter) && !tam_guide_matches(key, m->filter))) return;
+    item_t *item = &m->items[m->nitems++];
+    item->title = action->title;
+    snprintf(item->key, sizeof(item->key), "%.63s", key);
 }
 
 static void draw_help(tam_tui_t *t, tui_modal_t *m)
 {
     const char *page = tam_tui_guide_page(t);
-    int extra = page != NULL ? 1 : 0;
-    tam_tui_rect_t in = box(t, m->label, (int)m->nitems + extra);
+    m->nlines = 0;
+    if (m->page) {
+        for (const char *s = m->page; *s; ) {
+            append_line(m, s);
+            const char *next = strchr(s, '\n');
+            if (!next) break;
+            s = next + 1;
+        }
+    } else {
+        if (!m->under) {
+            m->nitems = 0;
+            tam_tui_actions_each(t->actions, t->view, false, guide_binding, m);
+        }
+        if (!m->under && t->guide_intro[0] != '\0' && m->filter[0] == '\0') {
+            int cols = tam_tui_body(t).cols;
+            if (cols >= 60) cols = cols * 4 / 5 > 92 ? 92 : cols * 4 / 5;
+            append_intro(m, t->guide_intro, cols - 5);
+            append_line(m, "");
+        }
+        size_t before = m->nlines;
+        for (size_t i = 0; i < m->nitems; i++) {
+            item_t *it = &m->items[i];
+            if (m->under && !tam_guide_matches(it->title, m->filter) &&
+                !tam_guide_matches(it->key, m->filter)) continue;
+            snprintf(m->line, sizeof(m->line), " %-14s %s", it->key, it->title);
+            strcpy(it->display, m->line);
+            append_line(m, it->display);
+        }
+        if (m->nlines == before) append_line(m, "No matching shortcuts");
+    }
+    const char *context = m->under ? m->under->kind == TAM_TUI_MODAL_CONFIRM ?
+        "Confirm" : m->under->kind == TAM_TUI_MODAL_MENU ? "Menu" : "Prompt" :
+        t->guide_context[0] != '\0' ? t->guide_context :
+        t->view && strcmp(t->view, "default") != 0 ? t->view : "Shortcuts";
+    snprintf(m->label, sizeof(m->label), "Guide  %.48s  %.64s %.32s",
+        context, tui_actions_program(t->actions) ? tui_actions_program(t->actions) : "",
+        t->guide_version);
+    tam_tui_rect_t in = box(t, m->label, (int)m->nlines + 1);
     tam_tui_rect_t list_area = in;
     if (page != NULL && in.rows > 1) list_area.rows = in.rows - 1;
     const tam_tui_view_model_t model = {help_count, help_line, m};
@@ -658,12 +770,15 @@ static void draw_help(tam_tui_t *t, tui_modal_t *m)
     if (page != NULL && in.rows > 1) {
         tam_tui_rect_t foot = {in.row + in.rows - 1, in.col, 1, in.cols};
         tam_tui_fill(t, foot, TAM_TUI_ROLE_STATUS);
-        if (m->note[0] != '\0') {
+        if (m->searching && !m->page) {
+            tam_tui_put(t, foot, 0, 0, "Find: ", 6, TAM_TUI_ROLE_STATUS);
+            tam_tui_put(t, foot, 0, 6, m->filter, TAM_TUI_NUL, TAM_TUI_ROLE_TITLE);
+        } else if (m->note[0]) {
             tam_tui_put(t, foot, 0, 1, m->note, TAM_TUI_NUL,
                         TAM_TUI_ROLE_WARNING);
         } else {
             char label[64];
-            snprintf(label, sizeof(label), "Enter Guide: %s", page);
+            snprintf(label, sizeof(label), "%s", m->page ? "Back" : "Enter User Guide   / Find");
             int w = tam_tui_put(t, foot, 0, 1, label, TAM_TUI_NUL,
                                 TAM_TUI_ROLE_ACCENT);
             if (w > 0)
@@ -960,8 +1075,19 @@ static int menu_key(tam_tui_t *t, const tam_key_event_t *key,
 
 static int open_help_guide(tam_tui_t *t, tam_tui_event_t *ev)
 {
-    if (tam_tui_guide_open(t, NULL) == 0)
-        return finished(t, ev, TAM_TUI_EVENT_CANCEL);
+    tui_modal_t *m = t->modal;
+    if (m->page) {
+        free(m->page);
+        m->page = NULL;
+        m->view = m->prior;
+        return redraw(ev);
+    }
+    m->page = tam_guide_article(tam_tui_guide_page(t));
+    if (m->page) {
+        m->prior = m->view;
+        m->view = (tam_tui_view_t){0};
+        return redraw(ev);
+    }
     snprintf(t->modal->note, sizeof(t->modal->note),
              "Guide unavailable (install tam)");
     return redraw(ev);
@@ -973,6 +1099,33 @@ static int help_key(tam_tui_t *t, const tam_key_event_t *key,
     tui_modal_t *m = t->modal;
     tam_tui_view_t *v = &m->view;
     bool plain = (key->mods & (TAM_MOD_CTRL | TAM_MOD_ALT)) == 0;
+    if (key->type == TAM_KEY_ESC && m->page) return open_help_guide(t, ev);
+    if (!m->page && key->type == TAM_KEY_CHAR &&
+        ((!m->searching && plain && key->codepoint == '/') ||
+         (key->mods == TAM_MOD_CTRL && key->codepoint == 'f'))) {
+        m->searching = true;
+        return redraw(ev);
+    }
+    if (m->searching && !m->page) {
+        size_t n = strlen(m->filter);
+        if (key->type == TAM_KEY_ESC) {
+            m->searching = false;
+            m->filter[0] = '\0';
+        } else if (key->type == TAM_KEY_BACKSPACE && n) {
+            do n--; while (n && ((unsigned char)m->filter[n] & 0xc0) == 0x80);
+            m->filter[n] = '\0';
+        } else if (plain && key->type == TAM_KEY_CHAR && key->codepoint >= 32) {
+            char buf[4];
+            size_t len = tam_utf8_encode(key->codepoint, buf);
+            if (n + len < sizeof(m->filter)) {
+                memcpy(m->filter + n, buf, len);
+                m->filter[n + len] = '\0';
+            }
+        } else goto navigation;
+        *v = (tam_tui_view_t){0};
+        return redraw(ev);
+    }
+navigation:
     switch (key->type) {
     case TAM_KEY_ESC:
         return finished(t, ev, TAM_TUI_EVENT_CANCEL);
@@ -980,22 +1133,22 @@ static int help_key(tam_tui_t *t, const tam_key_event_t *key,
         if (can_open_guide(t)) return open_help_guide(t, ev);
         return finished(t, ev, TAM_TUI_EVENT_CANCEL);
     case TAM_KEY_UP:
-        tam_tui_view_scroll(v, m->nitems, -1);
+        tam_tui_view_scroll(v, m->nlines, -1);
         return redraw(ev);
     case TAM_KEY_DOWN:
-        tam_tui_view_scroll(v, m->nitems, 1);
+        tam_tui_view_scroll(v, m->nlines, 1);
         return redraw(ev);
     case TAM_KEY_PAGE_UP:
-        tam_tui_view_page(v, m->nitems, -1);
+        tam_tui_view_page(v, m->nlines, -1);
         return redraw(ev);
     case TAM_KEY_PAGE_DOWN:
-        tam_tui_view_page(v, m->nitems, 1);
+        tam_tui_view_page(v, m->nlines, 1);
         return redraw(ev);
     case TAM_KEY_HOME:
-        tam_tui_view_set(v, m->nitems, 0);
+        tam_tui_view_set(v, m->nlines, 0);
         return redraw(ev);
     case TAM_KEY_END:
-        tam_tui_view_set(v, m->nitems, SIZE_MAX);
+        tam_tui_view_set(v, m->nlines, SIZE_MAX);
         return redraw(ev);
     case TAM_KEY_CHAR:
         if ((plain && (key->codepoint == 'q' || key->codepoint == 'g')) ||
@@ -1065,7 +1218,7 @@ int tui_modal_click(tam_tui_t *t, const tui_region_t *r,
         if (m->kind == TAM_TUI_MODAL_MENU)
             tam_tui_list_scroll(&m->list, m->nshown, by);
         else if (m->kind == TAM_TUI_MODAL_HELP)
-            tam_tui_view_scroll(&m->view, m->nitems, by);
+            tam_tui_view_scroll(&m->view, m->nlines, by);
         else
             return 0;
         return redraw(ev);
@@ -1092,6 +1245,9 @@ int tui_modal_click(tam_tui_t *t, const tui_region_t *r,
         if (strcmp(r->action, "all") == 0) return answer_all(t, ev);
         return answer(t, ev, strcmp(r->action, "yes") == 0);
     }
+    if (m->kind == TAM_TUI_MODAL_HELP && !front) return 0;
+    if (m->kind == TAM_TUI_MODAL_HELP && r->action && !strcmp(r->action, "close-guide"))
+        return finished(t, ev, TAM_TUI_EVENT_CANCEL);
     if (!front) /* a click outside a box closes it */
         return finished(t, ev, TAM_TUI_EVENT_CANCEL);
     if (m->kind == TAM_TUI_MODAL_HELP && r->kind == TAM_TUI_HIT_ACTION &&

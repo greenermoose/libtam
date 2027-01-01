@@ -102,7 +102,10 @@ struct tam_tui {
     size_t           over_index;
     char             menu_title[128];
     bool             guide_set;
+    char guide_version[40];
     char             guide_page[128];
+    char             guide_context[64];
+    char             guide_intro[2048];
     tui_text_t       clipboard;
     char *(*clipboard_get)(void *, size_t *);
     void (*clipboard_set)(void *, const char *, size_t);

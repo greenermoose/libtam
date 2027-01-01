@@ -547,6 +547,12 @@ int tam_tui_help(tam_tui_t *t);
 void tam_tui_guide_set(tam_tui_t *t, const char *page);
 const char *tam_tui_guide_page(const tam_tui_t *t);
 
+/* What the user is doing now, shown by the Guide: a short heading such as
+ * "Browsing files" and a few sentences of first steps, with a newline between paragraphs. Copied. Set it
+ * again when the task changes; NULL or "" clears either one. */
+void tam_tui_guide_context(tam_tui_t *t, const char *context,
+                           const char *intro);
+
 /* Suspend the terminal, run `tam show --tui <page>` offline (honoring
  * TAM_GUIDE_BIN when set), and resume the terminal. Returns 0 on success
  * or -1 with errno set on failure. */

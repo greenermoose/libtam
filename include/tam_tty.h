@@ -43,6 +43,7 @@ typedef struct tam_tty {
     unsigned resume_modes;     /* what tam_tty_resume turns back on */
     int  winch_fd;             /* tam_tty_watch_resize's descriptor, or -1 */
     int  watch_fd;             /* tam_tty_watch_fd's descriptor, or -1 */
+    int guide_fd;             /* opt-in, separate from PTY input */
     struct sigaction old_winch;
 } tam_tty_t;
 
@@ -59,6 +60,13 @@ int tam_tty_open(tam_tty_t *t, int in_fd, int out_fd);
 
 /* Raw input with echo, canonical mode and signal generation disabled. The
  * saved settings are restored by tam_tty_raw(t, false) and tam_tty_close. */
+/* Receive Guide requests on a foreground PTY. The terminal calls request
+ * with its master. A client polling manually includes guide_fd and calls
+ * take. Neither end writes bytes to the child terminal. */
+int tam_tty_guide_watch(tam_tty_t *t);
+bool tam_tty_guide_take(tam_tty_t *t);
+bool tam_tty_guide_request(int master);
+
 int tam_tty_raw(tam_tty_t *t, bool enable);
 
 /* Like raw input, but Ctrl+C, Ctrl+\ and Ctrl+Z still send their signals

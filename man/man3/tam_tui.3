@@ -1,4 +1,4 @@
-.TH TAM_TUI 3 "libtam 0.63.0" "libtam" "LIBTAM"
+.TH TAM_TUI 3 "libtam 0.64.0" "libtam" "LIBTAM"
 .SH NAME
 tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .SH SYNOPSIS
@@ -31,6 +31,7 @@ tam_tui \- one terminal interface: screen, lists, input, prompts and menus
 .BI "int tam_tui_hover(tam_tui_t *" t ", bool " on );
 .BR "tam_tui_prompt" ", " "_text" ", " "_note" ", " "tam_tui_confirm"
 .BR "tam_tui_menu" ", " "tam_tui_menu_title" ", " "tam_tui_help"
+.BR "tam_tui_guide_context"
 .BR "tam_tui_command_menu" ", " "tam_tui_confirm_all" ", " "tam_tui_clipboard"
 .BR "tam_tui_modal" ", " "tam_tui_dismiss" ", " "tam_tui_buttons" ", " "tam_tui_hit"
 .fi
@@ -239,6 +240,17 @@ or share their clipboard with the prompt. A command menu can submit a typed
 command line along with its usual action choices.
 .B tam_tui_confirm_all
 adds an explicit All choice to a repeated operation.
+.PP
+.B tam_tui_help
+opens the Guide: the first steps for the task, then the keys in use.
+.B /
+or Ctrl+F searches it, Enter reads the program's offline User Guide page
+inside it, and Escape,
+.BR q ,
+.B g
+or the [X] closes it.
+.B tam_tui_guide_context
+names the current task and gives its first steps.
 .SS Status line
 .B tam_tui_status
 draws the hints at the left edge,

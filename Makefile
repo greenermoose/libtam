@@ -177,16 +177,16 @@ vte_LIBS = -lm
 # The shared terminal interface (plans/P12): screen, color roles, splits,
 # tabs, lists, views and the status line, menus, prompts and the mouse.
 tui_DESC = Tamlinux shared terminal interface
-tui_SRCS = $(addprefix src/tui/,screen.c text.c layout.c list.c view.c status.c \
+tui_SRCS = src/tam_guide.c $(addprefix src/tui/,screen.c text.c layout.c list.c view.c status.c \
            actions.c reload.c input.c field.c modal.c)
-tui_HEADERS = include/tam_tui.h
+tui_HEADERS = include/tam_tui.h include/tam_guide.h
 tui_NEEDS = actions keymap core
 
 # The Wayland wire protocol. Extension protocols are written as
 # <name in our files>:<file in protocols/>.
 WIRE_EXT = xdg:xdg-shell viewporter:viewporter fractional:fractional-scale-v1 \
            cursor_shape:cursor-shape-v1 tablet:tablet-v2 \
-           panel_hover:tam-panel-hover-v1 \
+           panel_hover:tam-panel-hover-v1 guide:tam-guide-v1 \
            primary_selection:primary-selection-unstable-v1 \
            text_input:text-input-unstable-v3 \
            layer_shell:wlr-layer-shell-unstable-v1 \
@@ -260,7 +260,7 @@ CORE_TESTS = test_tam test_tam_files test_cultivar test_terminal \
              test_arena test_sv test_vec test_map test_json test_time \
              test_jtree test_link test_ui test_render_layout test_render test_wipe oom fuzz
 VTE_TESTS = test_vte_term test_vte_font test_vte_keys test_vte_render
-TUI_TESTS = test_tui test_tui_input test_keys
+TUI_TESTS = test_guide_pty test_tui test_tui_input test_keys
 MORE_TESTS = test_tam_portal test_tam_dbus test_font $(VTE_TESTS) $(TUI_TESTS)
 
 # Each of these is run by the goal of the same name: "make test-kms".
@@ -310,6 +310,7 @@ libs-test_tui = tui vte actions keymap core
 ldlibs-test_tui = -lm
 wrap-test_tui = malloc
 libs-test_tui_input = tui actions keymap core
+libs-test_guide_pty = core
 libs-test_keys = tui actions keymap core
 
 libs-test_display = display core

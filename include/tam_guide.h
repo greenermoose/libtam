@@ -10,6 +10,9 @@ typedef struct {
     /* Optional context-specific rows, also usable without an action table. */
     const tam_tui_action_t *extra;
     size_t count;
+    /* For a lock or authentication surface: no offline page is offered, so
+     * the Guide reads no file and starts no program. */
+    bool self_contained;
 } tam_guide_t;
 
 void tam_tui_actions_each(const tam_tui_actions_t *, const char *view, bool own_only,

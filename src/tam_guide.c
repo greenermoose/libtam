@@ -7,6 +7,11 @@
 #include <stdio.h>
 #include <unistd.h>
 
+/* The action table lives in libtam-tui. A program that has one links it; one
+ * that only lists its own rows, such as a window, needs only the core. */
+extern __typeof__(tam_tui_actions_each) tam_tui_actions_each
+    __attribute__((weak));
+
 bool tam_guide_matches(const char *text, const char *query)
 {
     if (!query || !*query) return true;
@@ -43,7 +48,7 @@ size_t tam_guide_rows(const tam_guide_t *g, const char *query,
         for (size_t j = 0; j < TAM_TUI_KEYS_MAX && a->keys[j]; j++)
             emit(&v, a, a->keys[j]);
     }
-    if (g->actions) {
+    if (g->actions && tam_tui_actions_each) {
         tam_tui_actions_each(g->actions, g->view, false, emit, &v);
         if (g->window_view)
             tam_tui_actions_each(g->actions, g->window_view, true, emit, &v);

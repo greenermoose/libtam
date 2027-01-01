@@ -113,11 +113,12 @@ core_DESC = Tamlinux C foundation library
 core_SRCS = $(addprefix src/tam_,version.c term.c str.c exec.c fs.c path.c ini.c \
             sha256.c walk.c rec.c fs_tree.c cultivar.c uni.c key.c tty.c pager.c \
             io.c proc.c sock.c b64.c chk.c arena.c sv.c vec.c map.c json.c time.c \
-            parse.c loop.c watch.c link.c jtree.c exec_async.c ui.c)
+            parse.c loop.c watch.c link.c jtree.c exec_async.c ui.c guide.c)
 core_HEADERS = include/tam.h \
                $(addprefix include/tam_,chk.h arena.h sv.h vec.h map.h json.h \
                time.h parse.h uni.h key.h tty.h pager.h io.h loop.h watch.h \
-               proc.h sock.h b64.h link.h jtree.h ui.h)
+               proc.h sock.h b64.h link.h jtree.h ui.h \
+               guide.h)
 
 # Asynchronous D-Bus on tam_loop.
 dbus_DESC = D-Bus integration for tam_loop
@@ -177,9 +178,9 @@ vte_LIBS = -lm
 # The shared terminal interface (plans/P12): screen, color roles, splits,
 # tabs, lists, views and the status line, menus, prompts and the mouse.
 tui_DESC = Tamlinux shared terminal interface
-tui_SRCS = src/tam_guide.c $(addprefix src/tui/,screen.c text.c layout.c list.c view.c status.c \
+tui_SRCS = $(addprefix src/tui/,screen.c text.c layout.c list.c view.c status.c \
            actions.c reload.c input.c field.c modal.c)
-tui_HEADERS = include/tam_tui.h include/tam_guide.h
+tui_HEADERS = include/tam_tui.h
 tui_NEEDS = actions keymap core
 
 # The Wayland wire protocol. Extension protocols are written as

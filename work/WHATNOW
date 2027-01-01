@@ -8,6 +8,9 @@ Updated: 2026-12-30, with W107
 
 STATE
 
+  0.64.1 on dev (W109): The Guide model moved to the core, so windows need
+  no terminal library; a lock or password surface can have no offline page.
+
   0.64.0 on dev (W108): 0.64.0: tam_guide.h, the shared Guide with search and offline pages,
   tam_tui_guide_context, and Guide requests to terminal programs.
 

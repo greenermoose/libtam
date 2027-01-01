@@ -336,9 +336,68 @@ static void end_cell(struct tam_render_buf *b, struct tam__rtable *table,
     }
 }
 
-static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
-                      int width, bool ascii, bool reader)
+/* Two cells in every row read as a name and what it means. */
+static bool pairs_only(const struct tam__rtable *t)
 {
+    for (size_t r = 0; r < t->nrows; r++)
+        if (t->rows[r].ncols != 2)
+            return false;
+    return t->nrows > (t->has_header ? 1 : 0);
+}
+
+/* Lay such a table out as a term list: each first cell in bold with its
+ * second cell indented below, as for <dt> and <dd>. A header row becomes
+ * one section label. */
+static void pair_list(struct tam_render_buf *b, const struct tam__rtable *t,
+                      int width)
+{
+    size_t r = 0;
+    if (t->has_header) {
+        struct tam_render_buf label;
+        tam_render_buf_init(&label);
+        struct tam_render_buf *cells = t->rows[0].cells;
+        tam__rbuf_putn(&label, cells[0].data, cells[0].len);
+        tam__rbuf_puts(&label, " / ");
+        tam__rbuf_putn(&label, cells[1].data, cells[1].len);
+        tam__rbuf_blank_line(b);
+        size_t start = b->len;
+        tam__rbuf_copy_block_anchors(b, &cells[0]);
+        tam__rbuf_copy_block_anchors(b, &cells[1]);
+        tam__rbuf_wrap_styled(b, &label, width, "", "", TAM_RENDER_STYLE_NONE);
+        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_HEADING, 0);
+        if (label.oom)
+            b->oom = true;
+        tam_render_buf_free(&label);
+        r = 1;
+    }
+    for (; r < t->nrows; r++) {
+        tam__rbuf_blank_line(b);
+        for (size_t c = 0; c < 2; c++) {
+            struct tam_render_buf *cell = &t->rows[r].cells[c];
+            tam__rbuf_copy_block_anchors(b, cell);
+            if (!cell->len)
+                continue;
+            if (!c)
+                tam__rbuf_fill_style(cell, 0, cell->len, TAM_RENDER_STYLE_BOLD);
+            size_t start = b->len;
+            const char *prefix = c ? "    " : "";
+            tam__rbuf_wrap_styled(b, cell, width, prefix, prefix,
+                c ? TAM_RENDER_STYLE_HANGING_PREFIX : TAM_RENDER_STYLE_NONE);
+            tam__rbuf_add_block(b, start, c ? TAM_RENDER_BLOCK_ITEM
+                                            : TAM_RENDER_BLOCK_PARAGRAPH, 0);
+        }
+    }
+}
+
+static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
+                      int width, bool ascii, bool reader, bool lists)
+{
+    if (lists && table->max_cols == 2 && pairs_only(table)) {
+        /* Prose in a list is retained unwrapped, like the rest. */
+        pair_list(b, table, INT_MAX);
+        tam__rtable_free(table);
+        return;
+    }
     tam__rbuf_blank_line(b);
     size_t start = b->len;
     tam__render_table(b, table, width, ascii);
@@ -348,7 +407,8 @@ static void end_table(struct tam_render_buf *b, struct tam__rtable *table,
 }
 
 static void render_html(struct tam_render_buf *b, const char *src, size_t len,
-                        int width, bool ascii, bool retained, bool reader)
+                        int width, bool ascii, bool retained, bool reader,
+                        bool lists)
 {
     const struct tam_render_box *box = tam_render_box_chars(ascii || reader);
     if (width < 20)
@@ -777,7 +837,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                 }
                 if (in_table) {
                     /* A nested table: the outer table so far is shown first. */
-                    end_table(b, &table, width, ascii, reader);
+                    end_table(b, &table, width, ascii, reader, lists);
                     in_table = false;
                 }
                 if (!closing) {
@@ -853,7 +913,7 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
     if (in_cell)
         end_cell(b, &table, &cell_buf, istyle, &istyle_depth);
     if (in_table)
-        end_table(b, &table, width, ascii, reader);
+        end_table(b, &table, width, ascii, reader, lists);
 
     b->oom |= cell_buf.oom || heading_id.oom || attr_id.oom ||
               link_text.oom || link_href.oom || text.oom;
@@ -868,18 +928,24 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
 void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
                      int width, bool ascii)
 {
-    render_html(b, src, len, width, ascii, false, false);
+    render_html(b, src, len, width, ascii, false, false, false);
 }
 
 void tam__render_html_document(struct tam_render_buf *b, const char *src,
                                size_t len, bool ascii)
 {
     /* Keep structural decoration and table columns independent of reflow. */
-    render_html(b, src, len, 72, ascii, true, false);
+    render_html(b, src, len, 72, ascii, true, false, false);
 }
 
 void tam_render_html_reader(struct tam_render_buf *b, const char *src,
                             size_t len, int width)
 {
-    render_html(b, src, len, width, false, true, true);
+    render_html(b, src, len, width, false, true, true, false);
+}
+
+void tam_render_html_reader_lists(struct tam_render_buf *b, const char *src,
+                                  size_t len, int width)
+{
+    render_html(b, src, len, width, false, true, true, true);
 }

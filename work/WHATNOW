@@ -8,6 +8,9 @@ Updated: 2026-12-30, with W107
 
 STATE
 
+  0.65.0 on dev (W110): a reader form that shows two-column tables as term
+  lists, for the Guide window (tam 0.132.0).
+
   0.64.1 on dev (W109): The Guide model moved to the core, so windows need
   no terminal library; a lock or password surface can have no offline page.
 

@@ -1,0 +1,26 @@
+W110 READER TABLE LISTS
+
+Date: 2027-01-01
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Asked whether two-column tables should show as bold terms with
+  descriptions underneath (a libtam change), whether the reading level
+  should become a four-part switch, and whether two columns should be the
+  default on wide windows.
+
+  Fred: "1 yes
+  2 no, drop down is better
+  3 yes"
+
+DONE
+
+  - tam_render_html_reader_lists: a table with two cells in every row
+    renders as terms and indented text, a header row as a section label.
+    tam_render_html_reader and the console are unchanged.
+
+HANDOFF
+
+  tam 0.132.0 (W180) uses it for the Guide window.

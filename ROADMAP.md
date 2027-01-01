@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications on all four Tamlinux rootstocks: Alpine
 Linux (preferred), Arch, Gentoo, and Void.
 
-- **Current version:** `0.64.0` (branch `dev`)
+- **Current version:** `0.65.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -27,6 +27,8 @@ Linux (preferred), Arch, Gentoo, and Void.
 
 ## Decided
 
+- 2027-01-01, Fred: windows may show two-column tables as term lists
+  (0.65.0, `tam_render_html_reader_lists`).
 - 2026-11-25, Fred: fix unsafe core semantics in place without a
   pre-1.0 deprecation layer, move `tam-view`'s renderer into
   `libtam-render.a`, and defer shared Wayland wire/evdev keymaps until

@@ -1169,6 +1169,20 @@ static void test_reader_blocks(void)
     check_kinds(&b, "hpriiqctpip");
     assert(b.blocks.items[0].level == 3 && b.blocks.items[4].level == 1);
     tam_render_buf_free(&b);
+    const char pairs[] =
+        "<table><tr><th>Name</th><th>Meaning</th></tr>"
+        "<tr><td><a href=\"x.html\">one</a></td><td>first</td></tr></table>"
+        "<table><tr><td>a</td><td>b</td><td>c</td></tr></table>";
+    struct tam_render_buf p;
+    tam_render_buf_init(&p);
+    tam_render_html_reader_lists(&p, pairs, sizeof(pairs) - 1, 40);
+    check_kinds(&p, "hpit");
+    assert(p.blocks.items[0].level == 0 && strstr(p.data, "Name / Meaning"));
+    assert(p.links.count == 1 && p.links.span_count == 1);
+    tam_render_buf_free(&p);
+    tam_render_html_reader(&p, pairs, sizeof(pairs) - 1, 40);
+    check_kinds(&p, "tt");
+    tam_render_buf_free(&p);
     const char odd[] = "<pre>a<table><tr><td>1</table>b<pre>c";
     tam_render_html_reader(&b, odd, sizeof(odd) - 1, 40);
     assert(b.blocks.count > 0);

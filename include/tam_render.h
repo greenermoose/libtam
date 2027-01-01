@@ -289,6 +289,11 @@ void tam_render_html(struct tam_render_buf *b, const char *src, size_t len,
  * controls rules and tables. Entities are decoded as Unicode. */
 void tam_render_html_reader(struct tam_render_buf *b, const char *src,
                             size_t len, int width);
+/* The same for a window: a table with two cells in every row becomes a
+ * list of bold terms with their text indented below. A header row becomes a
+ * section label (a heading block of level 0). */
+void tam_render_html_reader_lists(struct tam_render_buf *b, const char *src,
+                                  size_t len, int width);
 /* Render Markdown for a program that wraps lines itself, such as a window.
  * Each paragraph, heading, list item and quote is one line; code is not
  * indented; a link shows its label without the address, which the link table

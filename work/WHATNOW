@@ -3,10 +3,15 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2027-01-02, with W111
+Updated: 2027-01-02, with W112
 
 
 STATE
+
+  0.67.0 on dev (W112): added the privileged `tam_pointer_warp_v1`
+  Wayland protocol (`protocols/tam-pointer-warp-v1.xml`, generated wire
+  tables in `libtam-wire.a`) so `tam-pane` and `tam-atom` can position
+  the seat pointer on the first line when opening the User Guide.
 
   0.66.0 on dev (W111): `tam_render_block` carries `align`
   (`TAM_RENDER_ALIGN_LEFT`, `TAM_RENDER_ALIGN_CENTER`,

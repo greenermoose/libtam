@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<protocol name="tam_pointer_warp_v1">
+  <interface name="tam_pointer_warp_v1" version="1">
+    <description summary="reposition the pointer on a keyboard-focused surface">
+      Privileged request allowing a direct Tamlinux client surface with active
+      keyboard focus to move the seat pointer to surface-local logical
+      coordinates (for example, placing the pointer on the first content line
+      when opening the User Guide).
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="warp">
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="x" type="fixed"/>
+      <arg name="y" type="fixed"/>
+    </request>
+  </interface>
+</protocol>

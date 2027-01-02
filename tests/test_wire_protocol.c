@@ -5,6 +5,7 @@
 #include "tam_wire_xdg_protocol.h"
 #include "tam_wire_viewporter_protocol.h"
 #include "tam_wire_fractional_protocol.h"
+#include "tam_wire_pointer_warp_protocol.h"
 #include "tam_wire_internal.h"
 
 #include <stdio.h>
@@ -181,6 +182,10 @@ int main(void)
 	                   "wp_fractional_scale_v1", 1, 1, 1);
 	check_message(&tam_wire_wp_fractional_scale_v1_interface.events[0],
 	              "preferred_scale", "u");
+	check_iface_basics(&tam_wire_tam_pointer_warp_v1_interface,
+	                   "tam_pointer_warp_v1", 1, 2, 0);
+	check_message(&tam_wire_tam_pointer_warp_v1_interface.methods[0], "destroy", "");
+	check_message(&tam_wire_tam_pointer_warp_v1_interface.methods[1], "warp", "off");
 
 	const struct tam_wire_interface *ext[] = {
 		&tam_wire_xdg_wm_base_interface,
@@ -192,6 +197,7 @@ int main(void)
 		&tam_wire_wp_viewport_interface,
 		&tam_wire_wp_fractional_scale_manager_v1_interface,
 		&tam_wire_wp_fractional_scale_v1_interface,
+		&tam_wire_tam_pointer_warp_v1_interface,
 	};
 	for (size_t i = 0; i < sizeof(ext) / sizeof(ext[0]); i++)
 		check_all_sigs(ext[i]);

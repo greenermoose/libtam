@@ -6,7 +6,7 @@ experimental display archives) serving CLI tools, TUI programs, daemons,
 and `tam-atom` GUI applications on all four Tamlinux rootstocks: Alpine
 Linux (preferred), Arch, Gentoo, and Void.
 
-- **Current version:** `0.66.0` (branch `dev`)
+- **Current version:** `0.67.0` (branch `dev`)
 - **Progress:** 6 of 8 phases done; PH07 in progress
 - **Versioning:** Every code change bumps `VERSION` in the same commit:
   minor for a new module or function, patch for a fix. Consumers pin an
@@ -27,6 +27,8 @@ Linux (preferred), Arch, Gentoo, and Void.
 
 ## Decided
 
+- 2027-01-02: `tam_pointer_warp_v1` privileged Wayland extension for moving
+  the seat pointer onto a keyboard-focused surface (0.67.0).
 - 2027-01-02: `tam_render_block` carries `enum tam_render_align` (`align`)
   parsed from HTML `align` attributes for GUI readers (0.66.0).
 - 2027-01-01, Fred: windows may show two-column tables as term lists

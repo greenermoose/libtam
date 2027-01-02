@@ -1,0 +1,33 @@
+W112 POINTER WARP PROTOCOL
+
+Date: 2027-01-02
+AI harness: agy 1.6.7
+AI model: gemini-hydrogen-high
+Continues: W111
+
+GUIDANCE
+
+  Fred: "Improve keyboard navigation in the User Guide's GUI mode. When you
+  open the guide, position focus and mouse pointer on the first line of
+  the content pane. Up and down arrows and keys should move that focus
+  line, just as they do in TUI mode. There should be an obvious focus
+  line you can move with your cursor so you know what you're doing."
+
+  Fred chose (2027-01-02): Warp the real Wayland mouse pointer to the
+  first line on open too (requires adding pointer-warp support in
+  tam-pane/tam-atom), plus keyboard & mouse focus line.
+
+DONE
+
+  - Added protocols/tam-pointer-warp-v1.xml defining tam_pointer_warp_v1
+    (destroy, warp(surface, x, y)) for privileged keyboard-focused
+    surfaces.
+  - Added pointer_warp:tam-pointer-warp-v1 to WIRE_EXT in Makefile and
+    generated include/tam_wire_pointer_warp_protocol.h and
+    src/tam_wire_pointer_warp_protocol_gen.c (0.67.0).
+  - Updated tests/test_wire_protocol.c and ROADMAP.md.
+
+HANDOFF
+
+  tam-pane 0.9.38 implements the compositor global; tam-atom 0.6.47
+  drives it via atom_win_warp_pointer().

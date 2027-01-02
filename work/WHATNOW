@@ -3,10 +3,13 @@ WHATNOW
 What libtam is doing now and what comes next. Read this first; revise it
 at the end of every session (work/README-work).
 
-Updated: 2027-01-02, with W112
+Updated: 2027-01-02, with W113
 
 
 STATE
+
+  W113 clarified the opening pointer request and checked its surface
+  type. The wire format and library version stay at 0.67.0.
 
   0.67.0 on dev (W112): added the privileged `tam_pointer_warp_v1`
   Wayland protocol (`protocols/tam-pointer-warp-v1.xml`, generated wire

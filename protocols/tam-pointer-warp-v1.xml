@@ -2,14 +2,22 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <protocol name="tam_pointer_warp_v1">
   <interface name="tam_pointer_warp_v1" version="1">
-    <description summary="reposition the pointer on a keyboard-focused surface">
-      Privileged request allowing a direct Tamlinux client surface with active
-      keyboard focus to move the seat pointer to surface-local logical
-      coordinates (for example, placing the pointer on the first content line
-      when opening the User Guide).
+    <description summary="request initial pointer placement">
+      A newly opened window may have keyboard focus before the pointer
+      has ever entered the client. This privileged extension lets it request
+      an initial position without a wl_pointer.enter serial.
     </description>
     <request name="destroy" type="destructor"/>
     <request name="warp">
+      <description summary="place the pointer once when a surface opens">
+        Send after committing content and receiving keyboard focus. The
+        point must be visible and accept pointer input on this surface.
+        Coordinates are logical, relative to the surface origin.
+
+        The compositor may ignore the request, including during a grab or
+        after the opening interval. Losing keyboard focus ends eligibility.
+        Only ordinary pointer events indicate where the pointer landed.
+      </description>
       <arg name="surface" type="object" interface="wl_surface"/>
       <arg name="x" type="fixed"/>
       <arg name="y" type="fixed"/>

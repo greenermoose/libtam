@@ -186,6 +186,9 @@ int main(void)
 	                   "tam_pointer_warp_v1", 1, 2, 0);
 	check_message(&tam_wire_tam_pointer_warp_v1_interface.methods[0], "destroy", "");
 	check_message(&tam_wire_tam_pointer_warp_v1_interface.methods[1], "warp", "off");
+	const struct tam_wire_message *warp = &tam_wire_tam_pointer_warp_v1_interface.methods[1];
+	CHECK(warp->types && warp->types[0] == &tam_wire_surface_interface,
+	      "warp targets a wl_surface");
 
 	const struct tam_wire_interface *ext[] = {
 		&tam_wire_xdg_wm_base_interface,

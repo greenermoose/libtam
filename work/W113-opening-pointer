@@ -1,0 +1,31 @@
+W113 OPENING POINTER PLACEMENT
+
+Date: 2027-01-02
+AI harness: Codex 0.180.0
+AI model: gpt-6.3-astra
+Continues: W112
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "Evaluate the pointer warp code agy just added to libtam. Is it
+  necessary? Is it well done? Make any improvements you think are wise.
+  The goal is to enable GUI programs to position the mouse pointer where
+  they want in their window when they open."
+
+DONE
+
+  Kept tam_pointer_warp_v1. A new client can have keyboard focus before
+  any pointer enter serial exists for wp_pointer_warp_v1. Documented the
+  one-shot request and checked its wl_surface argument. No wire change.
+
+  Arch VM tests passed all 405 protocol checks. Generated tables match
+  the XML. The compositor parity test passed for 92 interfaces.
+
+FAILED
+
+  Nothing in the protocol tests.
+
+HANDOFF
+
+  Use tam-pane 0.9.39 and tam-atom 0.6.48 for opening placement.

@@ -1189,6 +1189,23 @@ static void test_reader_blocks(void)
     for (size_t i = 0; i < b.blocks.count; i++)
         assert(b.blocks.items[i].kind == TAM_RENDER_BLOCK_CODE);
     tam_render_buf_free(&b);
+
+    const char aligned[] =
+        "<p align=\"center\">Centered<br>Line two</p>"
+        "<p align=\"right\">Right</p>"
+        "<p>Left</p>"
+        "<h2 align=\"center\">Heading</h2>"
+        "<div align=\"center\"><p>Inside div</p><p align=\"left\">Override</p></div>";
+    tam_render_html_reader(&b, aligned, sizeof(aligned) - 1, 40);
+    check_kinds(&b, "pppphpp");
+    assert(b.blocks.items[0].align == TAM_RENDER_ALIGN_CENTER);
+    assert(b.blocks.items[1].align == TAM_RENDER_ALIGN_CENTER);
+    assert(b.blocks.items[2].align == TAM_RENDER_ALIGN_RIGHT);
+    assert(b.blocks.items[3].align == TAM_RENDER_ALIGN_LEFT);
+    assert(b.blocks.items[4].align == TAM_RENDER_ALIGN_CENTER);
+    assert(b.blocks.items[5].align == TAM_RENDER_ALIGN_CENTER);
+    assert(b.blocks.items[6].align == TAM_RENDER_ALIGN_LEFT);
+    tam_render_buf_free(&b);
 }
 
 int main(void)

@@ -257,6 +257,15 @@ static void extract_attr(const char *tag, size_t tlen, const char *attr,
     }
 }
 
+static enum tam_render_align parse_align_buf(const struct tam_render_buf *buf)
+{
+    if (buf->len == 6 && strncasecmp(buf->data, "center", 6) == 0)
+        return TAM_RENDER_ALIGN_CENTER;
+    if (buf->len == 5 && strncasecmp(buf->data, "right", 5) == 0)
+        return TAM_RENDER_ALIGN_RIGHT;
+    return TAM_RENDER_ALIGN_LEFT;
+}
+
 static bool tag_eq(const char *name, const char *target)
 {
     return strcasecmp(name, target) == 0;
@@ -440,6 +449,9 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
     char li_fp[32] = {0};
     char li_cp[32] = {0};
     int heading = 0;
+    enum tam_render_align block_align = TAM_RENDER_ALIGN_LEFT;
+    enum tam_render_align container_align[8] = {TAM_RENDER_ALIGN_LEFT};
+    int container_depth = 0;
     int list_depth = 0;
     bool list_ordered[8] = {false};
     int list_index[8] = {0};
@@ -563,9 +575,14 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         tam__rbuf_add_heading_anchor(b, text.data ? text.data : "",
                                                      text.len, h_anchor);
                     tam__rbuf_fill_style(&text, 0, text.len, hstyle);
+                    size_t start = b->len;
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
                     if (reader)
-                        tam__rbuf_add_block(b, h_anchor, TAM_RENDER_BLOCK_HEADING, heading);
+                        tam__rbuf_add_aligned_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH,
+                                                    0, block_align);
+                    if (reader)
+                        tam__rbuf_add_aligned_block(b, h_anchor, TAM_RENDER_BLOCK_HEADING,
+                                                    heading, block_align);
                     if (!reader && heading <= 2) {
                         int w = tam__render_str_width(text.data, text.len);
                         if (w > width)
@@ -622,12 +639,49 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                     size_t start = b->len;
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
                     if (reader)
-                        tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH, 0);
+                        tam__rbuf_add_aligned_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH,
+                                                    0, block_align);
                     prior_list_depth = -1;
                 }
                 tam_render_buf_clear(&text);
+                block_align = container_depth > 0
+                    ? container_align[container_depth - 1]
+                    : TAM_RENDER_ALIGN_LEFT;
             }
             if (is_block) after_break = false;
+
+            if (tag_eq(name, "div") || tag_eq(name, "section") || tag_eq(name, "article")) {
+                if (!closing) {
+                    enum tam_render_align inherited = container_depth > 0
+                        ? container_align[container_depth - 1]
+                        : TAM_RENDER_ALIGN_LEFT;
+                    tam_render_buf_clear(&attr_id);
+                    extract_attr(tag, tlen, "align", &attr_id, false, true);
+                    enum tam_render_align a = attr_id.len > 0
+                        ? parse_align_buf(&attr_id) : inherited;
+                    if (container_depth < 8)
+                        container_align[container_depth++] = a;
+                    block_align = a;
+                } else {
+                    if (container_depth > 0)
+                        container_depth--;
+                    block_align = container_depth > 0
+                        ? container_align[container_depth - 1]
+                        : TAM_RENDER_ALIGN_LEFT;
+                }
+            } else if (tag_eq(name, "p") || is_heading) {
+                enum tam_render_align inherited = container_depth > 0
+                    ? container_align[container_depth - 1]
+                    : TAM_RENDER_ALIGN_LEFT;
+                if (!closing) {
+                    tam_render_buf_clear(&attr_id);
+                    extract_attr(tag, tlen, "align", &attr_id, false, true);
+                    block_align = attr_id.len > 0
+                        ? parse_align_buf(&attr_id) : inherited;
+                } else {
+                    block_align = inherited;
+                }
+            }
 
             if (!closing) {
                 tam_render_buf_clear(&attr_id);
@@ -707,7 +761,11 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
                         tam__rbuf_blank_line(b);
                     else
                         tam__rbuf_newline(b);
+                    size_t start = b->len;
                     tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
+                    if (reader)
+                        tam__rbuf_add_aligned_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH,
+                                                    0, block_align);
                     tam_render_buf_clear(&text);
                     after_break = reader;
                 } else if (reader && after_break) {
@@ -906,7 +964,8 @@ static void render_html(struct tam_render_buf *b, const char *src, size_t len,
         size_t start = b->len;
         tam__rbuf_wrap_styled(b, &text, flow_width, "", "", TAM_RENDER_STYLE_NONE);
         if (reader)
-            tam__rbuf_add_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH, 0);
+            tam__rbuf_add_aligned_block(b, start, TAM_RENDER_BLOCK_PARAGRAPH,
+                                        0, block_align);
     }
     if (reader && in_pre)
         tam__rbuf_add_block(b, pre_start, TAM_RENDER_BLOCK_CODE, 0);

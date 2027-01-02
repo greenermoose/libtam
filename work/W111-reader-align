@@ -1,0 +1,28 @@
+W111 READER BLOCK ALIGNMENT
+
+Date: 2027-01-02
+AI harness: agy 1.6.7
+AI model: gemini-hydrogen-high
+
+GUIDANCE
+
+  Fred: "On the User Guide home page, should the last sentence on the page,
+  starting "The portions of", be centered?"
+  Fred: "Make it so the GUI render centers text correctly."
+
+DONE
+
+  - Added enum tam_render_align (TAM_RENDER_ALIGN_LEFT,
+    TAM_RENDER_ALIGN_CENTER, TAM_RENDER_ALIGN_RIGHT) and an align field
+    on struct tam_render_block in include/tam_render.h (0.66.0).
+  - Updated src/render/render_html.c so tam_render_html_reader and
+    tam_render_html_reader_lists parse align="center", "right", and "left"
+    on paragraphs, headings, <br>-split lines, and container blocks
+    (<div>/<section>/<article>) and record alignment via
+    tam__rbuf_add_aligned_block().
+  - Added alignment block checks in tests/test_render.c.
+
+HANDOFF
+
+  tam-atom 0.6.45 uses block alignment in atom_reader; tam 0.132.2
+  forwards block alignment in tam_guide_project().

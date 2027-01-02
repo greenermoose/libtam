@@ -614,8 +614,9 @@ static bool grow_array(void **arr, size_t *cap, size_t need, size_t elem)
     return true;
 }
 
-void tam__rbuf_add_block(struct tam_render_buf *b, size_t start,
-                         enum tam_render_block_kind kind, int level)
+void tam__rbuf_add_aligned_block(struct tam_render_buf *b, size_t start,
+                                 enum tam_render_block_kind kind, int level,
+                                 enum tam_render_align align)
 {
     if (b->oom || start >= b->len)
         return;
@@ -632,7 +633,14 @@ void tam__rbuf_add_block(struct tam_render_buf *b, size_t start,
     b->blocks.items = items;
     b->blocks.items[b->blocks.count++] = (struct tam_render_block){
         .start = (off_t)start, .end = (off_t)b->len,
-        .kind = (unsigned char)kind, .level = (unsigned char)level};
+        .kind = (unsigned char)kind, .level = (unsigned char)level,
+        .align = (unsigned char)align};
+}
+
+void tam__rbuf_add_block(struct tam_render_buf *b, size_t start,
+                         enum tam_render_block_kind kind, int level)
+{
+    tam__rbuf_add_aligned_block(b, start, kind, level, TAM_RENDER_ALIGN_LEFT);
 }
 
 struct tam__rtable_row *tam__rtable_add_row(struct tam__rtable *t)

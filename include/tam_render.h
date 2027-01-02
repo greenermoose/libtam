@@ -207,11 +207,18 @@ enum tam_render_block_kind {
     TAM_RENDER_BLOCK_RULE       /* a line across the page */
 };
 
+enum tam_render_align {
+    TAM_RENDER_ALIGN_LEFT = 0,
+    TAM_RENDER_ALIGN_CENTER,
+    TAM_RENDER_ALIGN_RIGHT
+};
+
 struct tam_render_block {
     off_t start;
     off_t end;                  /* past its last newline */
     unsigned char kind;
     unsigned char level;
+    unsigned char align;        /* enum tam_render_align */
 };
 
 struct tam_render_blocks {

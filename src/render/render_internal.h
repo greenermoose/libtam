@@ -50,6 +50,9 @@ void tam__rbuf_copy_links(struct tam_render_buf *dst, size_t dst_off, const stru
 /* Record b's text from `start` on as a block; nothing for an empty one. */
 void tam__rbuf_add_block(struct tam_render_buf *b, size_t start,
                          enum tam_render_block_kind kind, int level);
+void tam__rbuf_add_aligned_block(struct tam_render_buf *b, size_t start,
+                                 enum tam_render_block_kind kind, int level,
+                                 enum tam_render_align align);
 void tam__rbuf_wrap(struct tam_render_buf *b, const char *text, int width,
                const char *first_prefix, const char *cont_prefix);
 void tam__rbuf_wrap_styled(struct tam_render_buf *b, const struct tam_render_buf *src, int width,
